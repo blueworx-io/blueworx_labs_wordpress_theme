@@ -146,10 +146,35 @@ test.describe('Merge users — the engine', () => {
     expect(state.spare.meta.sc_customer_ids).toEqual({ live: 'cus_spare' });
   });
 
+  test('a retry after SureCart refused the email still checks it before the spare goes', () => {
+    const { kept, spare } = fixture('seed', 'surecart-kept-buys-sync-off');
+
+    expect(fixture('run', kept, spare, 'spare')).toEqual({ error: 'merge_users_surecart_email', started: true });
+    expect(fixture('inspect', kept, spare).spare, 'the spare is still there').not.toBeNull();
+
+    // The kept account was saved with the new email, so a retry has nothing of
+    // its own left to change, yet SureCart's customer is still on the old one.
+    fixture('sync', 'on');
+    expect(fixture('run', kept, spare, 'spare').ok).toBe(true);
+
+    const state = fixture('inspect', kept, spare);
+    expect(state.spare).toBeNull();
+    expect(state.sc_emails.cus_kept, 'SureCart ends on the kept email').toBe('merge-spare@example.invalid');
+  });
+
+  test('a merge that stops partway through freeing addresses puts them back', () => {
+    const { kept, spare } = fixture('seed', 'surecart-two-modes-second-refused');
+
+    expect(fixture('run', kept, spare, 'kept')).toEqual({ error: 'merge_users_surecart_email' });
+
+    const state = fixture('inspect', kept, spare);
+    expect(state.spare).not.toBeNull();
+    expect(state.sc_emails.cus_kept, 'the first customer is given back its address').toBe('merge-kept@example.invalid');
+  });
   test("a customer's purchases are read from SureCart's collection", () => {
     // SureCart's collection gives out `data` through __get() with no __isset(),
     // so a plain empty() on it would call every customer empty.
-    expect(fixture('has-purchases')).toEqual({ cus_with_purchases: true, cus_empty: false });
+    expect(fixture('has-purchases')).toEqual({ cus_with_purchases: true, cus_credit: true, cus_credit_spent: false, cus_empty: false });
   });
   test('two empty SureCart customers keep the kept their own', () => {
     const { kept, spare } = fixture('seed', 'surecart-neither-buys');

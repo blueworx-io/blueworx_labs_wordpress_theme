@@ -17,6 +17,7 @@
  *                                           admin-spare, learndash.
  *   run <kept> <spare> <kept|spare> [actor] Prints {"ok":true} or {"error":code}.
  *   claim <email>                           Gives a third account that address, straight in the table.
+ *   sync <on|off>                           Switches the stand-in SureCart's copying of an account's email to its customers.
  *   preview <kept> <spare>                  Prints which SureCart customer the merge keeps and lets go.
  *   inspect <kept> <spare>                Prints the state both accounts are in.
  *   placeholder <id>                        Gives an account the address a half-finished merge leaves.
@@ -100,7 +101,7 @@ function merge_fixture_mu_file() {
  *
  * @param array $customers Customer ID => true (has purchases) or false (has none). Missing means SureCart cannot say.
  * @param array $emails    Customer ID => email SureCart holds.
- * @param array $flags     'fail_rename' (SureCart refuses to change a customer's email) or 'sync_off' (an account save is not copied to its customers).
+ * @param array $flags     'fail_rename' (SureCart refuses to change any customer's email), 'fail_on' (a customer ID whose email it refuses to change) or 'sync_off' (an account save is not copied to its customers).
  * @return void
  */
 function merge_fixture_surecart( $customers, $emails = array(), $flags = array() ) {
@@ -126,7 +127,7 @@ add_filter( 'blueworx_merge_users_surecart_customer_email', static function ( $p
 
 add_filter( 'blueworx_merge_users_surecart_set_customer_email', static function ( $pre, $id, $email ) {
 	$flags = get_option( 'merge_fixture_sc_flags', array() );
-	if ( ! empty( $flags['fail_rename'] ) ) {
+	if ( ! empty( $flags['fail_rename'] ) || ( ! empty( $flags['fail_on'] ) && $flags['fail_on'] === $id ) ) {
 		return new WP_Error( 'sc_refused', 'SureCart refused.' );
 	}
 	$emails        = get_option( 'merge_fixture_sc_emails', array() );
@@ -292,15 +293,46 @@ if ( 'seed' === $command ) {
 
 	$buys['surecart-spare-buys-rename-refused'] = $buys['surecart-spare-buys'];
 	$buys['surecart-spare-buys-sync-off']       = $buys['surecart-spare-buys'];
+	$buys['surecart-kept-buys-sync-off']        = $buys['surecart-kept-buys'];
+	$buys['surecart-two-modes-second-refused']  = array(
+		'cus_kept'    => false,
+		'cus_kept_t'  => false,
+		'cus_spare'   => true,
+		'cus_spare_t' => true,
+	);
 
 	if ( isset( $buys[ $variant ] ) ) {
 		update_user_meta( $kept, 'sc_customer_ids', array( 'live' => 'cus_kept' ) );
+
+		// A second customer in test mode on each account.
+		if ( 'surecart-two-modes-second-refused' === $variant ) {
+			update_user_meta(
+				$kept,
+				'sc_customer_ids',
+				array(
+					'live' => 'cus_kept',
+					'test' => 'cus_kept_t',
+				)
+			);
+			update_user_meta(
+				$spare,
+				'sc_customer_ids',
+				array(
+					'live' => 'cus_spare',
+					'test' => 'cus_spare_t',
+				)
+			);
+			$sc_emails['cus_kept_t']  = 'merge-kept@example.invalid';
+			$sc_emails['cus_spare_t'] = 'merge-spare@example.invalid';
+		}
+
 		merge_fixture_surecart(
 			$buys[ $variant ],
 			$sc_emails,
 			array(
 				'fail_rename' => 'surecart-spare-buys-rename-refused' === $variant,
-				'sync_off'    => 'surecart-spare-buys-sync-off' === $variant,
+				'fail_on'     => 'surecart-two-modes-second-refused' === $variant ? 'cus_kept_t' : '',
+				'sync_off'    => in_array( $variant, array( 'surecart-spare-buys-sync-off', 'surecart-kept-buys-sync-off' ), true ),
 			)
 		);
 	}
@@ -595,36 +627,19 @@ if ( 'claim' === $command ) {
 	exit( 0 );
 }
 
-if ( 'has-purchases' === $command ) {
-	// SureCart's results come back in a collection that hands out `data`
-	// through __get() and has no __isset(), like the real one.
-	eval( <<<'FAKE'
-namespace SureCart\Models {
-	class Fake_Collection {
-		private $items;
-		public function __construct( $items ) {
-			$this->items = $items;
-		}
-		public function __get( $name ) {
-			return 'data' === $name ? $this->items : null;
-		}
-	}
-	class Purchase {
-		public static function where( $args ) {
-			return new self();
-		}
-		public function paginate( $args ) {
-			return new Fake_Collection( ( $GLOBALS['fake_sc_customer'] ?? '' ) === 'cus_with_purchases' ? array( array( 'id' => 'pur_1' ) ) : array() );
-		}
-	}
-	class Order extends Purchase {}
-	class Subscription extends Purchase {}
+if ( 'sync' === $command ) {
+	$flags             = get_option( 'merge_fixture_sc_flags', array() );
+	$flags['sync_off'] = 'off' === ( $argv[3] ?? '' );
+	update_option( 'merge_fixture_sc_flags', $flags, false );
+	echo "ok\n";
+	exit( 0 );
 }
-FAKE
-	);
+
+if ( 'has-purchases' === $command ) {
+	require __DIR__ . '/merge-users-surecart-fake.php';
 
 	$out = array();
-	foreach ( array( 'cus_with_purchases', 'cus_empty' ) as $customer ) {
+	foreach ( array( 'cus_with_purchases', 'cus_credit', 'cus_credit_spent', 'cus_empty' ) as $customer ) {
 		$GLOBALS['fake_sc_customer'] = $customer;
 		$out[ $customer ]            = blueworx_merge_users_surecart_has_purchases( $customer );
 	}

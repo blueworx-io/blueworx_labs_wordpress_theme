@@ -129,13 +129,6 @@ function blueworx_merge_users_surecart_has_purchases( $customer_id ) {
 
 	$models = array( '\SureCart\Models\Purchase', '\SureCart\Models\Order', '\SureCart\Models\Subscription' );
 
-	// Store credit is added to a customer without any purchase, and would stay
-	// behind on a customer that is let go. Any balance entry counts as holding
-	// something. A SureCart too old to have the model has no credit to lose.
-	if ( class_exists( '\SureCart\Models\BalanceTransaction' ) ) {
-		$models[] = '\SureCart\Models\BalanceTransaction';
-	}
-
 	foreach ( $models as $model ) {
 		if ( ! class_exists( $model ) ) {
 			return new WP_Error( 'merge_users_surecart_unknown', __( 'SureCart is not loaded, so its purchases could not be checked.', 'blueworx-labs-wordpress' ) );
@@ -158,6 +151,33 @@ function blueworx_merge_users_surecart_has_purchases( $customer_id ) {
 
 		if ( is_array( $records ) ? count( $records ) > 0 : ! empty( $records ) ) {
 			return true;
+		}
+	}
+
+	// Store credit is added to a customer without any purchase, and would stay
+	// behind on a customer that is let go. Only a balance that is not zero now
+	// counts: an old adjustment that came back to nothing holds nothing. A
+	// SureCart too old to have balances has no credit to lose.
+	if ( class_exists( '\SureCart\Models\Balance' ) ) {
+		$balances = \SureCart\Models\Balance::where( array( 'customer_ids' => array( (string) $customer_id ) ) )->paginate(
+			array(
+				'per_page' => 100,
+				'page'     => 1,
+			)
+		);
+
+		if ( is_wp_error( $balances ) ) {
+			return $balances;
+		}
+
+		$records = is_object( $balances ) ? $balances->data : $balances;
+
+		foreach ( is_array( $records ) ? $records : array() as $record ) {
+			$amount = is_array( $record ) ? ( $record['amount'] ?? 0 ) : $record->amount;
+
+			if ( 0 !== (int) $amount ) {
+				return true;
+			}
 		}
 	}
 
@@ -789,7 +809,9 @@ function blueworx_merge_users_run( $kept_id, $spare_id, $email_from, $actor_id )
 
 	// A customer being let go still holds its address in SureCart, and SureCart
 	// refuses two customers with one address. Before anything else moves, it
-	// gives the address up, so the customer that stays can take it.
+	// gives the address up, so the customer that stays can take it. Every
+	// customer is asked first, so a lookup that fails changes nothing.
+	$to_free = array();
 	foreach ( $applied['surecart_released'] as $released ) {
 		$held = blueworx_merge_users_surecart_customer_email( $released );
 
@@ -801,20 +823,32 @@ function blueworx_merge_users_run( $kept_id, $spare_id, $email_from, $actor_id )
 		}
 
 		if ( blueworx_merge_users_same_email( $held, $final_email ) ) {
-			$freed = blueworx_merge_users_surecart_set_customer_email( $released, 'merged-' . $released . '@merged.invalid' );
-
-			if ( is_wp_error( $freed ) ) {
-				return new WP_Error(
-					'merge_users_surecart_email',
-					sprintf(
-						/* translators: 1: SureCart customer ID, 2: SureCart's reason. */
-						__( 'SureCart customer %1$s, which is being let go, still holds the email the kept account needs, and SureCart would not change it: %2$s Nothing has been changed.', 'blueworx-labs-wordpress' ),
-						$released,
-						wp_strip_all_tags( $freed->get_error_message() )
-					)
-				);
-			}
+			$to_free[ $released ] = $held;
 		}
+	}
+
+	$freed = array();
+	foreach ( $to_free as $released => $held ) {
+		$done = blueworx_merge_users_surecart_set_customer_email( $released, 'merged-' . $released . '@merged.invalid' );
+
+		if ( is_wp_error( $done ) ) {
+			// Give back what was already changed, so "nothing has been changed" is true.
+			foreach ( $freed as $earlier => $address ) {
+				blueworx_merge_users_surecart_set_customer_email( $earlier, $address );
+			}
+
+			return new WP_Error(
+				'merge_users_surecart_email',
+				sprintf(
+					/* translators: 1: SureCart customer ID, 2: SureCart's reason. */
+					__( 'SureCart customer %1$s, which is being let go, still holds the email the kept account needs, and SureCart would not change it: %2$s Nothing has been changed.', 'blueworx-labs-wordpress' ),
+					$released,
+					wp_strip_all_tags( $done->get_error_message() )
+				)
+			);
+		}
+
+		$freed[ $released ] = $held;
 	}
 
 	if ( function_exists( 'blueworx_merge_users_learndash' ) ) {
@@ -879,7 +913,19 @@ function blueworx_merge_users_run( $kept_id, $spare_id, $email_from, $actor_id )
 	// spare's address until then, and receipts would keep going there.
 	$moved_customer = array_diff_assoc( $applied['surecart'], $applied['surecart_before'] );
 
-	if ( count( $update ) > 1 || $moved_customer ) {
+	// A retry after SureCart refused the address finds the kept account already
+	// saved with it and nothing left to change, yet the customer is still on the
+	// old one. So a customer on another address also earns the save and the check.
+	$out_of_step = false;
+	foreach ( $applied['surecart'] as $customer ) {
+		$held = blueworx_merge_users_surecart_customer_email( $customer );
+
+		if ( null !== $held && ( is_wp_error( $held ) || ! blueworx_merge_users_same_email( $held, $final_email ) ) ) {
+			$out_of_step = true;
+		}
+	}
+
+	if ( count( $update ) > 1 || $moved_customer || $out_of_step ) {
 		add_filter( 'send_email_change_email', '__return_false' );
 		add_filter( 'send_password_change_email', '__return_false' );
 		$updated = wp_update_user( wp_slash( $update ) );

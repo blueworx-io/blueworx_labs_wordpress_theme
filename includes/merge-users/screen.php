@@ -607,7 +607,7 @@ function blueworx_merge_users_enqueue( $hook_suffix ) {
  * @return void
  */
 function blueworx_merge_users_render_preview( $user_id, $kept_id, $spare_id, $search = '' ) {
-	$back  = blueworx_ds_button(
+	$back    = blueworx_ds_button(
 		array(
 			'label' => __( 'Back', 'blueworx-labs-wordpress' ),
 			'href'  => blueworx_merge_users_url(
