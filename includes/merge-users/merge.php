@@ -171,7 +171,13 @@ function blueworx_merge_users_surecart_has_purchases( $customer_id ) {
 	$balances = blueworx_merge_users_surecart_read( $customer, 'balances' );
 	$records  = blueworx_merge_users_surecart_read( $balances, 'data' );
 
-	foreach ( is_array( $records ) ? $records : array() as $record ) {
+	// A customer that did not come with its balances, or came back as nothing,
+	// says nothing about credit. Only a list, even an empty one, does.
+	if ( ! is_array( $records ) ) {
+		return new WP_Error( 'merge_users_surecart_unknown', __( 'SureCart did not say whether the customer has store credit.', 'blueworx-labs-wordpress' ) );
+	}
+
+	foreach ( $records as $record ) {
 		if ( 0 !== (int) blueworx_merge_users_surecart_read( $record, 'amount' ) ) {
 			return true;
 		}
@@ -593,7 +599,12 @@ function blueworx_merge_users_surecart_customer_email( $customer_id ) {
 		return $customer;
 	}
 
-	return is_object( $customer ) && isset( $customer->email ) ? (string) $customer->email : null;
+	$email = blueworx_merge_users_surecart_read( $customer, 'email' );
+
+	// SureCart answering with no customer or no address is not "nobody to ask".
+	return is_string( $email ) && '' !== $email
+		? $email
+		: new WP_Error( 'merge_users_surecart_unknown', __( 'SureCart did not say what email the customer holds.', 'blueworx-labs-wordpress' ) );
 }
 
 /**
@@ -627,7 +638,16 @@ function blueworx_merge_users_surecart_set_customer_email( $customer_id, $email 
 		return $customer;
 	}
 
+	if ( ! is_object( $customer ) ) {
+		return new WP_Error( 'merge_users_surecart_unknown', __( 'SureCart did not find the customer.', 'blueworx-labs-wordpress' ) );
+	}
+
 	$updated = $customer->update( array( 'email' => (string) $email ) );
+
+	// SureCart returns false when something cancels the update.
+	if ( false === $updated || null === $updated ) {
+		return new WP_Error( 'merge_users_surecart_unknown', __( 'SureCart did not make the change.', 'blueworx-labs-wordpress' ) );
+	}
 
 	return is_wp_error( $updated ) ? $updated : true;
 }
@@ -953,7 +973,7 @@ function blueworx_merge_users_run( $kept_id, $spare_id, $email_from, $actor_id )
 	// An earlier run that SureCart did not satisfy leaves a mark, and until the
 	// customers are seen on the right address a SureCart that cannot be asked
 	// is not an answer.
-	$pending     = (bool) get_user_meta( $kept->ID, 'blueworx_merge_sc_pending', true );
+	$pending     = in_array( (string) $spare->ID, array_map( 'strval', get_user_meta( $kept->ID, 'blueworx_merge_sc_pending', false ) ), true );
 	$out_of_step = false;
 	foreach ( $applied['surecart'] as $customer ) {
 		$held = blueworx_merge_users_surecart_customer_email( $customer );
@@ -997,7 +1017,10 @@ function blueworx_merge_users_run( $kept_id, $spare_id, $email_from, $actor_id )
 				continue;
 			}
 
-			update_user_meta( $kept->ID, 'blueworx_merge_sc_pending', 1 );
+			if ( ! $pending ) {
+				add_user_meta( $kept->ID, 'blueworx_merge_sc_pending', $spare->ID );
+				$pending = true;
+			}
 
 			// Put the links back, so a retry starts from the same two accounts.
 			if ( $applied['surecart_before'] ) {
@@ -1019,7 +1042,8 @@ function blueworx_merge_users_run( $kept_id, $spare_id, $email_from, $actor_id )
 		}
 	}
 
-	delete_user_meta( $kept->ID, 'blueworx_merge_sc_pending' );
+	// Only this merge's own mark: another account's failed merge keeps its.
+	delete_user_meta( $kept->ID, 'blueworx_merge_sc_pending', $spare->ID );
 
 	// The spare's own record of earlier merges comes too, so the history of
 	// who was folded into whom survives however many merges it took.

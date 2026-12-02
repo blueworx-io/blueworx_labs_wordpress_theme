@@ -17,6 +17,7 @@
  *                                           admin-spare, learndash.
  *   run <kept> <spare> <kept|spare> [actor] Prints {"ok":true} or {"error":code}.
  *   claim <email>                           Gives a third account that address, straight in the table.
+ *   set-email                               Asks the stand-in SureCart to change two customers' emails, one of which it cancels.
  *   blind <on|off>                          Switches whether the stand-in SureCart can be asked what email a customer holds.
  *   sync <on|off>                           Switches the stand-in SureCart's copying of an account's email to its customers.
  *   preview <kept> <spare>                  Prints which SureCart customer the merge keeps and lets go.
@@ -661,13 +662,26 @@ if ( 'sync' === $command ) {
 	exit( 0 );
 }
 
+if ( 'set-email' === $command ) {
+	require __DIR__ . '/merge-users-surecart-fake.php';
+
+	$out = array();
+	foreach ( array( 'cus_ok', 'cus_cancelled' ) as $customer ) {
+		$out[ $customer ] = is_wp_error( blueworx_merge_users_surecart_set_customer_email( $customer, 'new@example.invalid' ) ) ? 'error' : 'ok';
+	}
+	echo wp_json_encode( $out ) . '
+';
+	exit( 0 );
+}
+
 if ( 'has-purchases' === $command ) {
 	require __DIR__ . '/merge-users-surecart-fake.php';
 
 	$out = array();
-	foreach ( array( 'cus_with_purchases', 'cus_credit', 'cus_credit_spent', 'cus_empty' ) as $customer ) {
+	foreach ( array( 'cus_with_purchases', 'cus_credit', 'cus_credit_spent', 'cus_empty', 'cus_nobalances' ) as $customer ) {
 		$GLOBALS['fake_sc_customer'] = $customer;
-		$out[ $customer ]            = blueworx_merge_users_surecart_has_purchases( $customer );
+		$answer                      = blueworx_merge_users_surecart_has_purchases( $customer );
+		$out[ $customer ]            = is_wp_error( $answer ) ? 'unknown' : $answer;
 	}
 	echo wp_json_encode( $out ) . "\n";
 	exit( 0 );

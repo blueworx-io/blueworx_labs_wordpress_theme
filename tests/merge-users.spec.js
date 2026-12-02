@@ -195,10 +195,31 @@ test.describe('Merge users — the engine', () => {
     expect(result.message, 'names the customer and the address it should have').toContain('cus_kept (merge-kept@example.invalid)');
     expect(result.message).not.toContain('Nothing has been changed');
   });
+  test('an update SureCart cancels is an error, not a success', () => {
+    fixture('cleanup'); // an earlier test's stand-in SureCart would answer first
+    expect(fixture('set-email')).toEqual({ cus_ok: 'ok', cus_cancelled: 'error' });
+  });
+
+  test("another account's merge does not clear a pending SureCart check", () => {
+    const { kept, spare } = fixture('seed', 'surecart-kept-buys-sync-off');
+
+    expect(fixture('run', kept, spare, 'spare')).toEqual({ error: 'merge_users_surecart_email', started: true });
+
+    // An unrelated account is merged into the same kept account meanwhile.
+    fixture('sync', 'on');
+    const { third } = fixture('claim', 'merge-third-other@example.invalid');
+    expect(fixture('run', kept, third, 'kept').ok).toBe(true);
+
+    // The first merge is still waiting for SureCart's word.
+    fixture('blind', 'on');
+    expect(fixture('run', kept, spare, 'spare')).toEqual({ error: 'merge_users_surecart_email', started: true });
+    expect(fixture('inspect', kept, spare).spare, 'the spare is still there').not.toBeNull();
+  });
   test("a customer's purchases are read from SureCart's collection", () => {
     // SureCart's collection gives out `data` through __get() with no __isset(),
     // so a plain empty() on it would call every customer empty.
-    expect(fixture('has-purchases')).toEqual({ cus_with_purchases: true, cus_credit: true, cus_credit_spent: false, cus_empty: false });
+    fixture('cleanup');
+    expect(fixture('has-purchases')).toEqual({ cus_with_purchases: true, cus_credit: true, cus_credit_spent: false, cus_empty: false, cus_nobalances: 'unknown' });
   });
   test('two empty SureCart customers keep the kept their own', () => {
     const { kept, spare } = fixture('seed', 'surecart-neither-buys');

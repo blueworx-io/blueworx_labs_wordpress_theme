@@ -126,10 +126,21 @@ class Customer {
 	 * @param string $id Customer ID.
 	 * @return static
 	 */
-	public function find( $id ) {
-		$this->id = $id;
+	public static function find( $id ) {
+		$customer     = new static();
+		$customer->id = $id;
 
-		return $this;
+		return $customer;
+	}
+
+	/**
+	 * Changes the customer. SureCart returns false when something cancels it.
+	 *
+	 * @param array $attributes New values.
+	 * @return static|false
+	 */
+	public function update( $attributes ) {
+		return 'cus_cancelled' === $this->id ? false : $this;
 	}
 
 	/**
@@ -139,7 +150,11 @@ class Customer {
 	 * @return mixed
 	 */
 	public function __get( $name ) {
-		if ( 'balances' !== $name ) {
+		if ( 'email' === $name ) {
+			return 'old@example.invalid';
+		}
+
+		if ( 'balances' !== $name || 'cus_nobalances' === $this->id ) {
 			return null;
 		}
 
