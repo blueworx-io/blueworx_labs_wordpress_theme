@@ -622,7 +622,8 @@ function blueworx_merge_users_render_preview( $user_id, $kept_id, $spare_id, $se
 			'icon'  => 'arrow-left',
 		)
 	);
-	$check = blueworx_merge_users_check( $kept_id, $spare_id, get_current_user_id() );
+	$sc_plan = null;
+	$check   = blueworx_merge_users_check( $kept_id, $spare_id, get_current_user_id(), $sc_plan );
 
 	if ( is_wp_error( $check ) ) {
 		$actions = $back;
@@ -656,7 +657,7 @@ function blueworx_merge_users_render_preview( $user_id, $kept_id, $spare_id, $se
 		return;
 	}
 
-	$plan  = blueworx_merge_users_preview( $kept_id, $spare_id );
+	$plan  = blueworx_merge_users_preview( $kept_id, $spare_id, $sc_plan );
 	$kept  = $plan['kept'];
 	$spare = $plan['spare'];
 	$none  = esc_html__( 'Nothing', 'blueworx-labs-wordpress' );

@@ -92,25 +92,75 @@ function merge_fixture_mu_file() {
 }
 
 /**
- * Says which SureCart customers have purchases.
+ * Stands in for SureCart: which customers have purchases, and what email each holds.
+ *
+ * The must-use file answers the merge's questions from options set here, and
+ * copies a saved account's email onto its customers the way SureCart does,
+ * including refusing an address another customer already holds.
  *
  * @param array $customers Customer ID => true (has purchases) or false (has none). Missing means SureCart cannot say.
+ * @param array $emails    Customer ID => email SureCart holds.
+ * @param array $flags     'fail_rename' (SureCart refuses to change a customer's email) or 'sync_off' (an account save is not copied to its customers).
  * @return void
  */
-function merge_fixture_surecart( $customers ) {
+function merge_fixture_surecart( $customers, $emails = array(), $flags = array() ) {
 	if ( ! is_dir( WPMU_PLUGIN_DIR ) ) {
 		mkdir( WPMU_PLUGIN_DIR, 0777, true );
 	}
 
 	update_option( 'merge_fixture_sc_purchases', $customers, false );
+	update_option( 'merge_fixture_sc_emails', $emails, false );
+	update_option( 'merge_fixture_sc_flags', $flags, false );
 
-	$code  = "<?php\n";
-	$code .= "add_filter( 'blueworx_merge_users_surecart_has_purchases', static function ( \$pre, \$id ) {\n";
-	$code .= "\t\$map = get_option( 'merge_fixture_sc_purchases', array() );\n";
-	$code .= "\treturn isset( \$map[ \$id ] ) ? (bool) \$map[ \$id ] : \$pre;\n";
-	$code .= "}, 10, 2 );\n";
+	$code = <<<'MU'
+<?php
+add_filter( 'blueworx_merge_users_surecart_has_purchases', static function ( $pre, $id ) {
+	$map = get_option( 'merge_fixture_sc_purchases', array() );
+	return isset( $map[ $id ] ) ? (bool) $map[ $id ] : $pre;
+}, 10, 2 );
 
-	file_put_contents( merge_fixture_mu_file(), $code );
+add_filter( 'blueworx_merge_users_surecart_customer_email', static function ( $pre, $id ) {
+	$emails = get_option( 'merge_fixture_sc_emails', array() );
+	return isset( $emails[ $id ] ) ? $emails[ $id ] : $pre;
+}, 10, 2 );
+
+add_filter( 'blueworx_merge_users_surecart_set_customer_email', static function ( $pre, $id, $email ) {
+	$flags = get_option( 'merge_fixture_sc_flags', array() );
+	if ( ! empty( $flags['fail_rename'] ) ) {
+		return new WP_Error( 'sc_refused', 'SureCart refused.' );
+	}
+	$emails        = get_option( 'merge_fixture_sc_emails', array() );
+	$emails[ $id ] = $email;
+	update_option( 'merge_fixture_sc_emails', $emails, false );
+	return true;
+}, 10, 3 );
+
+// SureCart copies a saved account's email onto its customers, and does not
+// say when another customer already holds that address.
+add_action( 'profile_update', static function ( $user_id ) {
+	$flags = get_option( 'merge_fixture_sc_flags', array() );
+	if ( ! empty( $flags['sync_off'] ) ) {
+		return;
+	}
+	$emails = get_option( 'merge_fixture_sc_emails', array() );
+	$user   = get_userdata( $user_id );
+	$ids    = get_user_meta( $user_id, 'sc_customer_ids', true );
+	foreach ( is_array( $ids ) ? $ids : array() as $customer ) {
+		$taken = false;
+		foreach ( $emails as $other => $held ) {
+			if ( $other !== $customer && strtolower( $held ) === strtolower( $user->user_email ) ) {
+				$taken = true;
+			}
+		}
+		if ( ! $taken ) {
+			$emails[ $customer ] = $user->user_email;
+		}
+	}
+	update_option( 'merge_fixture_sc_emails', $emails, false );
+} );
+MU;
+
+	file_put_contents( merge_fixture_mu_file(), $code . "\n" );
 }
 
 /**
@@ -131,6 +181,8 @@ function merge_fixture_cleanup() {
 	}
 
 	delete_option( 'merge_fixture_sc_purchases' );
+	delete_option( 'merge_fixture_sc_emails' );
+	delete_option( 'merge_fixture_sc_flags' );
 	if ( is_file( merge_fixture_mu_file() ) ) {
 		unlink( merge_fixture_mu_file() );
 	}
@@ -232,9 +284,25 @@ if ( 'seed' === $command ) {
 		'surecart-unknown'      => array(),
 	);
 
+	// Each customer holds the email of the account it belongs to.
+	$sc_emails = array(
+		'cus_kept'  => 'merge-kept@example.invalid',
+		'cus_spare' => 'merge-spare@example.invalid',
+	);
+
+	$buys['surecart-spare-buys-rename-refused'] = $buys['surecart-spare-buys'];
+	$buys['surecart-spare-buys-sync-off']       = $buys['surecart-spare-buys'];
+
 	if ( isset( $buys[ $variant ] ) ) {
 		update_user_meta( $kept, 'sc_customer_ids', array( 'live' => 'cus_kept' ) );
-		merge_fixture_surecart( $buys[ $variant ] );
+		merge_fixture_surecart(
+			$buys[ $variant ],
+			$sc_emails,
+			array(
+				'fail_rename' => 'surecart-spare-buys-rename-refused' === $variant,
+				'sync_off'    => 'surecart-spare-buys-sync-off' === $variant,
+			)
+		);
 	}
 
 	if ( 'surecart-empty' === $variant ) {
@@ -527,6 +595,43 @@ if ( 'claim' === $command ) {
 	exit( 0 );
 }
 
+if ( 'has-purchases' === $command ) {
+	// SureCart's results come back in a collection that hands out `data`
+	// through __get() and has no __isset(), like the real one.
+	eval( <<<'FAKE'
+namespace SureCart\Models {
+	class Fake_Collection {
+		private $items;
+		public function __construct( $items ) {
+			$this->items = $items;
+		}
+		public function __get( $name ) {
+			return 'data' === $name ? $this->items : null;
+		}
+	}
+	class Purchase {
+		public static function where( $args ) {
+			return new self();
+		}
+		public function paginate( $args ) {
+			return new Fake_Collection( ( $GLOBALS['fake_sc_customer'] ?? '' ) === 'cus_with_purchases' ? array( array( 'id' => 'pur_1' ) ) : array() );
+		}
+	}
+	class Order extends Purchase {}
+	class Subscription extends Purchase {}
+}
+FAKE
+	);
+
+	$out = array();
+	foreach ( array( 'cus_with_purchases', 'cus_empty' ) as $customer ) {
+		$GLOBALS['fake_sc_customer'] = $customer;
+		$out[ $customer ]            = blueworx_merge_users_surecart_has_purchases( $customer );
+	}
+	echo wp_json_encode( $out ) . "\n";
+	exit( 0 );
+}
+
 if ( 'preview' === $command ) {
 	wp_set_current_user( 1 );
 	$plan = blueworx_merge_users_preview( (int) $argv[3], (int) $argv[4] );
@@ -588,6 +693,8 @@ if ( 'inspect' === $command ) {
 			'comments' => (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->comments} WHERE user_id = %d AND comment_content = 'merge_fixture comment'", $id ) ), // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 		);
 	}
+
+	$out['sc_emails'] = get_option( 'merge_fixture_sc_emails', array() );
 
 	$table = $wpdb->prefix . 'learndash_user_activity';
 	if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table ) ) === $table ) { // phpcs:ignore WordPress.DB.DirectDatabaseQuery

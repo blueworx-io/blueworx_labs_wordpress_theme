@@ -114,6 +114,43 @@ test.describe('Merge users — the engine', () => {
     expect(state.kept.email, 'and takes the email asked for').toBe('merge-spare@example.invalid');
   });
 
+  test('the customer that stays is moved to the kept email, after the one let go gives the address up', () => {
+    const { kept, spare } = fixture('seed', 'surecart-spare-buys');
+
+    expect(fixture('run', kept, spare, 'kept').ok).toBe(true);
+
+    const { sc_emails: emails } = fixture('inspect', kept, spare);
+    expect(emails.cus_spare, "SureCart's customer takes the kept email").toBe('merge-kept@example.invalid');
+    expect(emails.cus_kept, 'the customer let go no longer holds it').not.toBe('merge-kept@example.invalid');
+  });
+
+  test('a merge stops before changing anything when SureCart will not free the address', () => {
+    const { kept, spare } = fixture('seed', 'surecart-spare-buys-rename-refused');
+
+    expect(fixture('run', kept, spare, 'kept')).toEqual({ error: 'merge_users_surecart_email' });
+
+    const state = fixture('inspect', kept, spare);
+    expect(state.spare, 'nothing was deleted').not.toBeNull();
+    expect(state.kept.meta.sc_customer_ids).toEqual({ live: 'cus_kept' });
+    expect(state.kept.meta.bw_only_spare, 'nothing was copied').toBe('');
+  });
+
+  test('a merge keeps the spare when SureCart did not take the new email', () => {
+    const { kept, spare } = fixture('seed', 'surecart-spare-buys-sync-off');
+
+    expect(fixture('run', kept, spare, 'kept')).toEqual({ error: 'merge_users_surecart_email', started: true });
+
+    const state = fixture('inspect', kept, spare);
+    expect(state.spare, 'the spare is still there').not.toBeNull();
+    expect(state.kept.meta.sc_customer_ids, 'the links are put back, so a retry starts clean').toEqual({ live: 'cus_kept' });
+    expect(state.spare.meta.sc_customer_ids).toEqual({ live: 'cus_spare' });
+  });
+
+  test("a customer's purchases are read from SureCart's collection", () => {
+    // SureCart's collection gives out `data` through __get() with no __isset(),
+    // so a plain empty() on it would call every customer empty.
+    expect(fixture('has-purchases')).toEqual({ cus_with_purchases: true, cus_empty: false });
+  });
   test('two empty SureCart customers keep the kept their own', () => {
     const { kept, spare } = fixture('seed', 'surecart-neither-buys');
 
