@@ -8,6 +8,11 @@ Versions 1.x were the BlueWorx Labs | WordPress Enhancements plugin. Their
 history is in the plugin's own repository,
 [blueworx-io/blueworx_labs_wordpress](https://github.com/blueworx-io/blueworx_labs_wordpress/blob/main/CHANGELOG.md).
 
+## [2.31.0] - 2026-12-02
+
+### Changed
+- Merge accounts now handles two accounts that each have their own SureCart customer, when only one of those customers has purchases, orders or subscriptions. The account you keep takes over the customer that holds them, the empty customer is let go, and the SureCart customer's email becomes the kept email. When both customers have purchases, the merge is still refused, now saying so in plain words. The preview names the customer that is kept.
+
 ## [2.30.3] - 2026-12-01
 
 ### Changed

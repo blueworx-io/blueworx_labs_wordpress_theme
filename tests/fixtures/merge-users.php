@@ -9,12 +9,16 @@
  * Usage: php merge-users.php /absolute/path/to/wp-load.php <command> [args]
  *
  *   seed [variant]                          Prints {"kept":id,"spare":id}. Variants:
- *                                           surecart-both, surecart-empty, support,
+ *                                           surecart-both (both customers have purchases),
+ *                                           surecart-spare-buys, surecart-kept-buys,
+ *                                           surecart-neither-buys, surecart-unknown,
+ *                                           surecart-empty, support,
  *                                           readonly-kept, manager, no-url, cpt,
  *                                           admin-spare, learndash.
  *   run <kept> <spare> <kept|spare> [actor] Prints {"ok":true} or {"error":code}.
  *   claim <email>                           Gives a third account that address, straight in the table.
- *   inspect <kept> <spare>                  Prints the state both accounts are in.
+ *   preview <kept> <spare>                  Prints which SureCart customer the merge keeps and lets go.
+ *   inspect <kept> <spare>                Prints the state both accounts are in.
  *   placeholder <id>                        Gives an account the address a half-finished merge leaves.
  *   delete <id>                             Deletes one account, as another tab would.
  *   feature <on|off>                        Switches the function on or off.
@@ -76,6 +80,40 @@ function merge_fixture_tables() {
 }
 
 /**
+ * Where the fixture's stand-in for SureCart's purchase lookup lives.
+ *
+ * SureCart is not on the test site, and its purchases are on its own servers.
+ * A must-use file answers the merge's question from an option the fixture sets.
+ *
+ * @return string Path.
+ */
+function merge_fixture_mu_file() {
+	return WPMU_PLUGIN_DIR . '/merge-fixture-surecart.php';
+}
+
+/**
+ * Says which SureCart customers have purchases.
+ *
+ * @param array $customers Customer ID => true (has purchases) or false (has none). Missing means SureCart cannot say.
+ * @return void
+ */
+function merge_fixture_surecart( $customers ) {
+	if ( ! is_dir( WPMU_PLUGIN_DIR ) ) {
+		mkdir( WPMU_PLUGIN_DIR, 0777, true );
+	}
+
+	update_option( 'merge_fixture_sc_purchases', $customers, false );
+
+	$code  = "<?php\n";
+	$code .= "add_filter( 'blueworx_merge_users_surecart_has_purchases', static function ( \$pre, \$id ) {\n";
+	$code .= "\t\$map = get_option( 'merge_fixture_sc_purchases', array() );\n";
+	$code .= "\treturn isset( \$map[ \$id ] ) ? (bool) \$map[ \$id ] : \$pre;\n";
+	$code .= "}, 10, 2 );\n";
+
+	file_put_contents( merge_fixture_mu_file(), $code );
+}
+
+/**
  * Removes every account and post this fixture made.
  *
  * @return void
@@ -90,6 +128,11 @@ function merge_fixture_cleanup() {
 		)
 	) as $user ) {
 		wp_delete_user( $user->ID );
+	}
+
+	delete_option( 'merge_fixture_sc_purchases' );
+	if ( is_file( merge_fixture_mu_file() ) ) {
+		unlink( merge_fixture_mu_file() );
 	}
 
 	// Straight from the table, so posts of a type nobody registered go too.
@@ -167,8 +210,31 @@ if ( 'seed' === $command ) {
 	);
 	add_user_meta( $spare, 'blueworx_merge_log', array( 'spare_login' => 'merge_older' ) );
 
-	if ( 'surecart-both' === $variant ) {
+	// Two customers, and which of them has purchases. "unknown" is a SureCart
+	// that cannot be asked.
+	$buys = array(
+		'surecart-both'         => array(
+			'cus_kept'  => true,
+			'cus_spare' => true,
+		),
+		'surecart-spare-buys'   => array(
+			'cus_kept'  => false,
+			'cus_spare' => true,
+		),
+		'surecart-kept-buys'    => array(
+			'cus_kept'  => true,
+			'cus_spare' => false,
+		),
+		'surecart-neither-buys' => array(
+			'cus_kept'  => false,
+			'cus_spare' => false,
+		),
+		'surecart-unknown'      => array(),
+	);
+
+	if ( isset( $buys[ $variant ] ) ) {
 		update_user_meta( $kept, 'sc_customer_ids', array( 'live' => 'cus_kept' ) );
+		merge_fixture_surecart( $buys[ $variant ] );
 	}
 
 	if ( 'surecart-empty' === $variant ) {
@@ -458,6 +524,19 @@ if ( 'claim' === $command ) {
 	$wpdb->update( $wpdb->users, array( 'user_email' => (string) $argv[3] ), array( 'ID' => $third ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 	clean_user_cache( $third );
 	echo wp_json_encode( array( 'third' => $third ) ) . "\n";
+	exit( 0 );
+}
+
+if ( 'preview' === $command ) {
+	wp_set_current_user( 1 );
+	$plan = blueworx_merge_users_preview( (int) $argv[3], (int) $argv[4] );
+	echo wp_json_encode(
+		array(
+			'surecart' => $plan['surecart'],
+			'released' => $plan['surecart_released'],
+			'reasons'  => $plan['surecart_reasons'],
+		)
+	) . "\n";
 	exit( 0 );
 }
 

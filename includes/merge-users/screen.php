@@ -666,7 +666,25 @@ function blueworx_merge_users_render_preview( $user_id, $kept_id, $spare_id, $se
 
 	$surecart = array();
 	foreach ( $plan['surecart'] as $mode => $id ) {
-		$surecart[] = $id . ( 'live' === $mode ? '' : ' (' . $mode . ')' );
+		$line = $id . ( 'live' === $mode ? '' : ' (' . $mode . ')' );
+
+		if ( isset( $plan['surecart_released'][ $mode ] ) ) {
+			$let_go = $plan['surecart_released'][ $mode ];
+			$why    = isset( $plan['surecart_reasons'][ $mode ] ) ? $plan['surecart_reasons'][ $mode ] : '';
+
+			if ( 'neither' === $why ) {
+				/* translators: 1: SureCart customer ID kept, 2: SureCart customer ID let go. */
+				$line = sprintf( __( '%1$s (neither customer has purchases, so the kept account\'s own stays; %2$s is let go)', 'blueworx-labs-wordpress' ), $line, $let_go );
+			} elseif ( 'kept' === $why ) {
+				/* translators: 1: SureCart customer ID kept, 2: SureCart customer ID let go. */
+				$line = sprintf( __( '%1$s (it has the purchases, orders or subscriptions, so it stays; %2$s has none and is let go)', 'blueworx-labs-wordpress' ), $line, $let_go );
+			} else {
+				/* translators: 1: SureCart customer ID kept, 2: SureCart customer ID let go. */
+				$line = sprintf( __( '%1$s (it has the purchases, orders or subscriptions, so the kept account takes it over; %2$s has none and is let go)', 'blueworx-labs-wordpress' ), $line, $let_go );
+			}
+		}
+
+		$surecart[] = $line;
 	}
 
 	$rows = array(
@@ -678,7 +696,7 @@ function blueworx_merge_users_render_preview( $user_id, $kept_id, $spare_id, $se
 		__( 'Comments moving', 'blueworx-labs-wordpress' ) => esc_html( (string) $plan['comments'] ),
 		__( 'LearnDash courses added', 'blueworx-labs-wordpress' ) => $list( array_map( 'blueworx_merge_users_course_label', $plan['courses_added'] ) ),
 		__( 'LearnDash progress taken from the spare', 'blueworx-labs-wordpress' ) => $list( array_map( 'blueworx_merge_users_course_label', $plan['courses_progress_from_spare'] ) ),
-		__( 'SureCart customer afterwards', 'blueworx-labs-wordpress' ) => $list( $surecart ),
+		__( 'SureCart customer kept', 'blueworx-labs-wordpress' ) => $list( $surecart ),
 	);
 
 	if ( in_array( 'administrator', $plan['roles_added'], true ) ) {
