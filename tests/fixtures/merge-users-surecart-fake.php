@@ -99,20 +99,54 @@ class Order extends Purchase {
 class Subscription extends Order {}
 
 /**
- * Store credit: one customer has some, one had some that came back to nothing.
+ * A customer, with the store credit SureCart's own screen reads from `balances`.
+ * One customer has some, one had some that came back to nothing.
  */
-class Balance extends Purchase {
+class Customer {
 	/**
-	 * Records.
+	 * Which customer.
 	 *
-	 * @param string $customer Customer ID.
-	 * @return array
+	 * @var string
 	 */
-	protected function records( $customer ) {
-		if ( 'cus_credit' === $customer ) {
-			return array( (object) array( 'amount' => 500 ) );
+	private $id = '';
+
+	/**
+	 * Asks for related records too.
+	 *
+	 * @param array $relations Relations.
+	 * @return static
+	 */
+	public static function with( $relations ) {
+		return new static();
+	}
+
+	/**
+	 * Loads a customer.
+	 *
+	 * @param string $id Customer ID.
+	 * @return static
+	 */
+	public function find( $id ) {
+		$this->id = $id;
+
+		return $this;
+	}
+
+	/**
+	 * Hands out `balances`, as a collection.
+	 *
+	 * @param string $name Property.
+	 * @return mixed
+	 */
+	public function __get( $name ) {
+		if ( 'balances' !== $name ) {
+			return null;
 		}
 
-		return 'cus_credit_spent' === $customer ? array( (object) array( 'amount' => 0 ) ) : array();
+		if ( 'cus_credit' === $this->id ) {
+			return new Fake_Collection( array( (object) array( 'amount' => -500 ) ) );
+		}
+
+		return new Fake_Collection( 'cus_credit_spent' === $this->id ? array( (object) array( 'amount' => 0 ) ) : array() );
 	}
 }

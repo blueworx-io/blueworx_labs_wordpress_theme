@@ -171,6 +171,30 @@ test.describe('Merge users — the engine', () => {
     expect(state.spare).not.toBeNull();
     expect(state.sc_emails.cus_kept, 'the first customer is given back its address').toBe('merge-kept@example.invalid');
   });
+  test('a retry will not finish while SureCart cannot be asked whether it took the email', () => {
+    const { kept, spare } = fixture('seed', 'surecart-kept-buys-sync-off');
+
+    expect(fixture('run', kept, spare, 'spare')).toEqual({ error: 'merge_users_surecart_email', started: true });
+
+    // SureCart is switched off for the retry: nothing can confirm the address.
+    fixture('sync', 'on');
+    fixture('blind', 'on');
+    expect(fixture('run', kept, spare, 'spare')).toEqual({ error: 'merge_users_surecart_email', started: true });
+    expect(fixture('inspect', kept, spare).spare, 'the spare is still there').not.toBeNull();
+
+    fixture('blind', 'off');
+    expect(fixture('run', kept, spare, 'spare').ok).toBe(true);
+    expect(fixture('inspect', kept, spare).spare).toBeNull();
+  });
+
+  test('a merge says which customers it could not give their email back', () => {
+    const { kept, spare } = fixture('seed', 'surecart-two-modes-restore-fails');
+
+    const result = fixture('run', kept, spare, 'kept', 1, 'message');
+    expect(result.error).toBe('merge_users_surecart_email');
+    expect(result.message, 'names the customer and the address it should have').toContain('cus_kept (merge-kept@example.invalid)');
+    expect(result.message).not.toContain('Nothing has been changed');
+  });
   test("a customer's purchases are read from SureCart's collection", () => {
     // SureCart's collection gives out `data` through __get() with no __isset(),
     // so a plain empty() on it would call every customer empty.

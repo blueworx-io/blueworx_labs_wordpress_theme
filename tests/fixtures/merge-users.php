@@ -17,6 +17,7 @@
  *                                           admin-spare, learndash.
  *   run <kept> <spare> <kept|spare> [actor] Prints {"ok":true} or {"error":code}.
  *   claim <email>                           Gives a third account that address, straight in the table.
+ *   blind <on|off>                          Switches whether the stand-in SureCart can be asked what email a customer holds.
  *   sync <on|off>                           Switches the stand-in SureCart's copying of an account's email to its customers.
  *   preview <kept> <spare>                  Prints which SureCart customer the merge keeps and lets go.
  *   inspect <kept> <spare>                Prints the state both accounts are in.
@@ -101,7 +102,7 @@ function merge_fixture_mu_file() {
  *
  * @param array $customers Customer ID => true (has purchases) or false (has none). Missing means SureCart cannot say.
  * @param array $emails    Customer ID => email SureCart holds.
- * @param array $flags     'fail_rename' (SureCart refuses to change any customer's email), 'fail_on' (a customer ID whose email it refuses to change) or 'sync_off' (an account save is not copied to its customers).
+ * @param array $flags     'blind' (SureCart cannot be asked what email a customer holds), 'fail_restore_on' (a customer ID whose original email it will not give back), 'fail_rename' (SureCart refuses to change any customer's email), 'fail_on' (a customer ID whose email it refuses to change) or 'sync_off' (an account save is not copied to its customers).
  * @return void
  */
 function merge_fixture_surecart( $customers, $emails = array(), $flags = array() ) {
@@ -121,12 +122,19 @@ add_filter( 'blueworx_merge_users_surecart_has_purchases', static function ( $pr
 }, 10, 2 );
 
 add_filter( 'blueworx_merge_users_surecart_customer_email', static function ( $pre, $id ) {
+	$flags = get_option( 'merge_fixture_sc_flags', array() );
+	if ( ! empty( $flags['blind'] ) ) {
+		return $pre;
+	}
 	$emails = get_option( 'merge_fixture_sc_emails', array() );
 	return isset( $emails[ $id ] ) ? $emails[ $id ] : $pre;
 }, 10, 2 );
 
 add_filter( 'blueworx_merge_users_surecart_set_customer_email', static function ( $pre, $id, $email ) {
 	$flags = get_option( 'merge_fixture_sc_flags', array() );
+	if ( ! empty( $flags['fail_restore_on'] ) && $flags['fail_restore_on'] === $id && 0 !== strpos( $email, 'merged-' ) ) {
+		return new WP_Error( 'sc_refused', 'SureCart would not restore it.' );
+	}
 	if ( ! empty( $flags['fail_rename'] ) || ( ! empty( $flags['fail_on'] ) && $flags['fail_on'] === $id ) ) {
 		return new WP_Error( 'sc_refused', 'SureCart refused.' );
 	}
@@ -294,6 +302,7 @@ if ( 'seed' === $command ) {
 	$buys['surecart-spare-buys-rename-refused'] = $buys['surecart-spare-buys'];
 	$buys['surecart-spare-buys-sync-off']       = $buys['surecart-spare-buys'];
 	$buys['surecart-kept-buys-sync-off']        = $buys['surecart-kept-buys'];
+	$buys['surecart-two-modes-restore-fails']   = $buys['surecart-kept-buys-sync-off'];
 	$buys['surecart-two-modes-second-refused']  = array(
 		'cus_kept'    => false,
 		'cus_kept_t'  => false,
@@ -305,7 +314,11 @@ if ( 'seed' === $command ) {
 		update_user_meta( $kept, 'sc_customer_ids', array( 'live' => 'cus_kept' ) );
 
 		// A second customer in test mode on each account.
-		if ( 'surecart-two-modes-second-refused' === $variant ) {
+		if ( 0 === strpos( $variant, 'surecart-two-modes-' ) ) {
+			$buys[ $variant ] = $buys['surecart-two-modes-second-refused'];
+		}
+
+		if ( 0 === strpos( $variant, 'surecart-two-modes-' ) ) {
 			update_user_meta(
 				$kept,
 				'sc_customer_ids',
@@ -330,9 +343,10 @@ if ( 'seed' === $command ) {
 			$buys[ $variant ],
 			$sc_emails,
 			array(
-				'fail_rename' => 'surecart-spare-buys-rename-refused' === $variant,
-				'fail_on'     => 'surecart-two-modes-second-refused' === $variant ? 'cus_kept_t' : '',
-				'sync_off'    => in_array( $variant, array( 'surecart-spare-buys-sync-off', 'surecart-kept-buys-sync-off' ), true ),
+				'fail_rename'     => 'surecart-spare-buys-rename-refused' === $variant,
+				'fail_on'         => 0 === strpos( $variant, 'surecart-two-modes-' ) ? 'cus_kept_t' : '',
+				'fail_restore_on' => 'surecart-two-modes-restore-fails' === $variant ? 'cus_kept' : '',
+				'sync_off'        => in_array( $variant, array( 'surecart-spare-buys-sync-off', 'surecart-kept-buys-sync-off' ), true ),
 			)
 		);
 	}
@@ -595,6 +609,10 @@ if ( 'run' === $command ) {
 		$data = $result->get_error_data();
 		$out  = array( 'error' => $result->get_error_code() );
 
+		if ( isset( $argv[7] ) && 'message' === $argv[7] ) {
+			$out['message'] = $result->get_error_message();
+		}
+
 		if ( is_array( $data ) && ! empty( $data['started'] ) ) {
 			$out['started'] = true;
 		}
@@ -624,6 +642,14 @@ if ( 'claim' === $command ) {
 	$wpdb->update( $wpdb->users, array( 'user_email' => (string) $argv[3] ), array( 'ID' => $third ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 	clean_user_cache( $third );
 	echo wp_json_encode( array( 'third' => $third ) ) . "\n";
+	exit( 0 );
+}
+
+if ( 'blind' === $command ) {
+	$flags          = get_option( 'merge_fixture_sc_flags', array() );
+	$flags['blind'] = 'on' === ( $argv[3] ?? '' );
+	update_option( 'merge_fixture_sc_flags', $flags, false );
+	echo "ok\n";
 	exit( 0 );
 }
 

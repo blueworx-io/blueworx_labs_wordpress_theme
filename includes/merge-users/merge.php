@@ -155,35 +155,57 @@ function blueworx_merge_users_surecart_has_purchases( $customer_id ) {
 	}
 
 	// Store credit is added to a customer without any purchase, and would stay
-	// behind on a customer that is let go. Only a balance that is not zero now
-	// counts: an old adjustment that came back to nothing holds nothing. A
-	// SureCart too old to have balances has no credit to lose.
-	if ( class_exists( '\SureCart\Models\Balance' ) ) {
-		$balances = \SureCart\Models\Balance::where( array( 'customer_ids' => array( (string) $customer_id ) ) )->paginate(
-			array(
-				'per_page' => 100,
-				'page'     => 1,
-			)
-		);
+	// behind on a customer that is let go. SureCart's own customer screen reads
+	// it from the customer's `balances`, so this does too. Only a balance that
+	// is not zero now counts: credit spent down to nothing holds nothing.
+	if ( ! class_exists( '\SureCart\Models\Customer' ) ) {
+		return new WP_Error( 'merge_users_surecart_unknown', __( 'SureCart is not loaded, so its store credit could not be checked.', 'blueworx-labs-wordpress' ) );
+	}
 
-		if ( is_wp_error( $balances ) ) {
-			return $balances;
-		}
+	$customer = \SureCart\Models\Customer::with( array( 'balances' ) )->find( (string) $customer_id );
 
-		$records = is_object( $balances ) ? $balances->data : $balances;
+	if ( is_wp_error( $customer ) ) {
+		return $customer;
+	}
 
-		foreach ( is_array( $records ) ? $records : array() as $record ) {
-			$amount = is_array( $record ) ? ( $record['amount'] ?? 0 ) : $record->amount;
+	$balances = blueworx_merge_users_surecart_read( $customer, 'balances' );
+	$records  = blueworx_merge_users_surecart_read( $balances, 'data' );
 
-			if ( 0 !== (int) $amount ) {
-				return true;
-			}
+	foreach ( is_array( $records ) ? $records : array() as $record ) {
+		if ( 0 !== (int) blueworx_merge_users_surecart_read( $record, 'amount' ) ) {
+			return true;
 		}
 	}
 
 	return false;
 }
 
+/**
+ * Reads one field off something SureCart returned.
+ *
+ * SureCart's models and collections hand fields out through __get() and have no
+ * __isset(), so `isset()` and `??` on them always say "missing". Arrays and
+ * plain objects are read the usual way.
+ *
+ * @param mixed  $thing An array, or an object.
+ * @param string $key   Field.
+ * @return mixed The value, or null.
+ */
+function blueworx_merge_users_surecart_read( $thing, $key ) {
+	if ( is_array( $thing ) ) {
+		return isset( $thing[ $key ] ) ? $thing[ $key ] : null;
+	}
+
+	if ( ! is_object( $thing ) ) {
+		return null;
+	}
+
+	if ( method_exists( $thing, '__get' ) || property_exists( $thing, $key ) ) {
+		return $thing->$key;
+	}
+
+	return null;
+}
 /**
  * Works out which SureCart customers the kept account ends with.
  *
@@ -832,20 +854,32 @@ function blueworx_merge_users_run( $kept_id, $spare_id, $email_from, $actor_id )
 		$done = blueworx_merge_users_surecart_set_customer_email( $released, 'merged-' . $released . '@merged.invalid' );
 
 		if ( is_wp_error( $done ) ) {
-			// Give back what was already changed, so "nothing has been changed" is true.
+			// Give back what was already changed, and say so if that fails too.
+			$stuck = array();
 			foreach ( $freed as $earlier => $address ) {
-				blueworx_merge_users_surecart_set_customer_email( $earlier, $address );
+				if ( is_wp_error( blueworx_merge_users_surecart_set_customer_email( $earlier, $address ) ) ) {
+					$stuck[] = $earlier . ' (' . $address . ')';
+				}
 			}
 
-			return new WP_Error(
-				'merge_users_surecart_email',
-				sprintf(
-					/* translators: 1: SureCart customer ID, 2: SureCart's reason. */
-					__( 'SureCart customer %1$s, which is being let go, still holds the email the kept account needs, and SureCart would not change it: %2$s Nothing has been changed.', 'blueworx-labs-wordpress' ),
-					$released,
-					wp_strip_all_tags( $done->get_error_message() )
-				)
+			$message = sprintf(
+				/* translators: 1: SureCart customer ID, 2: SureCart's reason. */
+				__( 'SureCart customer %1$s, which is being let go, still holds the email the kept account needs, and SureCart would not change it: %2$s', 'blueworx-labs-wordpress' ),
+				$released,
+				wp_strip_all_tags( $done->get_error_message() )
 			);
+
+			if ( $stuck ) {
+				$message .= ' ' . sprintf(
+					/* translators: %s: SureCart customer IDs with their original emails. */
+					__( 'No account was changed, but these SureCart customers could not be given their email back and are on a placeholder one. Set them back in SureCart: %s.', 'blueworx-labs-wordpress' ),
+					implode( ', ', $stuck )
+				);
+			} else {
+				$message .= ' ' . __( 'Nothing has been changed.', 'blueworx-labs-wordpress' );
+			}
+
+			return new WP_Error( 'merge_users_surecart_email', $message );
 		}
 
 		$freed[ $released ] = $held;
@@ -916,11 +950,15 @@ function blueworx_merge_users_run( $kept_id, $spare_id, $email_from, $actor_id )
 	// A retry after SureCart refused the address finds the kept account already
 	// saved with it and nothing left to change, yet the customer is still on the
 	// old one. So a customer on another address also earns the save and the check.
+	// An earlier run that SureCart did not satisfy leaves a mark, and until the
+	// customers are seen on the right address a SureCart that cannot be asked
+	// is not an answer.
+	$pending     = (bool) get_user_meta( $kept->ID, 'blueworx_merge_sc_pending', true );
 	$out_of_step = false;
 	foreach ( $applied['surecart'] as $customer ) {
 		$held = blueworx_merge_users_surecart_customer_email( $customer );
 
-		if ( null !== $held && ( is_wp_error( $held ) || ! blueworx_merge_users_same_email( $held, $final_email ) ) ) {
+		if ( ( null === $held && $pending ) || is_wp_error( $held ) || ( null !== $held && ! blueworx_merge_users_same_email( $held, $final_email ) ) ) {
 			$out_of_step = true;
 		}
 	}
@@ -955,9 +993,11 @@ function blueworx_merge_users_run( $kept_id, $spare_id, $email_from, $actor_id )
 		foreach ( $applied['surecart'] as $customer ) {
 			$held = blueworx_merge_users_surecart_customer_email( $customer );
 
-			if ( null === $held || blueworx_merge_users_same_email( $held, $final_email ) ) {
+			if ( ( null === $held && ! $pending ) || blueworx_merge_users_same_email( $held, $final_email ) ) {
 				continue;
 			}
+
+			update_user_meta( $kept->ID, 'blueworx_merge_sc_pending', 1 );
 
 			// Put the links back, so a retry starts from the same two accounts.
 			if ( $applied['surecart_before'] ) {
@@ -978,6 +1018,8 @@ function blueworx_merge_users_run( $kept_id, $spare_id, $email_from, $actor_id )
 			);
 		}
 	}
+
+	delete_user_meta( $kept->ID, 'blueworx_merge_sc_pending' );
 
 	// The spare's own record of earlier merges comes too, so the history of
 	// who was folded into whom survives however many merges it took.
