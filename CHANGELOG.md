@@ -11,7 +11,7 @@ history is in the plugin's own repository,
 ## [2.31.0] - 2026-12-02
 
 ### Changed
-- Merge accounts now handles two accounts that each have their own SureCart customer, when only one of those customers has purchases, orders or subscriptions. The account you keep takes over the customer that holds them, the empty customer is let go, and the SureCart customer's email becomes the kept email. When both customers have purchases, the merge is still refused, now saying so in plain words. The preview names the customer that is kept. A customer with store credit counts as having something, the let-go customer gives up its email so the kept one can take it, and the spare is not deleted until SureCart has taken the new email.
+- Merge accounts now handles two accounts that each have their own SureCart customer, when only one of those customers has purchases, orders or subscriptions. The account you keep takes over the customer that holds them, the empty customer is let go, and the SureCart customer's email becomes the kept email. When both customers have purchases, the merge is still refused, now saying so in plain words. The preview names the customer that is kept. A customer with store credit counts as having something, the let-go customer gives up its email so the kept one can take it, and the spare is not deleted until SureCart has taken the new email. If SureCart is switched off and a customer's email would need to change, the merge stops before changing anything until SureCart is back on.
 
 ## [2.30.3] - 2026-12-01
 

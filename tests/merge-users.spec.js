@@ -215,6 +215,50 @@ test.describe('Merge users — the engine', () => {
     expect(fixture('run', kept, spare, 'spare')).toEqual({ error: 'merge_users_surecart_email', started: true });
     expect(fixture('inspect', kept, spare).spare, 'the spare is still there').not.toBeNull();
   });
+
+  test("a first merge stops before changing anything when SureCart is off and a customer's email would change", () => {
+    // Only the spare has a customer, and SureCart is not running to be told the kept email.
+    const { kept, spare } = fixture('seed', 'surecart-off');
+
+    expect(fixture('run', kept, spare, 'kept')).toEqual({ error: 'merge_users_surecart_email' });
+
+    const state = fixture('inspect', kept, spare);
+    expect(state.spare, 'nothing was deleted').not.toBeNull();
+    expect(state.spare.meta.sc_customer_ids).toEqual({ live: 'cus_spare' });
+    expect(state.kept.meta.sc_customer_ids).toBe('');
+    expect(state.kept.meta.bw_only_spare, 'nothing was copied').toBe('');
+  });
+
+  test("with SureCart off, a merge still goes ahead when no customer's email changes", () => {
+    const { kept, spare } = fixture('seed', 'surecart-off-kept-only');
+
+    // Taking the spare's email would change the customer's, which nobody can confirm.
+    expect(fixture('run', kept, spare, 'spare')).toEqual({ error: 'merge_users_surecart_email' });
+
+    expect(fixture('run', kept, spare, 'kept').ok).toBe(true);
+    const state = fixture('inspect', kept, spare);
+    expect(state.spare).toBeNull();
+    expect(state.kept.meta.sc_customer_ids).toEqual({ live: 'cus_kept' });
+  });
+
+  test('a retry marked by the previous version still waits for SureCart', () => {
+    const { kept, spare } = fixture('seed', 'surecart-kept-buys-sync-off');
+
+    expect(fixture('run', kept, spare, 'spare')).toEqual({ error: 'merge_users_surecart_email', started: true });
+
+    // The previous version marked the failed sync with 1, not the spare's ID.
+    fixture('legacy-mark', kept);
+    fixture('sync', 'on');
+    fixture('blind', 'on');
+    expect(fixture('run', kept, spare, 'spare')).toEqual({ error: 'merge_users_surecart_email', started: true });
+    expect(fixture('inspect', kept, spare).spare, 'the spare is still there').not.toBeNull();
+
+    fixture('blind', 'off');
+    expect(fixture('run', kept, spare, 'spare').ok).toBe(true);
+    const state = fixture('inspect', kept, spare);
+    expect(state.spare).toBeNull();
+    expect(state.kept.meta.blueworx_merge_sc_pending, 'the old mark is cleared once SureCart agrees').toBe('');
+  });
   test("a customer's purchases are read from SureCart's collection", () => {
     // SureCart's collection gives out `data` through __get() with no __isset(),
     // so a plain empty() on it would call every customer empty.

@@ -849,6 +849,42 @@ function blueworx_merge_users_run( $kept_id, $spare_id, $email_from, $actor_id )
 	$spare_sc_before = blueworx_merge_users_surecart_ids( $spare->ID );
 	$final_email     = 'spare' === $email_from ? $spare->user_email : $kept->user_email;
 
+	// SureCart copies an account's email onto its customers only when the
+	// account is saved. A customer that came from the spare still has the
+	// spare's address until then, and receipts would keep going there.
+	$moved_customer = array_diff_assoc( $applied['surecart'], $applied['surecart_before'] );
+
+	// An earlier run that SureCart did not satisfy leaves a mark. The version
+	// before this one marked it with 1 rather than the spare's ID, and that mark
+	// still counts, whichever spare comes next.
+	$marks   = array_map( 'strval', get_user_meta( $kept->ID, 'blueworx_merge_sc_pending', false ) );
+	$pending = in_array( (string) $spare->ID, $marks, true ) || in_array( '1', $marks, true );
+
+	// A customer that comes from the spare, or whose account's address changes,
+	// or that an earlier run left unconfirmed, must be seen on the final address
+	// before the spare goes. A SureCart that is not there to ask cannot show
+	// that, so the merge stops here, before anything changes.
+	$must_check = array();
+	foreach ( $applied['surecart'] as $mode => $customer ) {
+		if ( ! $pending && ! isset( $moved_customer[ $mode ] ) && blueworx_merge_users_same_email( $kept->user_email, $final_email ) ) {
+			continue;
+		}
+
+		$must_check[ $mode ] = true;
+
+		if ( null === blueworx_merge_users_surecart_customer_email( $customer ) ) {
+			return new WP_Error(
+				'merge_users_surecart_email',
+				sprintf(
+					/* translators: %s: SureCart customer ID. */
+					__( 'SureCart is not running, so it cannot be told the kept account\'s email for customer %s, and receipts could go to the old one. Turn SureCart on and try again. Nothing more has been changed.', 'blueworx-labs-wordpress' ),
+					$customer
+				),
+				$pending ? array( 'started' => true ) : ''
+			);
+		}
+	}
+
 	// A customer being let go still holds its address in SureCart, and SureCart
 	// refuses two customers with one address. Before anything else moves, it
 	// gives the address up, so the customer that stays can take it. Every
@@ -962,23 +998,14 @@ function blueworx_merge_users_run( $kept_id, $spare_id, $email_from, $actor_id )
 		$update['user_email'] = $spare->user_email;
 	}
 
-	// SureCart copies an account's email onto its customers only when the
-	// account is saved. A customer that came from the spare still has the
-	// spare's address until then, and receipts would keep going there.
-	$moved_customer = array_diff_assoc( $applied['surecart'], $applied['surecart_before'] );
-
 	// A retry after SureCart refused the address finds the kept account already
 	// saved with it and nothing left to change, yet the customer is still on the
 	// old one. So a customer on another address also earns the save and the check.
-	// An earlier run that SureCart did not satisfy leaves a mark, and until the
-	// customers are seen on the right address a SureCart that cannot be asked
-	// is not an answer.
-	$pending     = in_array( (string) $spare->ID, array_map( 'strval', get_user_meta( $kept->ID, 'blueworx_merge_sc_pending', false ) ), true );
 	$out_of_step = false;
-	foreach ( $applied['surecart'] as $customer ) {
+	foreach ( $applied['surecart'] as $mode => $customer ) {
 		$held = blueworx_merge_users_surecart_customer_email( $customer );
 
-		if ( ( null === $held && $pending ) || is_wp_error( $held ) || ( null !== $held && ! blueworx_merge_users_same_email( $held, $final_email ) ) ) {
+		if ( ( null === $held && isset( $must_check[ $mode ] ) ) || is_wp_error( $held ) || ( null !== $held && ! blueworx_merge_users_same_email( $held, $final_email ) ) ) {
 			$out_of_step = true;
 		}
 	}
@@ -1010,10 +1037,10 @@ function blueworx_merge_users_run( $kept_id, $spare_id, $email_from, $actor_id )
 		// SureCart's own save hook ignores whether SureCart accepted the new
 		// address, so ask. A customer still on another address would keep
 		// sending receipts there, and the spare must not go until that is sorted.
-		foreach ( $applied['surecart'] as $customer ) {
+		foreach ( $applied['surecart'] as $mode => $customer ) {
 			$held = blueworx_merge_users_surecart_customer_email( $customer );
 
-			if ( ( null === $held && ! $pending ) || blueworx_merge_users_same_email( $held, $final_email ) ) {
+			if ( ( null === $held && ! isset( $must_check[ $mode ] ) ) || blueworx_merge_users_same_email( $held, $final_email ) ) {
 				continue;
 			}
 
@@ -1042,8 +1069,13 @@ function blueworx_merge_users_run( $kept_id, $spare_id, $email_from, $actor_id )
 		}
 	}
 
-	// Only this merge's own mark: another account's failed merge keeps its.
+	// Only this merge's own mark: another account's failed merge keeps its. An
+	// old-style 1 goes too, but only once SureCart has shown every customer on
+	// the right address, which a pending merge always makes it do.
 	delete_user_meta( $kept->ID, 'blueworx_merge_sc_pending', $spare->ID );
+	if ( $pending ) {
+		delete_user_meta( $kept->ID, 'blueworx_merge_sc_pending', 1 );
+	}
 
 	// The spare's own record of earlier merges comes too, so the history of
 	// who was folded into whom survives however many merges it took.

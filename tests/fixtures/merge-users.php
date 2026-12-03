@@ -12,13 +12,15 @@
  *                                           surecart-both (both customers have purchases),
  *                                           surecart-spare-buys, surecart-kept-buys,
  *                                           surecart-neither-buys, surecart-unknown,
- *                                           surecart-empty, support,
+ *                                           surecart-empty, surecart-off (SureCart not
+ *                                           running), surecart-off-kept-only, support,
  *                                           readonly-kept, manager, no-url, cpt,
  *                                           admin-spare, learndash.
  *   run <kept> <spare> <kept|spare> [actor] Prints {"ok":true} or {"error":code}.
  *   claim <email>                           Gives a third account that address, straight in the table.
  *   set-email                               Asks the stand-in SureCart to change two customers' emails, one of which it cancels.
  *   blind <on|off>                          Switches whether the stand-in SureCart can be asked what email a customer holds.
+ *   legacy-mark <kept>                      Leaves the old-style pending SureCart mark (1) on an account.
  *   sync <on|off>                           Switches the stand-in SureCart's copying of an account's email to its customers.
  *   preview <kept> <spare>                  Prints which SureCart customer the merge keeps and lets go.
  *   inspect <kept> <spare>                Prints the state both accounts are in.
@@ -57,6 +59,7 @@ $keys = array(
 	'_application_passwords',
 	'sc_customer_ids',
 	'blueworx_merge_log',
+	'blueworx_merge_sc_pending',
 	'_sfwd-course_progress',
 	'_sfwd-quizzes',
 	'course_202_access_from',
@@ -350,6 +353,15 @@ if ( 'seed' === $command ) {
 				'sync_off'        => in_array( $variant, array( 'surecart-spare-buys-sync-off', 'surecart-kept-buys-sync-off' ), true ),
 			)
 		);
+	} elseif ( 0 === strpos( $variant, 'surecart-off' ) ) {
+		// SureCart is not running. "kept-only": only the kept account has a customer.
+		if ( 'surecart-off-kept-only' === $variant ) {
+			update_user_meta( $kept, 'sc_customer_ids', array( 'live' => 'cus_kept' ) );
+			delete_user_meta( $spare, 'sc_customer_ids' );
+		}
+	} else {
+		// Everything else runs with SureCart on, and only the spare's customer.
+		merge_fixture_surecart( array(), array( 'cus_spare' => $sc_emails['cus_spare'] ) );
 	}
 
 	if ( 'surecart-empty' === $variant ) {
@@ -650,6 +662,14 @@ if ( 'blind' === $command ) {
 	$flags          = get_option( 'merge_fixture_sc_flags', array() );
 	$flags['blind'] = 'on' === ( $argv[3] ?? '' );
 	update_option( 'merge_fixture_sc_flags', $flags, false );
+	echo "ok\n";
+	exit( 0 );
+}
+
+if ( 'legacy-mark' === $command ) {
+	// The mark the version before this one left after a failed sync: 1, not the spare's ID.
+	delete_user_meta( (int) $argv[3], 'blueworx_merge_sc_pending' );
+	add_user_meta( (int) $argv[3], 'blueworx_merge_sc_pending', 1 );
 	echo "ok\n";
 	exit( 0 );
 }
