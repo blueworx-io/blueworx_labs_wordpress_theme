@@ -9,12 +9,21 @@
  * Usage: php merge-users.php /absolute/path/to/wp-load.php <command> [args]
  *
  *   seed [variant]                          Prints {"kept":id,"spare":id}. Variants:
- *                                           surecart-both, surecart-empty, support,
+ *                                           surecart-both (both customers have purchases),
+ *                                           surecart-spare-buys, surecart-kept-buys,
+ *                                           surecart-neither-buys, surecart-unknown,
+ *                                           surecart-empty, surecart-off (SureCart not
+ *                                           running), surecart-off-kept-only, support,
  *                                           readonly-kept, manager, no-url, cpt,
  *                                           admin-spare, learndash.
  *   run <kept> <spare> <kept|spare> [actor] Prints {"ok":true} or {"error":code}.
  *   claim <email>                           Gives a third account that address, straight in the table.
- *   inspect <kept> <spare>                  Prints the state both accounts are in.
+ *   set-email                               Asks the stand-in SureCart to change two customers' emails, one of which it cancels.
+ *   blind <on|off>                          Switches whether the stand-in SureCart can be asked what email a customer holds.
+ *   legacy-mark <kept>                      Leaves the old-style pending SureCart mark (1) on an account.
+ *   sync <on|off>                           Switches the stand-in SureCart's copying of an account's email to its customers.
+ *   preview <kept> <spare>                  Prints which SureCart customer the merge keeps and lets go.
+ *   inspect <kept> <spare>                Prints the state both accounts are in.
  *   placeholder <id>                        Gives an account the address a half-finished merge leaves.
  *   delete <id>                             Deletes one account, as another tab would.
  *   feature <on|off>                        Switches the function on or off.
@@ -50,6 +59,7 @@ $keys = array(
 	'_application_passwords',
 	'sc_customer_ids',
 	'blueworx_merge_log',
+	'blueworx_merge_sc_pending',
 	'_sfwd-course_progress',
 	'_sfwd-quizzes',
 	'course_202_access_from',
@@ -76,6 +86,97 @@ function merge_fixture_tables() {
 }
 
 /**
+ * Where the fixture's stand-in for SureCart's purchase lookup lives.
+ *
+ * SureCart is not on the test site, and its purchases are on its own servers.
+ * A must-use file answers the merge's question from an option the fixture sets.
+ *
+ * @return string Path.
+ */
+function merge_fixture_mu_file() {
+	return WPMU_PLUGIN_DIR . '/merge-fixture-surecart.php';
+}
+
+/**
+ * Stands in for SureCart: which customers have purchases, and what email each holds.
+ *
+ * The must-use file answers the merge's questions from options set here, and
+ * copies a saved account's email onto its customers the way SureCart does,
+ * including refusing an address another customer already holds.
+ *
+ * @param array $customers Customer ID => true (has purchases) or false (has none). Missing means SureCart cannot say.
+ * @param array $emails    Customer ID => email SureCart holds.
+ * @param array $flags     'blind' (SureCart cannot be asked what email a customer holds), 'fail_restore_on' (a customer ID whose original email it will not give back), 'fail_rename' (SureCart refuses to change any customer's email), 'fail_on' (a customer ID whose email it refuses to change) or 'sync_off' (an account save is not copied to its customers).
+ * @return void
+ */
+function merge_fixture_surecart( $customers, $emails = array(), $flags = array() ) {
+	if ( ! is_dir( WPMU_PLUGIN_DIR ) ) {
+		mkdir( WPMU_PLUGIN_DIR, 0777, true );
+	}
+
+	update_option( 'merge_fixture_sc_purchases', $customers, false );
+	update_option( 'merge_fixture_sc_emails', $emails, false );
+	update_option( 'merge_fixture_sc_flags', $flags, false );
+
+	$code = <<<'MU'
+<?php
+add_filter( 'blueworx_merge_users_surecart_has_purchases', static function ( $pre, $id ) {
+	$map = get_option( 'merge_fixture_sc_purchases', array() );
+	return isset( $map[ $id ] ) ? (bool) $map[ $id ] : $pre;
+}, 10, 2 );
+
+add_filter( 'blueworx_merge_users_surecart_customer_email', static function ( $pre, $id ) {
+	$flags = get_option( 'merge_fixture_sc_flags', array() );
+	if ( ! empty( $flags['blind'] ) ) {
+		return $pre;
+	}
+	$emails = get_option( 'merge_fixture_sc_emails', array() );
+	return isset( $emails[ $id ] ) ? $emails[ $id ] : $pre;
+}, 10, 2 );
+
+add_filter( 'blueworx_merge_users_surecart_set_customer_email', static function ( $pre, $id, $email ) {
+	$flags = get_option( 'merge_fixture_sc_flags', array() );
+	if ( ! empty( $flags['fail_restore_on'] ) && $flags['fail_restore_on'] === $id && 0 !== strpos( $email, 'merged-' ) ) {
+		return new WP_Error( 'sc_refused', 'SureCart would not restore it.' );
+	}
+	if ( ! empty( $flags['fail_rename'] ) || ( ! empty( $flags['fail_on'] ) && $flags['fail_on'] === $id ) ) {
+		return new WP_Error( 'sc_refused', 'SureCart refused.' );
+	}
+	$emails        = get_option( 'merge_fixture_sc_emails', array() );
+	$emails[ $id ] = $email;
+	update_option( 'merge_fixture_sc_emails', $emails, false );
+	return true;
+}, 10, 3 );
+
+// SureCart copies a saved account's email onto its customers, and does not
+// say when another customer already holds that address.
+add_action( 'profile_update', static function ( $user_id ) {
+	$flags = get_option( 'merge_fixture_sc_flags', array() );
+	if ( ! empty( $flags['sync_off'] ) ) {
+		return;
+	}
+	$emails = get_option( 'merge_fixture_sc_emails', array() );
+	$user   = get_userdata( $user_id );
+	$ids    = get_user_meta( $user_id, 'sc_customer_ids', true );
+	foreach ( is_array( $ids ) ? $ids : array() as $customer ) {
+		$taken = false;
+		foreach ( $emails as $other => $held ) {
+			if ( $other !== $customer && strtolower( $held ) === strtolower( $user->user_email ) ) {
+				$taken = true;
+			}
+		}
+		if ( ! $taken ) {
+			$emails[ $customer ] = $user->user_email;
+		}
+	}
+	update_option( 'merge_fixture_sc_emails', $emails, false );
+} );
+MU;
+
+	file_put_contents( merge_fixture_mu_file(), $code . "\n" );
+}
+
+/**
  * Removes every account and post this fixture made.
  *
  * @return void
@@ -90,6 +191,13 @@ function merge_fixture_cleanup() {
 		)
 	) as $user ) {
 		wp_delete_user( $user->ID );
+	}
+
+	delete_option( 'merge_fixture_sc_purchases' );
+	delete_option( 'merge_fixture_sc_emails' );
+	delete_option( 'merge_fixture_sc_flags' );
+	if ( is_file( merge_fixture_mu_file() ) ) {
+		unlink( merge_fixture_mu_file() );
 	}
 
 	// Straight from the table, so posts of a type nobody registered go too.
@@ -167,8 +275,93 @@ if ( 'seed' === $command ) {
 	);
 	add_user_meta( $spare, 'blueworx_merge_log', array( 'spare_login' => 'merge_older' ) );
 
-	if ( 'surecart-both' === $variant ) {
+	// Two customers, and which of them has purchases. "unknown" is a SureCart
+	// that cannot be asked.
+	$buys = array(
+		'surecart-both'         => array(
+			'cus_kept'  => true,
+			'cus_spare' => true,
+		),
+		'surecart-spare-buys'   => array(
+			'cus_kept'  => false,
+			'cus_spare' => true,
+		),
+		'surecart-kept-buys'    => array(
+			'cus_kept'  => true,
+			'cus_spare' => false,
+		),
+		'surecart-neither-buys' => array(
+			'cus_kept'  => false,
+			'cus_spare' => false,
+		),
+		'surecart-unknown'      => array(),
+	);
+
+	// Each customer holds the email of the account it belongs to.
+	$sc_emails = array(
+		'cus_kept'  => 'merge-kept@example.invalid',
+		'cus_spare' => 'merge-spare@example.invalid',
+	);
+
+	$buys['surecart-spare-buys-rename-refused'] = $buys['surecart-spare-buys'];
+	$buys['surecart-spare-buys-sync-off']       = $buys['surecart-spare-buys'];
+	$buys['surecart-kept-buys-sync-off']        = $buys['surecart-kept-buys'];
+	$buys['surecart-two-modes-restore-fails']   = $buys['surecart-kept-buys-sync-off'];
+	$buys['surecart-two-modes-second-refused']  = array(
+		'cus_kept'    => false,
+		'cus_kept_t'  => false,
+		'cus_spare'   => true,
+		'cus_spare_t' => true,
+	);
+
+	if ( isset( $buys[ $variant ] ) ) {
 		update_user_meta( $kept, 'sc_customer_ids', array( 'live' => 'cus_kept' ) );
+
+		// A second customer in test mode on each account.
+		if ( 0 === strpos( $variant, 'surecart-two-modes-' ) ) {
+			$buys[ $variant ] = $buys['surecart-two-modes-second-refused'];
+		}
+
+		if ( 0 === strpos( $variant, 'surecart-two-modes-' ) ) {
+			update_user_meta(
+				$kept,
+				'sc_customer_ids',
+				array(
+					'live' => 'cus_kept',
+					'test' => 'cus_kept_t',
+				)
+			);
+			update_user_meta(
+				$spare,
+				'sc_customer_ids',
+				array(
+					'live' => 'cus_spare',
+					'test' => 'cus_spare_t',
+				)
+			);
+			$sc_emails['cus_kept_t']  = 'merge-kept@example.invalid';
+			$sc_emails['cus_spare_t'] = 'merge-spare@example.invalid';
+		}
+
+		merge_fixture_surecart(
+			$buys[ $variant ],
+			$sc_emails,
+			array(
+				'fail_rename'     => 'surecart-spare-buys-rename-refused' === $variant,
+				'fail_on'         => 0 === strpos( $variant, 'surecart-two-modes-' ) ? 'cus_kept_t' : '',
+				'fail_restore_on' => 'surecart-two-modes-restore-fails' === $variant ? 'cus_kept' : '',
+				'sync_off'        => in_array( $variant, array( 'surecart-spare-buys-sync-off', 'surecart-kept-buys-sync-off' ), true ),
+			)
+		);
+	} elseif ( 0 === strpos( $variant, 'surecart-off' ) ) {
+		// SureCart is not running. "kept-only": only the kept account has a customer.
+		if ( 'surecart-off-kept-only' === $variant ) {
+			update_user_meta( $kept, 'sc_customer_ids', array( 'live' => 'cus_kept' ) );
+			delete_user_meta( $spare, 'sc_customer_ids' );
+		}
+	} else {
+		// Everything else runs with SureCart on, and only the spare's customer.
+		merge_fixture_surecart( array(), array( 'cus_spare' => $sc_emails['cus_spare'] ) );
 	}
 
 	if ( 'surecart-empty' === $variant ) {
@@ -429,6 +622,10 @@ if ( 'run' === $command ) {
 		$data = $result->get_error_data();
 		$out  = array( 'error' => $result->get_error_code() );
 
+		if ( isset( $argv[7] ) && 'message' === $argv[7] ) {
+			$out['message'] = $result->get_error_message();
+		}
+
 		if ( is_array( $data ) && ! empty( $data['started'] ) ) {
 			$out['started'] = true;
 		}
@@ -458,6 +655,68 @@ if ( 'claim' === $command ) {
 	$wpdb->update( $wpdb->users, array( 'user_email' => (string) $argv[3] ), array( 'ID' => $third ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 	clean_user_cache( $third );
 	echo wp_json_encode( array( 'third' => $third ) ) . "\n";
+	exit( 0 );
+}
+
+if ( 'blind' === $command ) {
+	$flags          = get_option( 'merge_fixture_sc_flags', array() );
+	$flags['blind'] = 'on' === ( $argv[3] ?? '' );
+	update_option( 'merge_fixture_sc_flags', $flags, false );
+	echo "ok\n";
+	exit( 0 );
+}
+
+if ( 'legacy-mark' === $command ) {
+	// The mark the version before this one left after a failed sync: 1, not the spare's ID.
+	delete_user_meta( (int) $argv[3], 'blueworx_merge_sc_pending' );
+	add_user_meta( (int) $argv[3], 'blueworx_merge_sc_pending', 1 );
+	echo "ok\n";
+	exit( 0 );
+}
+
+if ( 'sync' === $command ) {
+	$flags             = get_option( 'merge_fixture_sc_flags', array() );
+	$flags['sync_off'] = 'off' === ( $argv[3] ?? '' );
+	update_option( 'merge_fixture_sc_flags', $flags, false );
+	echo "ok\n";
+	exit( 0 );
+}
+
+if ( 'set-email' === $command ) {
+	require __DIR__ . '/merge-users-surecart-fake.php';
+
+	$out = array();
+	foreach ( array( 'cus_ok', 'cus_cancelled' ) as $customer ) {
+		$out[ $customer ] = is_wp_error( blueworx_merge_users_surecart_set_customer_email( $customer, 'new@example.invalid' ) ) ? 'error' : 'ok';
+	}
+	echo wp_json_encode( $out ) . '
+';
+	exit( 0 );
+}
+
+if ( 'has-purchases' === $command ) {
+	require __DIR__ . '/merge-users-surecart-fake.php';
+
+	$out = array();
+	foreach ( array( 'cus_with_purchases', 'cus_credit', 'cus_credit_spent', 'cus_empty', 'cus_nobalances' ) as $customer ) {
+		$GLOBALS['fake_sc_customer'] = $customer;
+		$answer                      = blueworx_merge_users_surecart_has_purchases( $customer );
+		$out[ $customer ]            = is_wp_error( $answer ) ? 'unknown' : $answer;
+	}
+	echo wp_json_encode( $out ) . "\n";
+	exit( 0 );
+}
+
+if ( 'preview' === $command ) {
+	wp_set_current_user( 1 );
+	$plan = blueworx_merge_users_preview( (int) $argv[3], (int) $argv[4] );
+	echo wp_json_encode(
+		array(
+			'surecart' => $plan['surecart'],
+			'released' => $plan['surecart_released'],
+			'reasons'  => $plan['surecart_reasons'],
+		)
+	) . "\n";
 	exit( 0 );
 }
 
@@ -509,6 +768,8 @@ if ( 'inspect' === $command ) {
 			'comments' => (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->comments} WHERE user_id = %d AND comment_content = 'merge_fixture comment'", $id ) ), // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 		);
 	}
+
+	$out['sc_emails'] = get_option( 'merge_fixture_sc_emails', array() );
 
 	$table = $wpdb->prefix . 'learndash_user_activity';
 	if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table ) ) === $table ) { // phpcs:ignore WordPress.DB.DirectDatabaseQuery

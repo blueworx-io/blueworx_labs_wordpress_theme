@@ -607,7 +607,7 @@ function blueworx_merge_users_enqueue( $hook_suffix ) {
  * @return void
  */
 function blueworx_merge_users_render_preview( $user_id, $kept_id, $spare_id, $search = '' ) {
-	$back  = blueworx_ds_button(
+	$back    = blueworx_ds_button(
 		array(
 			'label' => __( 'Back', 'blueworx-labs-wordpress' ),
 			'href'  => blueworx_merge_users_url(
@@ -622,7 +622,8 @@ function blueworx_merge_users_render_preview( $user_id, $kept_id, $spare_id, $se
 			'icon'  => 'arrow-left',
 		)
 	);
-	$check = blueworx_merge_users_check( $kept_id, $spare_id, get_current_user_id() );
+	$sc_plan = null;
+	$check   = blueworx_merge_users_check( $kept_id, $spare_id, get_current_user_id(), $sc_plan );
 
 	if ( is_wp_error( $check ) ) {
 		$actions = $back;
@@ -656,7 +657,7 @@ function blueworx_merge_users_render_preview( $user_id, $kept_id, $spare_id, $se
 		return;
 	}
 
-	$plan  = blueworx_merge_users_preview( $kept_id, $spare_id );
+	$plan  = blueworx_merge_users_preview( $kept_id, $spare_id, $sc_plan );
 	$kept  = $plan['kept'];
 	$spare = $plan['spare'];
 	$none  = esc_html__( 'Nothing', 'blueworx-labs-wordpress' );
@@ -666,7 +667,25 @@ function blueworx_merge_users_render_preview( $user_id, $kept_id, $spare_id, $se
 
 	$surecart = array();
 	foreach ( $plan['surecart'] as $mode => $id ) {
-		$surecart[] = $id . ( 'live' === $mode ? '' : ' (' . $mode . ')' );
+		$line = $id . ( 'live' === $mode ? '' : ' (' . $mode . ')' );
+
+		if ( isset( $plan['surecart_released'][ $mode ] ) ) {
+			$let_go = $plan['surecart_released'][ $mode ];
+			$why    = isset( $plan['surecart_reasons'][ $mode ] ) ? $plan['surecart_reasons'][ $mode ] : '';
+
+			if ( 'neither' === $why ) {
+				/* translators: 1: SureCart customer ID kept, 2: SureCart customer ID let go. */
+				$line = sprintf( __( '%1$s (neither customer has purchases, so the kept account\'s own stays; %2$s is let go)', 'blueworx-labs-wordpress' ), $line, $let_go );
+			} elseif ( 'kept' === $why ) {
+				/* translators: 1: SureCart customer ID kept, 2: SureCart customer ID let go. */
+				$line = sprintf( __( '%1$s (it has the purchases, orders or subscriptions, so it stays; %2$s has none and is let go)', 'blueworx-labs-wordpress' ), $line, $let_go );
+			} else {
+				/* translators: 1: SureCart customer ID kept, 2: SureCart customer ID let go. */
+				$line = sprintf( __( '%1$s (it has the purchases, orders or subscriptions, so the kept account takes it over; %2$s has none and is let go)', 'blueworx-labs-wordpress' ), $line, $let_go );
+			}
+		}
+
+		$surecart[] = $line;
 	}
 
 	$rows = array(
@@ -678,7 +697,7 @@ function blueworx_merge_users_render_preview( $user_id, $kept_id, $spare_id, $se
 		__( 'Comments moving', 'blueworx-labs-wordpress' ) => esc_html( (string) $plan['comments'] ),
 		__( 'LearnDash courses added', 'blueworx-labs-wordpress' ) => $list( array_map( 'blueworx_merge_users_course_label', $plan['courses_added'] ) ),
 		__( 'LearnDash progress taken from the spare', 'blueworx-labs-wordpress' ) => $list( array_map( 'blueworx_merge_users_course_label', $plan['courses_progress_from_spare'] ) ),
-		__( 'SureCart customer afterwards', 'blueworx-labs-wordpress' ) => $list( $surecart ),
+		__( 'SureCart customer kept', 'blueworx-labs-wordpress' ) => $list( $surecart ),
 	);
 
 	if ( in_array( 'administrator', $plan['roles_added'], true ) ) {
