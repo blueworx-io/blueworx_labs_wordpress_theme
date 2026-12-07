@@ -110,20 +110,22 @@ function blueworx_klaviyo_clean_public_key( $raw ) {
 /**
  * Tidies a typed private key and checks it looks like one.
  *
- * Klaviyo's private keys start with pk_. An empty box means "keep what is
+ * Klaviyo's private keys start with pk_, and newer ones have another
+ * underscore part way through (pk_ab12cd_...). Spaces and hidden characters
+ * picked up when copying are dropped. An empty box means "keep what is
  * saved", since the box never shows the saved key back.
  *
  * @param string $raw What was typed.
  * @return string|false The key, an empty string for an empty box, or false when refused.
  */
 function blueworx_klaviyo_clean_private_key( $raw ) {
-	$key = trim( (string) $raw );
+	$key = (string) preg_replace( '/[\s\x{00A0}\x{200B}-\x{200D}\x{2060}\x{FEFF}]+/u', '', (string) $raw );
 
 	if ( '' === $key ) {
 		return '';
 	}
 
-	return preg_match( '/^pk_[A-Za-z0-9]{20,}$/', $key ) ? $key : false;
+	return preg_match( '/^pk_[A-Za-z0-9_]{20,}$/', $key ) ? $key : false;
 }
 
 /**
