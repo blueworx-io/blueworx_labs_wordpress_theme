@@ -8,6 +8,11 @@ Versions 1.x were the BlueWorx Labs | WordPress Enhancements plugin. Their
 history is in the plugin's own repository,
 [blueworx-io/blueworx_labs_wordpress](https://github.com/blueworx-io/blueworx_labs_wordpress/blob/main/CHANGELOG.md).
 
+## [2.31.1] - 2026-12-08
+
+### Fixed
+- Klaviyo now accepts newer private keys, which have a second underscore part way through, and ignores spaces or hidden characters picked up when copying a key.
+
 ## [2.31.0] - 2026-12-02
 
 ### Changed

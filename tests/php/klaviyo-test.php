@@ -96,6 +96,9 @@ check( 'a private key starts with pk_', blueworx_klaviyo_clean_private_key( 'pk_
 check( 'an empty private key box means keep the saved one', blueworx_klaviyo_clean_private_key( '' ), '' );
 check( 'a private key without the prefix is refused', blueworx_klaviyo_clean_private_key( '0123456789abcdefghijklmnop' ), false );
 check( 'a short private key is refused', blueworx_klaviyo_clean_private_key( 'pk_short' ), false );
+check( 'a newer private key with an underscore part way through is kept', blueworx_klaviyo_clean_private_key( 'pk_Ab12Cd_0123456789abcdef0123456789abcdef01' ), 'pk_Ab12Cd_0123456789abcdef0123456789abcdef01' );
+check( 'spaces and hidden characters from copying are dropped', blueworx_klaviyo_clean_private_key( "\u{FEFF} pk_0123456789abcdefghij\u{200B}klmnop\u{00A0}\n" ), 'pk_0123456789abcdefghijklmnop' );
+check( 'a private key with other symbols is still refused', blueworx_klaviyo_clean_private_key( 'pk_0123456789abcdefghij-klmnop' ), false );
 check( 'a masked key shows only its end', blueworx_klaviyo_mask( 'pk_0123456789abcdefghijklmnop' ), '••••••••mnop' );
 check( 'an empty key masks to nothing', blueworx_klaviyo_mask( '' ), '' );
 
