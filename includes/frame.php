@@ -75,6 +75,108 @@ function blueworx_frame_enabled() {
 }
 
 /**
+ * Which layout the header or the footer uses, from the Design screen.
+ *
+ * @param string $part 'header' or 'footer'.
+ * @return string 'standard', or the layout's name: 'bold' for the header,
+ *                'logo' for the footer.
+ */
+function blueworx_frame_layout( $part ) {
+	$settings = function_exists( 'blueworx_design_settings' ) ? blueworx_design_settings() : array();
+	$layout   = isset( $settings[ $part ] ) && is_string( $settings[ $part ] ) ? $settings[ $part ] : 'standard';
+
+	/**
+	 * Filters the layout of the header or the footer on this request.
+	 *
+	 * @param string $layout The layout's name.
+	 * @param string $part   'header' or 'footer'.
+	 */
+	return (string) apply_filters( 'blueworx_frame_layout', $layout, $part );
+}
+
+/**
+ * Whether the header sits see-through over the page's top photo.
+ *
+ * Only the bold header does this. The Design screen turns it on for the home
+ * page; a plugin that knows which of its pages open with a photo says so for
+ * those through the filter.
+ *
+ * @return bool
+ */
+function blueworx_frame_header_over_photo() {
+	if ( 'bold' !== blueworx_frame_layout( 'header' ) ) {
+		return false;
+	}
+
+	$settings = function_exists( 'blueworx_design_settings' ) ? blueworx_design_settings() : array();
+	$over     = isset( $settings['header_photo'] ) && 'home' === $settings['header_photo'] && is_front_page();
+
+	/**
+	 * Filters whether the header sits over the page's top photo.
+	 *
+	 * @param bool $over True for a see-through header with light text.
+	 */
+	return (bool) apply_filters( 'blueworx_header_over_photo', $over );
+}
+
+/**
+ * The header element's classes. Pure.
+ *
+ * @param string $layout     The header layout.
+ * @param bool   $over_photo Whether it sits over the top photo.
+ * @return string
+ */
+function blueworx_frame_header_classes( $layout, $over_photo ) {
+	if ( 'bold' !== $layout ) {
+		return 'blueworx-header';
+	}
+
+	return 'blueworx-header blueworx-header--bold' . ( $over_photo ? ' blueworx-header--photo' : '' );
+}
+
+/**
+ * Adds a menu item's description inside its link. Pure.
+ *
+ * Inside the link, so the whole block in the drop-down is one target.
+ *
+ * @param string $item_output The item's markup.
+ * @param string $description The description.
+ * @return string
+ */
+function blueworx_frame_described_link( $item_output, $description ) {
+	$description = trim( (string) $description );
+	$end         = strrpos( (string) $item_output, '</a>' );
+
+	if ( '' === $description || false === $end ) {
+		return (string) $item_output;
+	}
+
+	return substr( $item_output, 0, $end ) . '<span class="blueworx-nav__desc">' . blueworx_frame_e( $description ) . '</span>' . substr( $item_output, $end );
+}
+
+/**
+ * Shows menu descriptions in the bold header's drop-downs.
+ *
+ * WordPress keeps a description on every menu item but prints none. Only
+ * sub-menu items of the header menu get one, and only in the bold header, so
+ * a site on the standard header sees no change.
+ *
+ * @param string   $item_output The item's markup.
+ * @param WP_Post  $item        The menu item.
+ * @param int      $depth       How deep the item sits; 0 is the top row.
+ * @param stdClass $args        The menu's arguments.
+ * @return string
+ */
+function blueworx_frame_menu_description( $item_output, $item, $depth, $args ) {
+	if ( $depth < 1 || ! isset( $args->theme_location ) || 'primary' !== $args->theme_location || 'bold' !== blueworx_frame_layout( 'header' ) ) {
+		return $item_output;
+	}
+
+	return blueworx_frame_described_link( $item_output, isset( $item->description ) ? $item->description : '' );
+}
+add_filter( 'walker_nav_menu_start_el', 'blueworx_frame_menu_description', 10, 4 );
+
+/**
  * Registers the two menu locations.
  *
  * @return void
@@ -115,6 +217,11 @@ add_action( 'wp_enqueue_scripts', 'blueworx_frame_enqueue', 6 );
 function blueworx_frame_body_class( $classes ) {
 	if ( blueworx_frame_enabled() ) {
 		$classes[] = 'blueworx-frame';
+
+		// So a page's opening section can tell the header is laid over it.
+		if ( blueworx_frame_header_over_photo() ) {
+			$classes[] = 'blueworx-header-over-photo';
+		}
 	}
 
 	return $classes;
@@ -176,6 +283,25 @@ function blueworx_frame_logo_url() {
 	}
 
 	$url = wp_get_attachment_image_url( $logo_id, 'medium' );
+
+	return is_string( $url ) ? trim( $url ) : '';
+}
+
+/**
+ * The logo for dark backgrounds, from the Design screen, or '' when none is set.
+ *
+ * @param string $size Image size: the big logo footer wants it full size.
+ * @return string
+ */
+function blueworx_frame_dark_logo_url( $size = 'medium' ) {
+	$settings = function_exists( 'blueworx_design_settings' ) ? blueworx_design_settings() : array();
+	$logo_id  = isset( $settings['logo_dark'] ) ? (int) $settings['logo_dark'] : 0;
+
+	if ( $logo_id <= 0 ) {
+		return '';
+	}
+
+	$url = wp_get_attachment_image_url( $logo_id, $size );
 
 	return is_string( $url ) ? trim( $url ) : '';
 }
@@ -365,12 +491,13 @@ function blueworx_frame_actions_html( $actions, $extra = '' ) {
  * @param string $menu    From blueworx_frame_menu_html(), or ''.
  * @param string $actions From blueworx_frame_actions_html(), for the bar.
  * @param string $drawer  The same actions for the drawer, or ''.
+ * @param string $classes From blueworx_frame_header_classes().
  * @return string
  */
-function blueworx_frame_header_html( $brand, $menu, $actions, $drawer = '' ) {
+function blueworx_frame_header_html( $brand, $menu, $actions, $drawer = '', $classes = 'blueworx-header' ) {
 	$drawer_body = $drawer . $menu;
 
-	$out = '<header class="blueworx-header"><div class="blueworx-header__inner">'
+	$out = '<header class="' . blueworx_frame_e( $classes ) . '"><div class="blueworx-header__inner">'
 		. $brand
 		. '<div class="blueworx-header__nav">' . $menu . '</div>'
 		. '<div class="blueworx-header__actions">' . $actions;
@@ -533,6 +660,70 @@ function blueworx_frame_footer_html( $args ) {
 }
 
 /**
+ * Who built the site, credited in the big logo footer.
+ *
+ * @return array{label?:string,href?:string} Empty for no credit.
+ */
+function blueworx_frame_credit() {
+	/**
+	 * Filters the credit in the big logo footer.
+	 *
+	 * @param array $credit A label and an href; an empty array for none.
+	 */
+	return (array) apply_filters(
+		'blueworx_footer_credit',
+		array(
+			'label' => __( 'Website by BlueWorx', 'blueworx-labs-wordpress' ),
+			'href'  => 'https://blueworx.io/',
+		)
+	);
+}
+
+/**
+ * The big logo footer, as markup. Pure.
+ *
+ * A dark band with the logo large in the middle, then one line under a rule:
+ * the copyright on the left, the legal pages and the credit on the right.
+ *
+ * @param array<string,mixed> $args brand, copyright, legal (links), credit (one link).
+ * @return string
+ */
+function blueworx_frame_footer_logo_html( $args ) {
+	$brand     = (string) ( $args['brand'] ?? '' );
+	$copyright = trim( (string) ( $args['copyright'] ?? '' ) );
+	$legal     = blueworx_frame_links_html( $args['legal'] ?? array(), 'blueworx-footer__legal-link' );
+	$credit    = ! empty( $args['credit'] ) && is_array( $args['credit'] ) ? blueworx_frame_links_html( array( $args['credit'] ), 'blueworx-footer__credit' ) : '';
+
+	$out = '<footer class="blueworx-footer blueworx-footer--logo"><div class="blueworx-footer__inner">';
+
+	if ( '' !== $brand ) {
+		$out .= '<div class="blueworx-footer__logo">' . $brand . '</div>';
+	}
+
+	if ( '' !== $copyright || '' !== $legal || '' !== $credit ) {
+		$out .= '<div class="blueworx-footer__row">';
+
+		if ( '' !== $copyright ) {
+			$out .= '<span class="blueworx-footer__copyright">' . blueworx_frame_e( $copyright ) . '</span>';
+		}
+
+		if ( '' !== $legal || '' !== $credit ) {
+			$out .= '<div class="blueworx-footer__end">';
+
+			if ( '' !== $legal ) {
+				$out .= '<nav class="blueworx-footer__legal" aria-label="' . blueworx_frame_e( __( 'Legal', 'blueworx-labs-wordpress' ) ) . '">' . $legal . '</nav>';
+			}
+
+			$out .= $credit . '</div>';
+		}
+
+		$out .= '</div>';
+	}
+
+	return $out . '</div></footer>';
+}
+
+/**
  * Prints the header. Nothing at all when the frame is off.
  *
  * @return void
@@ -547,11 +738,18 @@ function blueworx_frame_header() {
 	 */
 	do_action( 'blueworx_header_before' );
 
-	$brand   = blueworx_frame_brand_html( get_bloginfo( 'name' ), blueworx_frame_logo_url(), home_url( '/' ) );
+	$over_photo = blueworx_frame_header_over_photo();
+
+	// Over a photo the light logo reads; the main one is made for light backgrounds.
+	$logo = $over_photo ? blueworx_frame_dark_logo_url() : '';
+	$logo = '' !== $logo ? $logo : blueworx_frame_logo_url();
+
+	$brand   = blueworx_frame_brand_html( get_bloginfo( 'name' ), $logo, home_url( '/' ) );
 	$menu    = blueworx_frame_menu_html( 'primary', 'blueworx-nav__list', __( 'Primary', 'blueworx-labs-wordpress' ) );
 	$actions = blueworx_frame_actions();
+	$classes = blueworx_frame_header_classes( blueworx_frame_layout( 'header' ), $over_photo );
 
-	echo blueworx_frame_header_html( $brand, $menu, blueworx_frame_actions_html( $actions ), blueworx_frame_actions_html( $actions, 'blueworx-menu__action' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built from escaped parts above.
+	echo blueworx_frame_header_html( $brand, $menu, blueworx_frame_actions_html( $actions ), blueworx_frame_actions_html( $actions, 'blueworx-menu__action' ), $classes ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built from escaped parts above.
 
 	/**
 	 * Fires after the theme's header, before the page's content.
@@ -573,6 +771,23 @@ function blueworx_frame_footer() {
 	 * Fires before the theme's footer, after the page's content.
 	 */
 	do_action( 'blueworx_footer_before' );
+
+	if ( 'logo' === blueworx_frame_layout( 'footer' ) ) {
+		echo blueworx_frame_footer_logo_html( // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built from escaped parts.
+			array(
+				'brand'     => blueworx_frame_brand_html( get_bloginfo( 'name' ), blueworx_frame_dark_logo_url( 'full' ), home_url( '/' ) ),
+				/* translators: %s: the copyright, e.g. "© 2026 Site name". */
+				'copyright' => sprintf( __( '%s. All rights reserved.', 'blueworx-labs-wordpress' ), blueworx_frame_copyright( (int) current_time( 'Y' ), get_bloginfo( 'name' ) ) ),
+				'legal'     => blueworx_frame_legal_links(),
+				'credit'    => blueworx_frame_credit(),
+			)
+		);
+
+		/** This action is documented below. */
+		do_action( 'blueworx_footer_after' );
+
+		return;
+	}
 
 	$settings = function_exists( 'blueworx_design_settings' ) ? blueworx_design_settings() : array();
 	$labels   = function_exists( 'blueworx_design_social_networks' ) ? blueworx_design_social_networks() : array();

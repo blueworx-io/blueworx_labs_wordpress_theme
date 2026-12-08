@@ -203,6 +203,16 @@
 .blueworx-menu {
 	display: none;
 	position: relative;
+	/* Not the boxed panel site.css makes of a details element in a page. */
+	margin: 0;
+	padding: 0;
+	border: 0;
+	border-radius: 0;
+	background: none;
+}
+
+.blueworx-menu[open] > .blueworx-menu__button {
+	margin-bottom: 0;
 }
 
 .blueworx-menu__button {
@@ -314,6 +324,229 @@
 	}
 }
 
+/* ─── The bold header ───
+   Logo on the left; the menu on the right in small capitals, parents marked
+   with an arrow and opening a panel of columns; the actions as a text link
+   and a button. Can sit see-through over the page's top photo. */
+
+.blueworx-header--bold .blueworx-header__inner {
+	gap: var(--space-12);
+	max-width: calc(var(--width-page) + 2 * var(--gutter));
+	min-height: 0;
+	padding-top: 22px;
+	padding-bottom: 22px;
+}
+
+.blueworx-header--bold .blueworx-brand__logo {
+	max-width: 180px;
+	max-height: 36px;
+}
+
+.blueworx-header--bold .blueworx-header__nav {
+	justify-content: flex-end;
+}
+
+.blueworx-header--bold .blueworx-header__nav .blueworx-nav__list {
+	justify-content: flex-end;
+	gap: var(--space-2) var(--space-8);
+}
+
+.blueworx-header--bold .blueworx-header__nav .blueworx-nav__list > li > a {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-2);
+	padding: 6px 0;
+	border-bottom: 1.5px solid transparent;
+	border-radius: 0;
+	color: var(--color-text);
+	font-family: var(--font-heading);
+	font-size: var(--text-small);
+	font-weight: 400;
+	letter-spacing: 0.08em;
+	line-height: 1.2;
+	text-transform: uppercase;
+	white-space: nowrap;
+}
+
+.blueworx-header--bold .blueworx-header__nav .blueworx-nav__list > li > a:hover,
+.blueworx-header--bold .blueworx-header__nav .blueworx-nav__list > li > a:focus-visible,
+.blueworx-header--bold .blueworx-header__nav .blueworx-nav__list > li:hover > a,
+.blueworx-header--bold .blueworx-header__nav .blueworx-nav__list > li:focus-within > a,
+.blueworx-header--bold .blueworx-header__nav .blueworx-nav__list > .current-menu-item > a,
+.blueworx-header--bold .blueworx-header__nav .blueworx-nav__list > .current-menu-ancestor > a {
+	border-bottom-color: currentColor;
+	background: transparent;
+	color: var(--color-text);
+}
+
+/* The arrow on a parent: the design's chevron, coloured like the text. */
+.blueworx-header--bold .blueworx-header__nav .blueworx-nav__list > .menu-item-has-children > a::after {
+	content: "";
+	flex-shrink: 0;
+	width: 10.5px;
+	height: 6px;
+	background: currentColor;
+	-webkit-mask: url("../img/chevron-down.svg") no-repeat center / 10.5px 6px;
+	mask: url("../img/chevron-down.svg") no-repeat center / 10.5px 6px;
+}
+
+/* The drop-down: a panel of columns, each a page and its description. */
+.blueworx-header--bold .blueworx-header__nav .blueworx-nav__list > li > .sub-menu {
+	top: calc(100% + 24px);
+	left: 50%;
+	flex-direction: row;
+	flex-wrap: nowrap;
+	gap: var(--space-6);
+	width: max-content;
+	min-width: 0;
+	padding: var(--space-8);
+	border: 0;
+	border-radius: var(--radius-md);
+	background: var(--color-surface);
+	box-shadow: 0 12px 32px rgba(0, 0, 0, 0.12);
+	transform: translateX(-50%);
+}
+
+/* Fills the gap between the item and the panel, so the pointer can cross it. */
+.blueworx-header--bold .blueworx-header__nav .blueworx-nav__list > li > .sub-menu::before {
+	content: "";
+	position: absolute;
+	right: 0;
+	bottom: 100%;
+	left: 0;
+	height: 24px;
+}
+
+.blueworx-header--bold .blueworx-header__nav .sub-menu a {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+	width: 220px;
+	padding: 0;
+	border-radius: 0;
+	color: var(--color-text);
+	font-family: var(--font-body);
+	font-size: var(--text-body);
+	font-weight: 500;
+	line-height: 1.5;
+	white-space: normal;
+}
+
+.blueworx-header--bold .blueworx-header__nav .sub-menu a:hover,
+.blueworx-header--bold .blueworx-header__nav .sub-menu a:focus-visible {
+	background: transparent;
+	color: var(--color-link);
+}
+
+.blueworx-nav__desc {
+	display: block;
+	color: var(--color-text-muted);
+	font-size: var(--text-small);
+	font-weight: 400;
+	line-height: 1.45;
+}
+
+.blueworx-menu__drawer .blueworx-nav__desc {
+	display: none;
+}
+
+/* The actions: an outline action becomes an underlined link, a main one a
+   button in the menu's capitals. */
+.blueworx-header--bold .blueworx-header__actions {
+	gap: var(--space-12);
+}
+
+.blueworx-header--bold .blueworx-header__actions > .blueworx-btn {
+	min-height: 0;
+	font-family: var(--font-heading);
+	font-size: var(--text-small);
+	font-weight: 400;
+	text-transform: uppercase;
+}
+
+.blueworx-header--bold .blueworx-header__actions > .blueworx-btn--primary {
+	padding: var(--space-3) var(--space-6);
+	letter-spacing: 0.04em;
+	line-height: 1;
+}
+
+.blueworx-header--bold .blueworx-header__actions > .blueworx-btn--secondary {
+	padding: 6px 0;
+	border: 0;
+	border-radius: 0;
+	background: transparent;
+	color: var(--color-text);
+	letter-spacing: 0.08em;
+	line-height: 1.2;
+	text-decoration: underline;
+}
+
+.blueworx-header--bold .blueworx-header__actions > .blueworx-btn--secondary:hover,
+.blueworx-header--bold .blueworx-header__actions > .blueworx-btn--secondary:focus-visible {
+	background: transparent;
+	color: var(--color-link);
+}
+
+/* Between a phone and a full desktop the bar is tighter. */
+@media (max-width: 1279px) {
+	.blueworx-header--bold .blueworx-header__inner,
+	.blueworx-header--bold .blueworx-header__actions {
+		gap: var(--space-6);
+	}
+
+	.blueworx-header--bold .blueworx-header__nav .blueworx-nav__list {
+		gap: var(--space-2) var(--space-4);
+	}
+}
+
+/* Over the top photo: no bar, a soft shade for the text to read on, and
+   light text. White, whatever the site's colours: it sits on a photo. */
+.blueworx-header--photo {
+	position: absolute;
+	right: 0;
+	left: 0;
+	border-bottom: 0;
+	background: linear-gradient(to bottom, rgba(0, 0, 0, 0.45), rgba(0, 0, 0, 0.02));
+}
+
+.blueworx-header--photo .blueworx-header__inner > .blueworx-brand,
+.blueworx-header--photo .blueworx-header__nav .blueworx-nav__list > li > a,
+.blueworx-header--photo .blueworx-header__nav .blueworx-nav__list > li > a:hover,
+.blueworx-header--photo .blueworx-header__nav .blueworx-nav__list > li > a:focus-visible,
+.blueworx-header--photo .blueworx-header__nav .blueworx-nav__list > li:hover > a,
+.blueworx-header--photo .blueworx-header__nav .blueworx-nav__list > li:focus-within > a,
+.blueworx-header--photo .blueworx-header__nav .blueworx-nav__list > .current-menu-item > a,
+.blueworx-header--photo .blueworx-header__nav .blueworx-nav__list > .current-menu-ancestor > a,
+.blueworx-header--photo .blueworx-header__actions > .blueworx-btn--secondary,
+.blueworx-header--photo .blueworx-header__actions > .blueworx-btn--secondary:hover,
+.blueworx-header--photo .blueworx-header__actions > .blueworx-btn--secondary:focus-visible {
+	color: #fff;
+}
+
+.blueworx-header--photo .blueworx-header__actions > .blueworx-btn--primary {
+	border-color: var(--color-bg);
+	background: var(--color-bg);
+	color: var(--color-text);
+}
+
+.blueworx-header--photo .blueworx-header__actions > .blueworx-btn--primary:hover,
+.blueworx-header--photo .blueworx-header__actions > .blueworx-btn--primary:focus-visible {
+	border-color: var(--color-surface);
+	background: var(--color-surface);
+	color: var(--color-text);
+}
+
+/* The page's own top space would show as a band above the photo. */
+.blueworx-header-over-photo .blueworx-main {
+	padding-top: 0;
+}
+
+.blueworx-header--photo .blueworx-menu__button {
+	border-color: rgba(255, 255, 255, 0.6);
+	background: transparent;
+	color: #fff;
+}
+
 /* ─── Footer ─── */
 
 .blueworx-footer {
@@ -408,6 +641,98 @@
 	.blueworx-footer__inner {
 		grid-template-columns: minmax(0, 1fr);
 		gap: var(--space-6);
+	}
+}
+
+/* ─── The big logo footer ───
+   A dark band, the logo large in the middle, then one line under a rule. */
+
+.blueworx-footer--logo {
+	border-top: 0;
+	background: var(--color-dark-raised);
+	color: var(--color-bg);
+}
+
+.blueworx-footer--logo .blueworx-footer__inner {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--space-24);
+	max-width: calc(var(--width-page) + 2 * var(--gutter));
+	padding: var(--space-24) var(--gutter);
+}
+
+.blueworx-footer__logo {
+	display: flex;
+	justify-content: center;
+	width: 100%;
+}
+
+.blueworx-footer__logo .blueworx-brand {
+	justify-content: center;
+	color: inherit;
+}
+
+/* The link is as wide as the logo, so the logo has a width to fill. */
+.blueworx-footer__logo .blueworx-brand:has(.blueworx-brand__logo) {
+	width: min(880px, 100%);
+}
+
+.blueworx-footer__logo .blueworx-brand__logo {
+	width: 100%;
+	max-width: none;
+	height: auto;
+	max-height: none;
+}
+
+/* No logo for dark backgrounds yet: the site's name, large. */
+.blueworx-footer__logo .blueworx-brand__name {
+	font-size: clamp(var(--text-h1), 9vw, 128px);
+	letter-spacing: 0.08em;
+	overflow-wrap: anywhere;
+	text-align: center;
+}
+
+.blueworx-footer__row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: var(--space-2) var(--space-6);
+	box-sizing: border-box;
+	width: 100%;
+	padding-top: 20px;
+	border-top: 1px solid currentColor;
+	font-family: var(--font-body);
+	font-size: var(--text-small);
+	line-height: 1.45;
+}
+
+.blueworx-footer__end {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-2) var(--space-6);
+}
+
+.blueworx-footer--logo .blueworx-footer__legal-link,
+.blueworx-footer__credit {
+	color: inherit;
+	font-weight: 400;
+	text-decoration: none;
+}
+
+.blueworx-footer--logo .blueworx-footer__legal-link:hover,
+.blueworx-footer--logo .blueworx-footer__legal-link:focus-visible,
+.blueworx-footer__credit:hover,
+.blueworx-footer__credit:focus-visible {
+	color: inherit;
+	text-decoration: underline;
+}
+
+@media (max-width: 639px) {
+	.blueworx-footer--logo .blueworx-footer__inner {
+		gap: var(--space-12);
+		padding: var(--space-12) var(--gutter);
 	}
 }
 

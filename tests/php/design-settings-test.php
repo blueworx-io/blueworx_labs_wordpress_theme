@@ -61,6 +61,32 @@ check( 'logo id is a whole number', $clean['logo_dark'], 7 );
 check( 'bad and unknown social links dropped', $clean['social'], array() );
 check( 'every key is present', array_keys( $clean ), array_keys( blueworx_design_defaults() ) );
 
+check(
+	'header, photo and footer start standard',
+	array_intersect_key( blueworx_design_defaults(), array_flip( array( 'header', 'header_photo', 'footer' ) ) ),
+	array(
+		'header'       => 'standard',
+		'header_photo' => 'never',
+		'footer'       => 'standard',
+	)
+);
+$layouts = blueworx_design_sanitize(
+	array(
+		'header'       => 'bold',
+		'header_photo' => 'home',
+		'footer'       => 'logo',
+	)
+);
+check( 'the layouts on offer are kept', array( $layouts['header'], $layouts['header_photo'], $layouts['footer'] ), array( 'bold', 'home', 'logo' ) );
+$layouts = blueworx_design_sanitize(
+	array(
+		'header'       => 'mega',
+		'header_photo' => 'always',
+		'footer'       => array( 'logo' ),
+	)
+);
+check( 'unknown layouts fall back', array( $layouts['header'], $layouts['header_photo'], $layouts['footer'] ), array( 'standard', 'never', 'standard' ) );
+
 check( 'empty accent is kept as automatic', blueworx_design_sanitize( array( 'accent' => '' ) )['accent'], '' );
 check( 'a good link is kept', blueworx_design_sanitize( array( 'social' => array( 'instagram' => 'https://instagram.com/site' ) ) )['social'], array( 'instagram' => 'https://instagram.com/site' ) );
 check( 'a non-array stored value is survived', blueworx_design_sanitize( array( 'social' => 'oops' ) )['social'], array() );
@@ -115,6 +141,8 @@ $GLOBALS['filters']['blueworx_design_presets'] = function () {
 $GLOBALS['options']['blueworx_design']         = array(
 	'logo_dark' => 12,
 	'social'    => array( 'x' => 'https://x.com/site' ),
+	'header'    => 'bold',
+	'footer'    => 'logo',
 );
 check( 'preset applies', blueworx_design_apply_preset( 'court' ), true );
 check( 'preset colour saved', blueworx_design_settings()['primary'], '#c6f24e' );
@@ -123,8 +151,19 @@ check( 'preset untouched keys are defaults', blueworx_design_settings()['body_fo
 check( 'preset recorded', blueworx_design_settings()['preset'], 'court' );
 check( 'preset keeps the logos', blueworx_design_settings()['logo_dark'], 12 );
 check( 'preset keeps the social links', blueworx_design_settings()['social'], array( 'x' => 'https://x.com/site' ) );
+check( 'a preset that says nothing of the layouts keeps them', array( blueworx_design_settings()['header'], blueworx_design_settings()['footer'] ), array( 'bold', 'logo' ) );
 check( 'unknown preset refused', blueworx_design_apply_preset( 'nope' ), false );
 check( 'refused preset changes nothing', blueworx_design_settings()['primary'], '#c6f24e' );
+$GLOBALS['filters']['blueworx_design_presets'] = function () {
+	return array(
+		'court' => array(
+			'label'    => 'Court',
+			'settings' => array( 'footer' => 'standard' ),
+		),
+	);
+};
+blueworx_design_apply_preset( 'court' );
+check( 'a preset that sets a layout sets it', array( blueworx_design_settings()['header'], blueworx_design_settings()['footer'] ), array( 'bold', 'standard' ) );
 
 check( 'admins set the design', blueworx_design_capability(), 'manage_options' );
 
