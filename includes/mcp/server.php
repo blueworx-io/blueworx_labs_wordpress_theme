@@ -632,6 +632,9 @@ function blueworx_mcp_call_tool( $name, $args, $grant ) {
 		);
 	}
 
+	// Kept for the changelog only, never sent on to Claude.
+	unset( $result['_saved_id'] );
+
 	if ( isset( $result['_log'] ) ) {
 		blueworx_mcp_log( (int) $grant['user_id'], $grant['client_name'], $result['_log'][0], $result['_log'][1] );
 		unset( $result['_log'] );

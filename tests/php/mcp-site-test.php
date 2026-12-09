@@ -933,7 +933,8 @@ $object                                   = blueworx_mcp_tool_site_request(
 		'body'   => array( 'name' => 'Obj' ),
 	)
 );
-check( 'a filter that breaks leaves the answer out but for the id, and says the change went through', array( $object['data'], $object['withheld'] ), array( array( 'id' => 'obj' ), true ) );
+check( 'a filter that breaks leaves the answer out, and says the change went through', array( $object['data'], $object['withheld'] ), array( null, true ) );
+check( 'the id is kept aside for the changelog, not in what Claude is shown', array( $object['_saved_id'] ?? null, isset( $object['data']['id'] ) ), array( 'obj', false ) );
 unset( $GLOBALS['filters']['rest_post_dispatch'] );
 
 // ---- Review round 3.
@@ -988,7 +989,8 @@ $late = blueworx_mcp_tool_site_request(
 		'body'   => array( 'name' => 'x' ),
 	)
 );
-check( 'the change is reported as made, not refused', array( is_wp_error( $late ), $late['status'] ?? 0, $late['withheld'] ?? false, $late['data'] ), array( false, 200, true, array( 'id' => 'late' ) ) );
+check( 'the change is reported as made, not refused', array( is_wp_error( $late ), $late['status'] ?? 0, $late['withheld'] ?? false, $late['data'] ), array( false, 200, true, null ) );
+check( 'but the changelog still has the id', $late['_saved_id'] ?? null, 'late' );
 check( 'with the reply left out, and no wording of the filter', array( false !== strpos( (string) ( $late['note'] ?? '' ), 'do not repeat' ), false === strpos( (string) wp_json_encode( $late ), 'secret reason' ) ), array( true, true ) );
 check( 'and it is logged as a change that worked', isset( $late['_log'] ), true );
 $GLOBALS['answers']['GET /surecart/v1/products/late'] = new Fake_Response( array( 'id' => 'late' ), 200 );
@@ -1553,5 +1555,86 @@ check( 'it can be read', blueworx_mcp_site_blocked_reason( 'GET', '/wc/v3/orders
 check( 'SureCart orders stay open', blueworx_mcp_site_blocked_reason( 'PATCH', '/surecart/v1/orders/o_1' ), '' );
 $GLOBALS['multisite'] = false;
 check( 'on a single site an order can be written', blueworx_mcp_site_blocked_reason( 'PUT', '/wc/v3/orders/9' ), '' );
+
+// An id on the record itself does not excuse an address; only an attachment entry does.
+check(
+	'an id on the record being edited does not excuse an image address',
+	blueworx_mcp_site_body_fetches_file(
+		array(
+			'id'     => 5,
+			'images' => array( array( 'src' => 'https://example.test/a.jpg' ) ),
+		)
+	),
+	true
+);
+check(
+	'nor on a top-level address',
+	blueworx_mcp_site_body_fetches_file(
+		array(
+			'id'  => 5,
+			'src' => 'https://example.test/a.jpg',
+		)
+	),
+	true
+);
+check(
+	'but an attachment entry with an id still is excused',
+	blueworx_mcp_site_body_fetches_file(
+		array(
+			'id'     => 5,
+			'images' => array(
+				array(
+					'id'  => 12,
+					'src' => 'https://example.test/a.jpg',
+				),
+			),
+		)
+	),
+	false
+);
+
+// A reply a filter turned into text still leaves the id for the changelog, and a read shows none.
+$GLOBALS['answers']['POST /wp/v2/pages/61']   = new Fake_Response( array( 'id' => 61 ), 200 );
+$GLOBALS['filters']['rest_pre_echo_response'] = function () {
+	return 'filtered text';
+};
+$texted                                       = blueworx_mcp_tool_site_request(
+	array(
+		'method' => 'POST',
+		'path'   => '/wp/v2/pages/61',
+		'body'   => array( 'title' => 'x' ),
+	)
+);
+check( 'a text reply to a change keeps the id aside', array( $texted['data'], $texted['_saved_id'] ?? null ), array( null, 61 ) );
+$GLOBALS['answers']['GET /wp/v2/pages/62'] = new Fake_Response( array( 'id' => 62 ), 200 );
+$read                                      = blueworx_mcp_tool_site_request(
+	array(
+		'method' => 'GET',
+		'path'   => '/wp/v2/pages/62',
+	)
+);
+check( 'a read whose reply is withheld shows no id', array( $read['data'], isset( $read['_saved_id'] ) ), array( null, false ) );
+unset( $GLOBALS['filters']['rest_pre_echo_response'] );
+check(
+	'the changelog names it from the aside id',
+	blueworx_mcp_changelog_snapshot(
+		'site_request',
+		array(
+			'method' => 'POST',
+			'path'   => '/wp/v2/pages',
+		),
+		array(
+			'_saved_id' => 61,
+			'data'      => null,
+		)
+	),
+	array( 'id' => 61 )
+);
+
+// Order notes cannot give a user a role, so they stay open on a network.
+$GLOBALS['multisite'] = true;
+check( 'an order note can be added on a network', blueworx_mcp_site_blocked_reason( 'POST', '/wc/v3/orders/9/notes' ), '' );
+check( 'the order itself still cannot', '' !== blueworx_mcp_site_blocked_reason( 'POST', '/wc/v3/orders/9' ), true );
+$GLOBALS['multisite'] = false;
 
 finish();

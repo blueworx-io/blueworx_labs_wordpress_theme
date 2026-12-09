@@ -477,6 +477,11 @@ function blueworx_mcp_changelog_site_snapshot( $args, $result, $after ) {
 		return $result['data'];
 	}
 
+	// The reply was left out, but what was saved is still named.
+	if ( null !== $result && isset( $result['_saved_id'] ) ) {
+		return array( 'id' => $result['_saved_id'] );
+	}
+
 	return null;
 }
 
@@ -528,7 +533,13 @@ function blueworx_mcp_changelog_settle_before( $before, $result ) {
 		return $before;
 	}
 
-	$id = is_array( $result ) && isset( $result['data']['id'] ) && is_scalar( $result['data']['id'] ) ? blueworx_mcp_site_autosave_key( $result['data']['id'] ) : '';
+	$id = '';
+
+	if ( is_array( $result ) && isset( $result['data']['id'] ) && is_scalar( $result['data']['id'] ) ) {
+		$id = blueworx_mcp_site_autosave_key( $result['data']['id'] );
+	} elseif ( is_array( $result ) && isset( $result['_saved_id'] ) && is_scalar( $result['_saved_id'] ) ) {
+		$id = blueworx_mcp_site_autosave_key( $result['_saved_id'] );
+	}
 
 	return '' !== $id && isset( $before['_candidates'][ $id ] ) ? $before['_candidates'][ $id ] : null;
 }

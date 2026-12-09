@@ -34,6 +34,7 @@ Brings across the Connect Claude changes from the plugin's 1.108.0 to 1.110.0, a
 - Connect Claude: another plugin's customer, member or user routes cannot be written to (they make WordPress users), and a body that fetches a file from an address (a product image, for one) is refused.
 - Connect Claude: when a site filter turns the reply to a change that was made into an error, the change is reported as made, with the reply left out, so it is not repeated.
 - Connect Claude: a field named like a signature is hidden too (a payment gateway's API signature). A change whose reply was left out still names the record it made or changed in the changelog. A file address is refused in the query as well as the body, but an image that names a library attachment by id is let through. A template called "members" or "customers" can be edited. On a network, shop orders are not written to, since an order can give an existing user a role on the site.
+- Connect Claude: an image is reused without its address being checked only when it names a library attachment inside an image or gallery field, not when any record has an id. When a reply is left out the record's id is kept for the changelog only and is no longer given to Claude (nor on a read). A shop order note can still be added on a network.
 - Listing a plugin's routes works on WordPress 5.0 to 5.3, which ignore the namespace.
 
 ### Changed

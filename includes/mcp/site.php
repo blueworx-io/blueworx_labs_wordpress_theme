@@ -225,7 +225,7 @@ function blueworx_mcp_site_blocked_reason( $method, $path ) {
 
 	// On a network a shop's order can give an existing network user a role on
 	// this site, which is managing users by another door.
-	if ( 'GET' !== $method && function_exists( 'is_multisite' ) && is_multisite() && 1 === preg_match( '#^/(?!surecart/|wp/)[^/]+(?:/[^/]+)*/orders?(?:/|$)#', $path ) ) {
+	if ( 'GET' !== $method && function_exists( 'is_multisite' ) && is_multisite() && 1 === preg_match( '#^/(?!surecart/|wp/)[^/]+(?:/[^/]+)*/orders?(?:/|$)#', $path ) && 1 !== preg_match( '#/orders?/[^/]+/notes(?:/|$)#', $path ) ) {
 		return 'On a network, changing orders can give an existing user a role on the site, which is managing users and is not offered to Claude. Change the order in the shop.';
 	}
 
@@ -745,20 +745,24 @@ function blueworx_mcp_site_read( $path ) {
  * Checked on the query as well as the body: WordPress merges the two, and a
  * plugin can read an image address from either.
  *
- * @param array $body Fields.
+ * @param array  $body   Fields.
+ * @param string $under  The name of the field these sit under.
  * @return bool
  */
-function blueworx_mcp_site_body_fetches_file( $body ) {
+function blueworx_mcp_site_body_fetches_file( $body, $under = '' ) {
 	// An image that names an attachment already in the library is used as it is:
-	// the shop downloads nothing, whatever address sits beside the id.
-	$existing = isset( $body['id'] ) && is_numeric( $body['id'] ) && (int) $body['id'] > 0;
+	// the shop downloads nothing, whatever address sits beside the id. Only an
+	// entry of a field that holds attachments counts: an id on any other record
+	// (the one being edited, say) says nothing about the address beside it.
+	$existing = in_array( strtolower( $under ), array( 'images', 'image', 'gallery', 'galleries', 'attachments', 'media' ), true ) && isset( $body['id'] ) && is_numeric( $body['id'] ) && (int) $body['id'] > 0;
 
 	foreach ( $body as $key => $value ) {
 		if ( ! $existing && is_string( $key ) && in_array( strtolower( $key ), array( 'src', 'source_url' ), true ) && is_string( $value ) && '' !== $value ) {
 			return true;
 		}
 
-		if ( is_array( $value ) && blueworx_mcp_site_body_fetches_file( $value ) ) {
+		// A list's entries belong to the field that holds the list.
+		if ( is_array( $value ) && blueworx_mcp_site_body_fetches_file( $value, is_string( $key ) ? $key : $under ) ) {
 			return true;
 		}
 	}
@@ -974,11 +978,11 @@ function blueworx_mcp_tool_site_request( $args ) {
 		$out['withheld'] = true;
 		$out['note']     = 'The route answered with a plain value, which cannot be checked for a key, token or password, so it is left out. The request itself went through.';
 	} elseif ( ! empty( $answer['reply_error'] ) ) {
-		$out['data']     = null !== $answer['id'] ? array( 'id' => $answer['id'] ) : null;
+		$out['data']     = null;
 		$out['withheld'] = true;
 		$out['note']     = 'The change went through, but a filter on the site turned the reply into an error, so the reply is left out. Read the record to check it, and do not repeat the change.';
 	} elseif ( ! empty( $answer['withheld'] ) ) {
-		$out['data']     = null !== $answer['id'] ? array( 'id' => $answer['id'] ) : null;
+		$out['data']     = null;
 		$out['withheld'] = true;
 		$out['note']     = 'A filter on the site stopped the answer from being shown, so it is left out. The request itself went through; read the record to check it.';
 	} elseif ( $size > BLUEWORX_MCP_SITE_MAX_ANSWER ) {
@@ -993,6 +997,12 @@ function blueworx_mcp_tool_site_request( $args ) {
 
 	if ( 'GET' !== $method ) {
 		$out['_log'] = array( 'called', 'Site ' . $method . ' ' . $path );
+
+		// What the changelog needs when the reply is left out. Never sent to
+		// Claude: the tool call strips it once the change is written down.
+		if ( null !== $answer['id'] && null === $out['data'] ) {
+			$out['_saved_id'] = $answer['id'];
+		}
 
 		if ( $autosave ) {
 			$out['_log'][] = blueworx_mcp_site_autosave_kind( $path, $earlier, is_array( $answer['data'] ) ? $answer['data'] : ( null !== $answer['id'] ? array( 'id' => $answer['id'] ) : null ) );
