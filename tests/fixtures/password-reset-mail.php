@@ -12,6 +12,12 @@
  * test user, the way the lost-password form does, and prints the recipient,
  * subject and message of every email caught.
  *
+ * Other modes, so the spec can leave the site as it found it:
+ *   ?bw_password_reset_probe=state            prints the saved switch value, or null.
+ *   ?bw_password_reset_probe=restore&saved=X  puts the saved value back (X is 1, 0,
+ *                                             none to remove it, or keep) and deletes
+ *                                             the test account made by "link".
+ *
  * @package BlueWorxLabsTests
  */
 
@@ -23,6 +29,30 @@ add_action(
 	function () {
 		if ( ! isset( $_GET['bw_password_reset_probe'] ) ) {
 			return;
+		}
+
+		$option = 'blueworx_feature_password_reset_emails';
+		$mode   = sanitize_key( wp_unslash( $_GET['bw_password_reset_probe'] ) );
+
+		if ( 'state' === $mode ) {
+			wp_send_json( array( 'saved' => get_option( $option, null ) ) );
+		}
+
+		if ( 'restore' === $mode ) {
+			$saved = isset( $_GET['saved'] ) ? sanitize_key( wp_unslash( $_GET['saved'] ) ) : 'none';
+			if ( in_array( $saved, array( '0', '1' ), true ) ) {
+				update_option( $option, $saved );
+			} elseif ( 'keep' !== $saved ) {
+				delete_option( $option );
+			}
+
+			$account = get_user_by( 'login', 'reset-link-probe' );
+			if ( $account ) {
+				require_once ABSPATH . 'wp-admin/includes/user.php';
+				wp_delete_user( $account->ID );
+			}
+
+			wp_send_json( array( 'restored' => $saved ) );
 		}
 
 		$mails = array();
@@ -40,7 +70,7 @@ add_action(
 			2
 		);
 
-		if ( 'link' === $_GET['bw_password_reset_probe'] ) {
+		if ( 'link' === $mode ) {
 			if ( ! get_user_by( 'login', 'reset-link-probe' ) ) {
 				wp_insert_user(
 					array(
