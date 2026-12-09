@@ -24,6 +24,12 @@ history is in the plugin's own repository,
 - Speed results are only sent to the collector with a key typed for that address (changing the address drops the saved key), over the safe web request, and a collector on plain permalinks is found even when the first address answers with something else.
 - Switching the theme off also stops the Google speed check and the collector digest.
 
+## [2.32.2] - 2026-12-09
+
+### Fixed
+- A grid of cards inside a stacked group is now only as tall as its cards. It could grow hundreds of pixels taller, with every card stretched to match.
+- Full-width sections no longer make the page scroll sideways on Windows.
+
 ## [2.32.1] - 2026-12-09
 
 ### Fixed

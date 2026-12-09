@@ -254,6 +254,22 @@ body {
 	margin-left: calc(50% - 50vw);
 }
 
+/* The window's width counts the scrollbar on Windows, so a full-width block
+   is a scrollbar wider than the page. Trim the overhang rather than let the
+   page scroll sideways. Clip, not hidden, so sticky headers still stick.
+   Both are needed: on the body alone it moves to the window and trims
+   nothing; set on the root too, the body keeps it and does the trimming. */
+:where(html, body) {
+	overflow-x: clip;
+}
+
+/* A grid inside a stack fills the stack. Left to size itself, the browser
+   measures it as one narrow column first, and every card comes out hundreds
+   of pixels tall. */
+:where(.is-layout-flex.is-vertical) > :where(.is-layout-grid) {
+	width: 100%;
+}
+
 /* Layout blocks: the standard blocks a page is built from */
 
 :where(.wp-block-buttons) {
