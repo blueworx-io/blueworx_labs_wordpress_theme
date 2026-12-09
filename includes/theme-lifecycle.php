@@ -41,6 +41,11 @@ function blueworx_labs_deactivate_site() {
 	if ( function_exists( 'blueworx_klaviyo_on_deactivate' ) ) {
 		blueworx_klaviyo_on_deactivate();
 	}
+
+	// The speed functions' weekly events. Their settings stay.
+	wp_clear_scheduled_hook( 'blueworx_weekly_cleanup' );
+	wp_clear_scheduled_hook( 'blueworx_weekly_cleanup_more' );
+	wp_clear_scheduled_hook( 'blueworx_weekly_speed_report' );
 }
 
 /**

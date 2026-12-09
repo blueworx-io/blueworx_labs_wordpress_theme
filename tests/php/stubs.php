@@ -85,6 +85,7 @@ function update_option( $key, $value, $autoload = null ) {
 }
 
 function get_transient( $key ) {
+	$GLOBALS['transient_reads'] = ( $GLOBALS['transient_reads'] ?? 0 ) + 1;
 	return array_key_exists( $key, $GLOBALS['transients'] ) ? $GLOBALS['transients'][ $key ] : false;
 }
 
@@ -152,7 +153,7 @@ function wp_remote_get( $url, $args = array() ) {
 	}
 
 	return array(
-		'code' => 200,
+		'code' => isset( $GLOBALS['http_codes'][ $url ] ) ? $GLOBALS['http_codes'][ $url ] : 200,
 		'body' => wp_json_encode( $GLOBALS['http'][ $url ] ),
 	);
 }

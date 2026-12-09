@@ -1,0 +1,165 @@
+/**
+ * The theme and the Labs plugin must have the same features.
+ *
+ * scripts/check-feature-sync.mjs compares the theme's feature list
+ * (includes/features.php) with the plugin's on its main branch. These tests drive
+ * that script the way a pull request does:
+ *
+ * - against a saved copy of the plugin's list, so the rules are proved the same
+ *   way every run: it passes as the repo stands, and it fails, naming the
+ *   feature, when one is taken out, added, or given another default;
+ * - against the plugin's real main branch, which is the check that stops the two
+ *   drifting apart again.
+ *
+ * No browser is needed; like php-checks.spec.js this only runs a script.
+ */
+
+import { spawnSync } from 'node:child_process';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { test, expect } from './helpers.js';
+
+const SCRIPT = 'scripts/check-feature-sync.mjs';
+const PLUGIN_COPY = 'tests/fixtures/plugin-features.php';
+const THEME = 'includes/features.php';
+
+/**
+ * Runs the check.
+ *
+ * @param {string[]} args Command-line options.
+ * @returns {{status: number, output: string}} Exit code and everything it printed.
+ */
+function runCheck(args) {
+  const result = spawnSync('node', [SCRIPT, ...args], { encoding: 'utf8' });
+
+  return { status: result.status, output: `${result.stdout || ''}${result.stderr || ''}` };
+}
+
+/**
+ * Takes one feature's entry out of a features.php.
+ *
+ * @param {string} source PHP source.
+ * @param {string} key Feature key to remove.
+ * @returns {string} The source without that feature.
+ */
+function withoutFeature(source, key) {
+  const start = source.indexOf(`\t\t'${key}'`);
+  const next = source.indexOf('\n\t\t\'', start + 1);
+
+  expect(start, `${key} should be in the list`).toBeGreaterThan(-1);
+
+  return source.slice(0, start) + source.slice(next + 1);
+}
+
+test.describe('Theme and plugin feature lists', () => {
+  test('are in sync as the repo stands', () => {
+    const { status, output } = runCheck(['--plugin-file', PLUGIN_COPY]);
+
+    expect(output, output).toContain('feature-sync passed');
+    expect(status, output).toBe(0);
+  });
+
+  test('every one of the 12 speed switches the theme was missing is in its list', () => {
+    const theme = readFileSync(THEME, 'utf8');
+
+    for (const key of [
+      'probe_block',
+      'missing_page_limit',
+      'crawler_rules',
+      'guest_page_cache',
+      'guest_cart_checks',
+      'surerank_link_checks',
+      'crawl_delay',
+      'weekly_cleanup',
+      'slow_log',
+      'speed_report',
+      'pagespeed',
+      'pagespeed_hub',
+    ]) {
+      expect(theme, `${key} should be registered`).toContain(`'${key}'`);
+    }
+  });
+
+  test('fail, naming the feature, when the theme loses one', ({}, testInfo) => {
+    const broken = testInfo.outputPath('theme-without-slow-log.php');
+
+    writeFileSync(broken, withoutFeature(readFileSync(THEME, 'utf8'), 'slow_log'));
+
+    const { status, output } = runCheck(['--plugin-file', PLUGIN_COPY, '--theme-file', broken]);
+
+    expect(status, output).toBe(1);
+    expect(output).toContain('In the plugin but missing from the theme: slow_log');
+    expect(output).toContain('Slow-page log');
+  });
+
+  test('fail, naming the feature, when the plugin loses one', ({}, testInfo) => {
+    const broken = testInfo.outputPath('plugin-without-pagespeed.php');
+
+    writeFileSync(broken, withoutFeature(readFileSync(PLUGIN_COPY, 'utf8'), 'pagespeed'));
+
+    const { status, output } = runCheck(['--plugin-file', broken]);
+
+    expect(status, output).toBe(1);
+    expect(output).toContain('In the theme but missing from the plugin: pagespeed');
+  });
+
+  test('fail when one is on by default in the theme and off in the plugin', ({}, testInfo) => {
+    const changed = testInfo.outputPath('plugin-with-another-default.php');
+    const source = readFileSync(PLUGIN_COPY, 'utf8');
+    const marker = "\t\t'probe_block'";
+    const at = source.indexOf(marker);
+    const next = source.indexOf('\n\t\t\'', at + 1);
+    const block = source.slice(at, next);
+
+    expect(block).not.toContain("'default'");
+
+    writeFileSync(changed, source.slice(0, at) + block.replace("'guide'", "'default'     => '0',\n\t\t\t'guide'") + source.slice(next));
+
+    const { status, output } = runCheck(['--plugin-file', changed]);
+
+    expect(status, output).toBe(1);
+    expect(output).toContain('probe_block');
+    expect(output).toContain('on in the theme and off in the plugin');
+  });
+
+  test('a deliberate difference passes once it is written down with a reason, and not before', ({}, testInfo) => {
+    const broken = testInfo.outputPath('theme-without-crawl-delay.php');
+    const allowed = testInfo.outputPath('allowed.json');
+    const base = JSON.parse(readFileSync('feature-sync-allowed.json', 'utf8'));
+
+    writeFileSync(broken, withoutFeature(readFileSync(THEME, 'utf8'), 'crawl_delay'));
+
+    writeFileSync(allowed, JSON.stringify({ ...base, plugin_only: { crawl_delay: 'Left out on purpose for this test.' } }));
+    expect(runCheck(['--plugin-file', PLUGIN_COPY, '--theme-file', broken, '--allowed', allowed]).status).toBe(0);
+
+    writeFileSync(allowed, JSON.stringify({ ...base, plugin_only: { crawl_delay: '' } }));
+    const noReason = runCheck(['--plugin-file', PLUGIN_COPY, '--theme-file', broken, '--allowed', allowed]);
+
+    expect(noReason.status, noReason.output).toBe(1);
+    expect(noReason.output).toContain('without a reason');
+  });
+
+  test('a listed difference that is no longer one fails, so the list cannot go stale', ({}, testInfo) => {
+    const allowed = testInfo.outputPath('stale.json');
+    const base = JSON.parse(readFileSync('feature-sync-allowed.json', 'utf8'));
+
+    writeFileSync(allowed, JSON.stringify({ ...base, theme_only: { ...base.theme_only, login: 'Not a difference at all.' } }));
+
+    const { status, output } = runCheck(['--plugin-file', PLUGIN_COPY, '--allowed', allowed]);
+
+    expect(status, output).toBe(1);
+    expect(output).toContain('login');
+    expect(output).toContain('no longer a difference');
+  });
+
+  test('match the plugin on its main branch', () => {
+    const { status, output } = runCheck([]);
+
+    // Exit 2 means GitHub could not be reached, which says nothing about the lists.
+    // On a pull request that is a real failure; on a machine with no network it
+    // is skipped, and the saved copy above still proves the rules.
+    test.skip(status === 2 && !process.env.CI, `The plugin's list could not be fetched here: ${output}`);
+
+    expect(output, output).toContain('feature-sync passed');
+    expect(status, output).toBe(0);
+  });
+});

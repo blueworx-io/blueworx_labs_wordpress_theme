@@ -8,6 +8,18 @@ Versions 1.x were the BlueWorx Labs | WordPress Enhancements plugin. Their
 history is in the plugin's own repository,
 [blueworx-io/blueworx_labs_wordpress](https://github.com/blueworx-io/blueworx_labs_wordpress/blob/main/CHANGELOG.md).
 
+## [2.33.0] - 2026-12-09
+
+### Added
+- **The theme's Performance tab now has the same speed switches as the Labs plugin.** blueworx.io runs the theme, so it had only the two cache switches until now. Twelve switches are added, each with the same default as the plugin and its own settings where it has any: turn away scanner bots, slow down visitors asking for missing pages, keep crawlers off cart, checkout and filtered shop pages, let the server keep pages for signed-out visitors, no cart checks for visitors who cannot buy, pause SureRank broken-link checks, ask heavy crawlers to slow down, weekly clear-out of old store jobs, slow-page log, weekly speed report, Google speed checks, and collect speed checks from other sites.
+- The page cache is now also cleared when a comment is approved or a widget changes, so pages the server keeps for signed-out visitors never show an old comment or widget.
+- **A check that stops the theme and the plugin drifting apart.** `npm run check:features` (and a test in the suite) compares the theme's feature list with the plugin's main branch and fails, naming each feature that is in one and not the other, or on by default in one and off in the other. Deliberate differences are written down, with the reason, in `feature-sync-allowed.json`.
+- Notes on the Google speed checks are in `docs/pagespeed.md`, and the check is explained in `docs/feature-sync.md`.
+
+### Changed
+- Switching the theme off now also stops the weekly clear-out and weekly speed report.
+- The single sign-on code answers "is this a sign-in request" in one place, as the plugin does, so scanner-bot protection never turns a sign-in away.
+
 ## [2.32.0] - 2026-12-08
 
 ### Added
