@@ -8,6 +8,12 @@ Versions 1.x were the BlueWorx Labs | WordPress Enhancements plugin. Their
 history is in the plugin's own repository,
 [blueworx-io/blueworx_labs_wordpress](https://github.com/blueworx-io/blueworx_labs_wordpress/blob/main/CHANGELOG.md).
 
+## [2.32.2] - 2026-12-09
+
+### Fixed
+- A grid of cards inside a stacked group is now only as tall as its cards. It could grow hundreds of pixels taller, with every card stretched to match.
+- Full-width sections no longer make the page scroll sideways on Windows.
+
 ## [2.32.1] - 2026-12-09
 
 ### Fixed
