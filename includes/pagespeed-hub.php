@@ -75,9 +75,10 @@ function blueworx_psi_hub_url() {
 /**
  * The key this site signs its reports with.
  *
- * A key saved on the settings screen belongs to the address it was saved for. When
- * the address is then set in wp-config.php, the saved key is used only if that is
- * the same address, so a new host named in the file is never sent an old key.
+ * A key saved on the settings screen belongs to the address it was saved for, and
+ * is used only while that is the address in force, whether that address comes from
+ * the settings screen or from wp-config.php. Take the override out of wp-config.php,
+ * or put a new one in, and a key saved for another address is never sent to it.
  *
  * @return string
  */
@@ -86,7 +87,9 @@ function blueworx_psi_hub_site_key() {
 		return (string) constant( 'BLUEWORX_PSI_HUB_SITE_KEY' );
 	}
 
-	if ( blueworx_psi_constant_is_set( 'BLUEWORX_PSI_HUB_URL' ) && blueworx_psi_clean_hub_url( constant( 'BLUEWORX_PSI_HUB_URL' ) ) !== (string) get_option( 'blueworx_psi_hub_key_for', '' ) ) {
+	$active = blueworx_psi_clean_hub_url( blueworx_psi_setting( 'BLUEWORX_PSI_HUB_URL', 'blueworx_psi_hub_url' ) );
+
+	if ( '' === $active || (string) get_option( 'blueworx_psi_hub_key_for', '' ) !== $active ) {
 		return '';
 	}
 

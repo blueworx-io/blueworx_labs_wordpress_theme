@@ -199,7 +199,12 @@ function sites_of( $id ) {
 	return isset( $GLOBALS['users'][ $id ] ) ? array_keys( $GLOBALS['users'][ $id ]['blogs'] ) : array();
 }
 
-// Switching a site away stops its scheduled events; nothing here checks them.
+/**
+ * Switching a site away stops its scheduled events; nothing here checks them.
+ *
+ * @param string $hook Event name.
+ * @return int
+ */
 function wp_clear_scheduled_hook( $hook ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- Stub of the WordPress function.
 	return 0;
 }

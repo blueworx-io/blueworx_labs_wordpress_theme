@@ -1315,8 +1315,7 @@ check( 'what an AJAX call is for is kept', blueworx_slow_request_label(), '/wp-a
 $_SERVER['REQUEST_URI'] = '/wp-admin/admin-ajax.php?ACTION=Heartbeat&Nonce=zzz';
 set_error_handler( // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_set_error_handler -- A check that no warning is raised.
 	static function ( $number, $message ) {
-		echo 'FAIL a warning was raised: ' . $message . "
-";
+		echo 'FAIL a warning was raised: ' . $message . "\n";
 		++$GLOBALS['failures'];
 		return true;
 	}
@@ -1630,6 +1629,8 @@ check( 'the logs of removed jobs go too', false !== strpos( $all, 'DELETE FROM w
 check( 'then the jobs', false !== strpos( $all, 'DELETE FROM wp_actionscheduler_actions WHERE action_id IN (1,2,3)' ), true );
 check( 'the count is of jobs', $result['jobs'], 6 );
 check( 'expired sessions are removed', false !== strpos( $all, 'DELETE FROM wp_woocommerce_sessions WHERE session_expiry <' ), true );
+$selects = substr_count( $all, 'SELECT action_id' );
+check( 'only jobs named for WooCommerce are selected, never another plugin job: every selection says so', array( $selects > 0, substr_count( $all, "hook LIKE 'woocommerce" ), substr_count( $all, "hook LIKE 'wc" ) ), array( true, $selects, $selects * 2 ) );
 check( 'a job that never ran is not guessed at', false === strpos( $all, 'scheduled_date_gmt' ), true );
 check( 'finished jobs are aged from when they last ran', false !== strpos( $all, 'last_attempt_gmt <' ), true );
 check( 'the run is remembered', get_option( 'blueworx_cleanup_last' )['jobs'], 6 );

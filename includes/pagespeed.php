@@ -613,6 +613,7 @@ function blueworx_psi_start( $manual = false ) {
 	update_option(
 		'blueworx_psi_run',
 		array(
+			'id'      => uniqid( '', true ),
 			'started' => time(),
 			'updated' => time(),
 			'manual'  => (bool) $manual,
@@ -630,6 +631,22 @@ function blueworx_psi_start( $manual = false ) {
 	}
 
 	return 'started';
+}
+
+/**
+ * Whether the round a step is working on is still the one that is saved and wanted.
+ *
+ * @param array $run The round as this step read it.
+ * @return bool False when the checks were switched off, or the round was dropped or replaced.
+ */
+function blueworx_psi_round_is_current( $run ) {
+	if ( ! blueworx_feature_enabled( 'pagespeed' ) ) {
+		return false;
+	}
+
+	$saved = blueworx_psi_run();
+
+	return null !== $saved && ( isset( $saved['id'] ) ? $saved['id'] : '' ) === ( isset( $run['id'] ) ? $run['id'] : '' ) && (int) $saved['started'] === (int) $run['started'];
 }
 
 /**
@@ -682,6 +699,13 @@ function blueworx_psi_step() {
 
 		$got = blueworx_psi_request( $job['url'], $job['strategy'] );
 		unset( $run['current'] );
+
+		// The request can take a while. If the checks were switched off meanwhile, or
+		// the round was dropped, this answer belongs to a round that is over: it is
+		// not saved, no next step is booked, and nothing is sent.
+		if ( ! blueworx_psi_round_is_current( $run ) ) {
+			return;
+		}
 
 		if ( isset( $got['error'] ) && ! empty( $got['transient'] ) && (int) $job['tries'] < BLUEWORX_PSI_CHECK_TRIES ) {
 			// Another go, after the others: a busy moment often passes.

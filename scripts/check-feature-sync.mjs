@@ -77,9 +77,20 @@ export function parseFeatures(source) {
   const end = source.indexOf('function blueworx_get_feature_default');
   const body = start >= 0 ? source.slice(start, end > start ? end : undefined) : '';
   const features = new Map();
-  // Each feature opens on a line of exactly two tabs: 'key' => array(
-  const opener = /^\t\t'([a-z0-9_]+)'\s*=>\s*array\(\s*$/gm;
+  // Each feature opens on a line of exactly two tabs: 'key' => array(  (a comment may follow).
+  const opener = /^\t\t'([a-z0-9_]+)'\s*=>\s*array\([ \t]*(?:(?:\/\/|#)[^\n]*|\/\*[^\n]*\*\/[ \t]*)?$/gm;
   const found = [...body.matchAll(opener)];
+
+  // Anything at that level that starts a key but was not read above is a feature this
+  // check would silently skip, and a skipped feature is a difference it cannot see.
+  // So it stops and names it, rather than pass.
+  const keyed = [...body.matchAll(/^(?:\t\t| {8})'([^']+)'\s*=>/gm)].map((match) => match[1]);
+  const read = new Set(found.map((match) => match[1]));
+  const unread = keyed.filter((key) => !read.has(key));
+
+  if (unread.length > 0) {
+    throw new Error(`the feature list has an entry this check cannot read: ${unread.join(', ')}. Write each one as '<key>' => array( on a line of its own (two tabs in), as the others are, or fix scripts/check-feature-sync.mjs.`);
+  }
 
   found.forEach((match, i) => {
     const block = body.slice(match.index, i + 1 < found.length ? found[i + 1].index : undefined);

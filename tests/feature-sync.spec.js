@@ -139,6 +139,36 @@ test.describe('Theme and plugin feature lists', () => {
     return runCheck(['--plugin-file', file]);
   }
 
+  test('a feature whose opening line has a comment is still read, and found missing', ({}, testInfo) => {
+    const changed = testInfo.outputPath('plugin-with-a-commented-feature.php');
+    const source = readFileSync(PLUGIN_COPY, 'utf8');
+    const at = source.indexOf("\t\t'probe_block'");
+    const added = "\t\t'brand_new_thing' => array( // A note about it.\n\t\t\t'label'   => __( 'A brand new thing', 'blueworx-labs-wordpress' ),\n\t\t\t'default' => '1',\n\t\t),\n";
+
+    writeFileSync(changed, source.slice(0, at) + added + source.slice(at));
+
+    const { status, output } = runCheck(['--plugin-file', changed]);
+
+    expect(status, output).toBe(1);
+    expect(output).toContain('brand_new_thing');
+    expect(output).toContain('missing from the theme');
+  });
+
+  test('an entry the check cannot read stops it, and is named, instead of being skipped', ({}, testInfo) => {
+    const changed = testInfo.outputPath('plugin-with-an-odd-feature.php');
+    const source = readFileSync(PLUGIN_COPY, 'utf8');
+    const at = source.indexOf("\t\t'probe_block'");
+    const added = "\t\t'odd_one' => array( 'label' => __( 'Odd', 'blueworx-labs-wordpress' ), 'default' => '1' ),\n";
+
+    writeFileSync(changed, source.slice(0, at) + added + source.slice(at));
+
+    const { status, output } = runCheck(['--plugin-file', changed]);
+
+    expect(status, output).toBe(2);
+    expect(output).toContain('odd_one');
+    expect(output).toContain('cannot read');
+  });
+
   test('a default written as a bare 0 counts as off, as WordPress reads it', ({}, testInfo) => {
     const { status, output } = withProbeBlockDefault('0', testInfo.outputPath('plugin-numeric-zero.php'));
 

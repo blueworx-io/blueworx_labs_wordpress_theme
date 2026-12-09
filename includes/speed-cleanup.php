@@ -111,6 +111,15 @@ function blueworx_cleanup_action_scheduler( $deadline ) {
 		$age = 'last_attempt_gmt < %s AND last_attempt_gmt > %s';
 		$low = '2000-01-01 00:00:00';
 
+		// Action Scheduler is shared: other plugins keep their jobs, and the history
+		// and failure logs of those, in the same table. Only the jobs named for
+		// WooCommerce (woocommerce_..., wc_..., wc-admin_...) are this clear-out's.
+		$mine = array(
+			$wpdb->esc_like( 'woocommerce_' ) . '%',
+			$wpdb->esc_like( 'wc_' ) . '%',
+			$wpdb->esc_like( 'wc-' ) . '%',
+		);
+
 		while ( true ) {
 			if ( microtime( true ) >= $deadline ) {
 				$more = true;
@@ -118,11 +127,14 @@ function blueworx_cleanup_action_scheduler( $deadline ) {
 			}
 
 			$ids = $wpdb->get_col(
-				$wpdb->prepare( // phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- The age test carries two placeholders, counted below.
-					"SELECT action_id FROM {$actions} WHERE status = %s AND {$age} ORDER BY action_id ASC LIMIT 500", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- Table name from the prefix; the age test is one of two fixed strings above.
+				$wpdb->prepare( // phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- The age test carries two placeholders and the hook test three, counted below.
+					"SELECT action_id FROM {$actions} WHERE status = %s AND {$age} AND ( hook LIKE %s OR hook LIKE %s OR hook LIKE %s ) ORDER BY action_id ASC LIMIT 500", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- Table name from the prefix; the age test is a fixed string above.
 					$status,
 					$cutoff,
-					$low
+					$low,
+					$mine[0],
+					$mine[1],
+					$mine[2]
 				)
 			);
 

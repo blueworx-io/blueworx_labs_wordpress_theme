@@ -28,6 +28,11 @@ history is in the plugin's own repository,
 - A saved collector key is only ever sent to the address it was saved for, including when the address is set in wp-config.php. A host that blocks /wp-json/ with a plain 403 no longer stops the report reaching the plain-permalink address, and the collector now says "stored" only when the report was really saved.
 - Turning the Google speed checks off now drops a round that was part-way through, so it cannot come back later with an old page list.
 - The slow-page log no longer raises a warning for a query argument sent in capitals.
+- A saved collector key is checked against the address in force every time, wherever that address is set, so taking a wp-config.php address away never sends the key somewhere else.
+- An answer from Google that arrives after the checks were switched off, or the round replaced, is thrown away: nothing is saved, booked or sent.
+- The weekly clear-out of old jobs now removes only jobs named for WooCommerce, never another plugin's job history or failure logs.
+- The feature-list check now stops, naming the entry, when it cannot read one (for example a comment after its opening line), instead of skipping it and passing.
+- The page-keeping setting now says it needs a page cache that passes visitors with a sign-in or cart cookie straight through, as Cloudways does.
 
 ## [2.32.2] - 2026-12-09
 

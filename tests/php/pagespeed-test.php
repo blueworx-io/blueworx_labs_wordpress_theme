@@ -453,7 +453,12 @@ check( 'an https one is kept without its slash', blueworx_psi_clean_hub_url( ' h
 check( 'nothing is sent without both address and key', blueworx_psi_hub_configured(), false );
 update_option( 'blueworx_psi_hub_url', 'https://hub.example.com' );
 update_option( 'blueworx_psi_hub_site_key', 'abcdefghijklmnopqrstuvwxyz012345' );
+check( 'a key with no address it was saved for is not sent anywhere', blueworx_psi_hub_configured(), false );
+update_option( 'blueworx_psi_hub_key_for', 'https://hub.example.com' );
 check( 'with both it is configured', blueworx_psi_hub_configured(), true );
+update_option( 'blueworx_psi_hub_url', 'https://changed.example.net' );
+check( 'an address changed behind the settings screen does not get the old key', array( blueworx_psi_hub_site_key(), blueworx_psi_hub_configured() ), array( '', false ) );
+update_option( 'blueworx_psi_hub_url', 'https://hub.example.com' );
 
 $GLOBALS['mail'] = array();
 update_option( 'blueworx_psi_history', array() );
@@ -887,6 +892,36 @@ blueworx_psi_sync_schedule();
 check( 'switched back on, it does not pick the old round up', blueworx_psi_run(), null );
 delete_option( 'blueworx_psi_run' );
 
+// Switched off while Google is answering: that answer is thrown away.
+$GLOBALS['switches']['pagespeed'] = true;
+$GLOBALS['mail']                  = array();
+$GLOBALS['posts']                 = array();
+$history_before                   = count( blueworx_psi_history() );
+check( 'a round starts for the next check', blueworx_psi_start( true ), 'started' );
+$GLOBALS['during_request'] = function () {
+	$GLOBALS['switches']['pagespeed'] = false;
+	blueworx_psi_sync_schedule();
+};
+$GLOBALS['scheduled_at']   = array();
+blueworx_psi_step();
+unset( $GLOBALS['during_request'] );
+check( 'the answer to a cancelled round saves nothing', blueworx_psi_run(), null );
+check( 'and books no next step', isset( $GLOBALS['scheduled_at'][ BLUEWORX_PSI_STEP_HOOK ] ), false );
+check( 'and records, emails and sends nothing', array( count( blueworx_psi_history() ), count( $GLOBALS['mail'] ), count( $GLOBALS['posts'] ) ), array( $history_before, 0, 0 ) );
+$GLOBALS['switches']['pagespeed'] = true;
+
+// A round replaced while a request was running is not carried on either.
+check( 'a new round starts', blueworx_psi_start( true ), 'started' );
+$GLOBALS['during_request'] = function () {
+	delete_option( 'blueworx_psi_run' );
+	blueworx_psi_start( true );
+	$GLOBALS['replaced'] = blueworx_psi_run();
+};
+blueworx_psi_step();
+unset( $GLOBALS['during_request'] );
+check( 'the replacement round is left as it was', blueworx_psi_run(), $GLOBALS['replaced'] );
+delete_option( 'blueworx_psi_run' );
+
 // Finding the collector.
 update_option( 'blueworx_psi_hub_url', 'https://hub.example.com' );
 check( 'both kinds of address are tried', blueworx_psi_hub_endpoints(), array( 'https://hub.example.com/wp-json/blueworx/v1/speed-check', 'https://hub.example.com/?rest_route=/blueworx/v1/speed-check' ) );
@@ -1266,8 +1301,7 @@ $output = array();
 exec( escapeshellarg( PHP_BINARY ) . ' ' . escapeshellarg( __FILE__ ) . ' key-binding 2>&1', $output, $status ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.system_calls_exec -- Runs this same file again.
 foreach ( $output as $line ) {
 	if ( 0 === strpos( $line, 'FAIL' ) ) {
-		echo $line . "
-";
+		echo $line . "\n";
 	}
 }
 check( 'a saved key is only sent to the address it was saved for', $status, 0 );

@@ -153,6 +153,11 @@ function __( $text, $domain = '' ) {
 function wp_remote_get( $url, $args = array() ) {
 	$GLOBALS['calls'][] = $url;
 
+	// A check sets this to change the site while a request is in flight.
+	if ( ! empty( $GLOBALS['during_request'] ) ) {
+		call_user_func( $GLOBALS['during_request'] );
+	}
+
 	if ( ! isset( $GLOBALS['http'][ $url ] ) ) {
 		return new WP_Error( 'http_request_failed', 'Not found' );
 	}

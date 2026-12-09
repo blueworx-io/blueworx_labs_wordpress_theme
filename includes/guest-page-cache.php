@@ -27,6 +27,14 @@
  * A plugin cannot change how Varnish names a copy; that is the Cloudways
  * Varnish "ignore query string" setting, switched on by a person.
  *
+ * Which visitor a kept copy is shown to is the page cache's decision, made before
+ * WordPress runs: Cloudways Varnish passes a request with a sign-in, cart or
+ * session cookie straight to WordPress. The cookie checks here cover the pages
+ * WordPress does build. No Vary: Cookie is sent, because it would give every
+ * visitor with a different analytics cookie a copy of their own and the cache
+ * would stop saving anything. On a page cache that does not bypass on those
+ * cookies, leave this switch off.
+ *
  * @package BlueWorxLabs
  */
 
