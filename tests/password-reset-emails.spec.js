@@ -86,9 +86,13 @@ test.describe('Password reset admin emails', () => {
     // failed check too.
     const keep = saved === undefined ? 'keep' : saved === null ? 'none' : saved;
     const context = await browser.newContext();
-    await probe(context.request, `restore&saved=${keep}`);
-    await context.close();
-    rmSync(MU_FILE, { force: true });
+    try {
+      await probe(context.request, `restore&saved=${keep}`);
+    } finally {
+      // The helper goes whatever happened above.
+      await context.close();
+      rmSync(MU_FILE, { force: true });
+    }
   });
 
   test('it is a switch in Notifications & Cleanup, and ships on', async () => {

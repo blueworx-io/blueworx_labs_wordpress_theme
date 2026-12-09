@@ -24,9 +24,7 @@ require __DIR__ . '/../../includes/features.php';
 echo "Off on a fresh site\n";
 check( 'on-page translation (#238)', blueworx_feature_enabled( 'translate' ), false );
 
-echo "
-On for a fresh site
-";
+echo "\nOn for a fresh site\n";
 check( 'password reset admin emails stopped', blueworx_feature_enabled( 'password_reset_emails' ), true );
 
 echo "\nOn once someone switches it on\n";

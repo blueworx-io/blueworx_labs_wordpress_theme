@@ -16,7 +16,7 @@
  *   ?bw_password_reset_probe=state            prints the saved switch value, or null.
  *   ?bw_password_reset_probe=restore&saved=X  puts the saved value back (X is 1, 0,
  *                                             none to remove it, or keep) and deletes
- *                                             the test account made by "link".
+ *                                             the test account, if "link" made it.
  *
  * @package BlueWorxLabsTests
  */
@@ -47,7 +47,7 @@ add_action(
 			}
 
 			$account = get_user_by( 'login', 'reset-link-probe' );
-			if ( $account ) {
+			if ( $account && get_user_meta( $account->ID, 'bw_test_made_by_reset_probe', true ) ) {
 				require_once ABSPATH . 'wp-admin/includes/user.php';
 				wp_delete_user( $account->ID );
 			}
@@ -72,7 +72,7 @@ add_action(
 
 		if ( 'link' === $mode ) {
 			if ( ! get_user_by( 'login', 'reset-link-probe' ) ) {
-				wp_insert_user(
+				$created = wp_insert_user(
 					array(
 						'user_login' => 'reset-link-probe',
 						'user_pass'  => wp_generate_password(),
@@ -80,6 +80,11 @@ add_action(
 						'role'       => 'subscriber',
 					)
 				);
+				// Marks it as ours, so cleanup never deletes an account that was
+				// already there.
+				if ( ! is_wp_error( $created ) ) {
+					update_user_meta( $created, 'bw_test_made_by_reset_probe', '1' );
+				}
 			}
 
 			$result = retrieve_password( 'reset-link-probe' );
