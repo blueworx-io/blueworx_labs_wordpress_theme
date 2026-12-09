@@ -196,6 +196,19 @@ function blueworx_mcp_surecart_personal_blocked() {
 }
 
 /**
+ * Whether a field's name says its value is a credential.
+ *
+ * The one test for it: what Claude is shown and what the changelog keeps both
+ * use it, so a key that is hidden in one is never shown in the other.
+ *
+ * @param mixed $key A field name.
+ * @return bool
+ */
+function blueworx_mcp_is_secret_key( $key ) {
+	return is_string( $key ) && 1 === preg_match( '/pass(word|wd|phrase)?|secret|token|authori[sz]ation|credential|private|signing|salt|api[_-]?key|(license|licence|access|auth|activation|purchase|encryption|site|app|client|consumer|master|webhook)[_-]?key/i', $key );
+}
+
+/**
  * Removes anything that looks like a secret, however deeply it is nested.
  *
  * @param mixed $data A record, a list of records, or a single value.
@@ -207,7 +220,7 @@ function blueworx_mcp_surecart_scrub( $data ) {
 	}
 	$clean = array();
 	foreach ( $data as $key => $value ) {
-		if ( is_string( $key ) && preg_match( '/(token|secret|password|private|signing|api_key)/i', $key ) ) {
+		if ( blueworx_mcp_is_secret_key( $key ) ) {
 			continue;
 		}
 		$clean[ $key ] = blueworx_mcp_surecart_scrub( $value );

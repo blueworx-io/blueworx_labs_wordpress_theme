@@ -270,7 +270,7 @@ function blueworx_mcp_changelog_redact( $data ) {
 	}
 
 	foreach ( $data as $key => $value ) {
-		if ( is_string( $key ) && preg_match( '/pass(word|wd)?|secret|token|authori[sz]ation|api[_-]?key|credential|private[_-]?key/i', $key ) ) {
+		if ( blueworx_mcp_is_secret_key( $key ) ) {
 			$data[ $key ] = '[hidden]';
 		} else {
 			$data[ $key ] = blueworx_mcp_changelog_redact( $value );

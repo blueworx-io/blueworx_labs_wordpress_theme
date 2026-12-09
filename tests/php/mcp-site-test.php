@@ -966,9 +966,8 @@ $text = blueworx_mcp_tool_site_request(
 check( 'a bare text answer is withheld, whatever a filter makes of it', array( $text['data'], $text['withheld'] ?? false ), array( null, true ) );
 check( 'and nothing of it is shown', false === strpos( (string) wp_json_encode( $text ), 'secret text' ) && false === strpos( (string) wp_json_encode( $text ), 'filtered' ), true );
 unset( $GLOBALS['filters']['rest_pre_echo_response'] );
-unset( $GLOBALS['filters']['rest_pre_echo_response'] );
 
-// A filter that turns a success into an error is reported as one.
+// A filter that turns the reply to a change that was made into an error does not turn the change into a failure.
 $GLOBALS['answers']['PATCH /surecart/v1/products/late'] = new Fake_Response( array( 'id' => 'late' ), 200 );
 $GLOBALS['filters']['rest_post_dispatch']               = function ( $response ) {
 	$response->status = 403;
@@ -985,7 +984,22 @@ $late = blueworx_mcp_tool_site_request(
 		'body'   => array( 'name' => 'x' ),
 	)
 );
-check( 'the final status is the one reported', array( error_of( $late ), false !== strpos( $late->get_error_message(), 'HTTP 403' ), false === strpos( $late->get_error_message(), 'secret reason' ) ), array( 'blocked_by_site', true, true ) );
+check( 'the change is reported as made, not refused', array( is_wp_error( $late ), $late['status'] ?? 0, $late['withheld'] ?? false, array_key_exists( 'data', $late ) && null === $late['data'] ), array( false, 200, true, true ) );
+check( 'with the reply left out, and no wording of the filter', array( false !== strpos( (string) ( $late['note'] ?? '' ), 'do not repeat' ), false === strpos( (string) wp_json_encode( $late ), 'secret reason' ) ), array( true, true ) );
+check( 'and it is logged as a change that worked', isset( $late['_log'] ), true );
+$GLOBALS['answers']['GET /surecart/v1/products/late'] = new Fake_Response( array( 'id' => 'late' ), 200 );
+check(
+	'a read a filter turns into an error is still a failure',
+	error_of(
+		blueworx_mcp_tool_site_request(
+			array(
+				'method' => 'GET',
+				'path'   => '/surecart/v1/products/late',
+			)
+		)
+	),
+	'blocked_by_site'
+);
 unset( $GLOBALS['filters']['rest_post_dispatch'] );
 
 // A large new record is still named.
@@ -1354,24 +1368,61 @@ check( 'any other change carries no kind of its own', array( isset( $made['_log'
 
 // A route that hands out a credential is closed, and one that answers with a bare value is withheld.
 $GLOBALS['answers']['GET /akismet/v1/key'] = new Fake_Response( 'abcdef123456', 200 );
-$key = blueworx_mcp_tool_site_request(
+$key                                       = blueworx_mcp_tool_site_request(
 	array(
 		'method' => 'GET',
 		'path'   => '/akismet/v1/key',
 	)
 );
 check( 'a key route is refused', error_of( $key ), 'blocked_route' );
-check( 'whatever the method', error_of( blueworx_mcp_tool_site_request( array( 'method' => 'POST', 'path' => '/akismet/v1/key', 'body' => array( 'key' => 'x' ) ) ) ), 'blocked_route' );
+check(
+	'whatever the method',
+	error_of(
+		blueworx_mcp_tool_site_request(
+			array(
+				'method' => 'POST',
+				'path'   => '/akismet/v1/key',
+				'body'   => array( 'key' => 'x' ),
+			)
+		)
+	),
+	'blocked_route'
+);
 check( 'a token route too', blueworx_mcp_site_blocked_reason( 'GET', '/some/v1/access-tokens/1' ) !== '', true );
 check( 'a route that only has a similar word is open', blueworx_mcp_site_blocked_reason( 'GET', '/wp/v2/settings' ), '' );
 $GLOBALS['answers']['GET /some/v1/plain'] = new Fake_Response( 'abcdef123456', 200 );
-$plain = blueworx_mcp_tool_site_request( array( 'method' => 'GET', 'path' => '/some/v1/plain' ) );
+$plain                                    = blueworx_mcp_tool_site_request(
+	array(
+		'method' => 'GET',
+		'path'   => '/some/v1/plain',
+	)
+);
 check( 'a bare value is withheld', array( $plain['data'], $plain['withheld'] ?? false ), array( null, true ) );
 
 // The records an autosave could overwrite are kept until the answer says which.
-$GLOBALS['answers']['GET /wp/v2/posts/12']           = new Fake_Response( array( 'id' => 12, 'title' => array( 'raw' => 'Draft' ) ), 200 );
-$GLOBALS['answers']['GET /wp/v2/posts/12/autosaves'] = new Fake_Response( array( array( 'id' => 101, 'title' => array( 'raw' => 'Earlier autosave' ) ) ), 200 );
-$cands = blueworx_mcp_changelog_snapshot( 'site_request', array( 'method' => 'POST', 'path' => '/wp/v2/posts/12/autosaves' ) );
+$GLOBALS['answers']['GET /wp/v2/posts/12']           = new Fake_Response(
+	array(
+		'id'    => 12,
+		'title' => array( 'raw' => 'Draft' ),
+	),
+	200
+);
+$GLOBALS['answers']['GET /wp/v2/posts/12/autosaves'] = new Fake_Response(
+	array(
+		array(
+			'id'    => 101,
+			'title' => array( 'raw' => 'Earlier autosave' ),
+		),
+	),
+	200
+);
+$cands = blueworx_mcp_changelog_snapshot(
+	'site_request',
+	array(
+		'method' => 'POST',
+		'path'   => '/wp/v2/posts/12/autosaves',
+	)
+);
 check( 'before an autosave both the record and its autosaves are kept', array_map( 'strval', array_keys( $cands['_candidates'] ?? array() ) ), array( '12', '101' ) );
 check( 'an autosave that overwrites an earlier one shows it as before', blueworx_mcp_changelog_settle_before( $cands, array( 'data' => array( 'id' => 101 ) ) )['title']['raw'], 'Earlier autosave' );
 check( 'one that saves the draft itself shows the draft as before', blueworx_mcp_changelog_settle_before( $cands, array( 'data' => array( 'id' => 12 ) ) )['title']['raw'], 'Draft' );
@@ -1380,26 +1431,70 @@ check( 'a failed one has no before', blueworx_mcp_changelog_settle_before( $cand
 check( 'any other before passes through', blueworx_mcp_changelog_settle_before( array( 'a' => 1 ), array() ), array( 'a' => 1 ) );
 
 // A record is read in its edit view, where the route has one.
-$GLOBALS['sent'] = array();
-$GLOBALS['answers']['GET /wp/v2/pages/31'] = new Fake_Response( array( 'id' => 31, 'content' => array( 'raw' => '<!-- wp:paragraph -->' ) ), 200 );
-$read = blueworx_mcp_site_read( '/wp/v2/pages/31' );
+$GLOBALS['sent']                           = array();
+$GLOBALS['answers']['GET /wp/v2/pages/31'] = new Fake_Response(
+	array(
+		'id'      => 31,
+		'content' => array( 'raw' => '<!-- wp:paragraph -->' ),
+	),
+	200
+);
+$read                                      = blueworx_mcp_site_read( '/wp/v2/pages/31' );
 check( 'the edit view is asked for first', $GLOBALS['sent'][0]->query['context'] ?? '', 'edit' );
 check( 'and the saved source is what is kept', $read['content']['raw'], '<!-- wp:paragraph -->' );
 $GLOBALS['answers']['GET /wp/v2/pages/32'] = function () {
 	static $n = 0;
-	return 0 === $n++ ? new Fake_Response( array( 'code' => 'rest_forbidden_context', 'message' => 'no' ), 403 ) : new Fake_Response( array( 'id' => 32 ), 200 );
+	return 0 === $n++ ? new Fake_Response(
+		array(
+			'code'    => 'rest_forbidden_context',
+			'message' => 'no',
+		),
+		403
+	) : new Fake_Response( array( 'id' => 32 ), 200 );
 };
 check( 'a route that refuses the edit view is read plainly', blueworx_mcp_site_read( '/wp/v2/pages/32' ), array( 'id' => 32 ) );
 
 // Before WordPress 5.4 the namespace is ignored by WordPress, so it is applied here.
 $GLOBALS['old_wordpress'] = true;
-$listed = blueworx_mcp_tool_list_site_routes( array( 'namespace' => 'surecart/v1' ) );
-check( 'a namespace lists only its own routes on an older WordPress', array_unique( array_map( function ( $r ) {
-	return explode( '/', $r['path'] )[1];
-}, $listed['routes'] ) ), array( 'surecart' ) );
+$listed                   = blueworx_mcp_tool_list_site_routes( array( 'namespace' => 'surecart/v1' ) );
+check(
+	'a namespace lists only its own routes on an older WordPress',
+	array_unique(
+		array_map(
+			function ( $r ) {
+				return explode( '/', $r['path'] )[1];
+			},
+			$listed['routes']
+		)
+	),
+	array( 'surecart' )
+);
 $groups = blueworx_mcp_tool_list_site_routes( array() )['namespaces'];
 $counts = array_column( $groups, 'routes', 'namespace' );
 check( 'and the counts are per namespace', $counts['surecart/v1'] < count( ( new Fake_Server() )->get_routes( '' ) ), true );
 unset( $GLOBALS['old_wordpress'] );
+
+
+// Another plugin's routes cannot do what the closed WordPress ones cannot.
+check( 'the customers of a shop plugin cannot be written', '' !== blueworx_mcp_site_blocked_reason( 'POST', '/wc/v3/customers' ), true );
+check( 'nor one of them', '' !== blueworx_mcp_site_blocked_reason( 'DELETE', '/wc/v3/customers/5' ), true );
+check( 'nor the members of a membership plugin', '' !== blueworx_mcp_site_blocked_reason( 'PATCH', '/some-members/v1/members/3' ), true );
+check( 'they can still be read', blueworx_mcp_site_blocked_reason( 'GET', '/wc/v3/customers' ), '' );
+check( 'the customers SureCart keeps stay open', blueworx_mcp_site_blocked_reason( 'PATCH', '/surecart/v1/customers/cus_1' ), '' );
+
+$images = blueworx_mcp_tool_site_request(
+	array(
+		'method' => 'POST',
+		'path'   => '/wc/v3/products',
+		'body'   => array(
+			'name'   => 'Hat',
+			'images' => array(
+				array( 'src' => 'https://example.test/a.jpg' ),
+			),
+		),
+	)
+);
+check( 'a product image fetched from an address is refused', error_of( $images ), 'blocked_route' );
+check( 'an image already in the library, by id, is not', blueworx_mcp_site_body_fetches_file( array( 'images' => array( array( 'id' => 12 ) ) ) ), false );
 
 finish();

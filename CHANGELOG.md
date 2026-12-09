@@ -30,6 +30,9 @@ Brings across the Connect Claude changes from the plugin's 1.108.0 to 1.110.0, a
 - Connect Claude no longer shows a plugin's key, token, secret or password: routes that exist to hand one out (such as Akismet's key) are closed, and an answer that is a bare value is left out because it cannot be checked.
 - The Claude changelog keeps the earlier draft or autosave as "before" when an autosave overwrites it, and reads a page's saved source, so a change to block markup shows up.
 - A change refused because the connection is content only is recorded in the changelog as a failed change.
+- Connect Claude: a field named like a licence, access, activation, consumer or client key is hidden from Claude and kept out of the changelog, by one shared test.
+- Connect Claude: another plugin's customer, member or user routes cannot be written to (they make WordPress users), and a body that fetches a file from an address (a product image, for one) is refused.
+- Connect Claude: when a site filter turns the reply to a change that was made into an error, the change is reported as made, with the reply left out, so it is not repeated.
 - Listing a plugin's routes works on WordPress 5.0 to 5.3, which ignore the namespace.
 
 ### Changed

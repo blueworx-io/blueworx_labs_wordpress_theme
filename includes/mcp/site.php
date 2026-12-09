@@ -214,6 +214,13 @@ function blueworx_mcp_site_blocked_reason( $method, $path ) {
 		return 'Adding files to the media library, or deleting them, is not offered to Claude. An item\'s details can be edited.';
 	}
 
+	// Another plugin's routes can do what the closed WordPress ones do: a shop's
+	// customers or a membership plugin's members are WordPress users. SureCart's
+	// own customers are its own records, and stay open.
+	if ( 'GET' !== $method && 1 === preg_match( '#^/(?!surecart/)[^/]+(?:/[^/]+)*/(?:users?|customers?|members?)(?:/|$)#', $path ) ) {
+		return 'Creating or changing users is not offered to Claude, and the customer or member routes of a plugin do it too. Do it from the WordPress Users screen.';
+	}
+
 	foreach ( blueworx_mcp_site_blocked_routes() as $blocked ) {
 		list( $start, $methods, $reason ) = $blocked;
 
@@ -477,13 +484,14 @@ function blueworx_mcp_site_dispatch( $method, $path, $query = array(), $body = n
 	blueworx_mcp_site_catch_die( true );
 
 	try {
-		$response = rest_do_request( $request );
-		$failed   = $response->is_error();
-		$status   = (int) $response->get_status();
-		$withheld = false;
-		$masked   = false;
-		$data     = null;
-		$original = null;
+		$response    = rest_do_request( $request );
+		$failed      = $response->is_error();
+		$status      = (int) $response->get_status();
+		$withheld    = false;
+		$masked      = false;
+		$reply_error = false;
+		$data        = null;
+		$original    = null;
 
 		try {
 			// Plain arrays first, so the filters below never meet a model object.
@@ -503,7 +511,12 @@ function blueworx_mcp_site_dispatch( $method, $path, $query = array(), $body = n
 			// error's status, and then the final status is the one reported.
 			// It cannot turn an error into a success: the request still failed,
 			// so it is reported as the error it was.
-			if ( $response->is_error() ) {
+			if ( $response->is_error() && ! $failed && 'GET' !== strtoupper( $method ) ) {
+				// The change was made before the filter ran. The filter only
+				// turned the reply into an error, so the change is reported as
+				// made, with the reply left out, and nobody repeats it.
+				$reply_error = true;
+			} elseif ( $response->is_error() ) {
 				$failed = true;
 				$status = (int) $response->get_status();
 			} elseif ( $failed ) {
@@ -521,6 +534,11 @@ function blueworx_mcp_site_dispatch( $method, $path, $query = array(), $body = n
 
 			$shaped = apply_filters( 'rest_pre_echo_response', $shaped, $server, $request ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WordPress's own hook, applied as the REST server does.
 			$data   = json_decode( (string) wp_json_encode( $shaped ), true );
+
+			if ( $reply_error ) {
+				$data     = null;
+				$withheld = true;
+			}
 		} catch ( Throwable $error ) {
 			// A filter that fails, whatever it throws, may have been there to hide
 			// something, so the unfiltered answer is not shown. What the request
@@ -581,10 +599,11 @@ function blueworx_mcp_site_dispatch( $method, $path, $query = array(), $body = n
 	}
 
 	return array(
-		'status'   => $status,
-		'data'     => $data,
-		'withheld' => $withheld,
-		'headers'  => method_exists( $response, 'get_headers' ) ? (array) $response->get_headers() : array(),
+		'status'      => $status,
+		'data'        => $data,
+		'withheld'    => $withheld,
+		'reply_error' => $reply_error,
+		'headers'     => method_exists( $response, 'get_headers' ) ? (array) $response->get_headers() : array(),
 	);
 }
 
@@ -708,23 +727,43 @@ function blueworx_mcp_site_read( $path ) {
 }
 
 /**
+ * Whether a body holds an address to fetch a file from, at any depth.
+ *
+ * @param array $body Body fields.
+ * @return bool
+ */
+function blueworx_mcp_site_body_fetches_file( $body ) {
+	foreach ( $body as $key => $value ) {
+		if ( is_string( $key ) && in_array( strtolower( $key ), array( 'src', 'source_url' ), true ) && is_string( $value ) && '' !== $value ) {
+			return true;
+		}
+
+		if ( is_array( $value ) && blueworx_mcp_site_body_fetches_file( $value ) ) {
+			return true;
+		}
+	}
+
+	return false;
+}
+
+/**
  * The routes in one namespace, or all of them for an empty one.
  *
  * WordPress before 5.4 ignores the namespace given to get_routes() and answers
  * with every route, so the routes are filtered here as well.
  *
- * @param WP_REST_Server $server    The REST server.
- * @param string         $namespace Namespace, e.g. "wp/v2", or empty.
+ * @param WP_REST_Server $server  The REST server.
+ * @param string         $group   Namespace, e.g. "wp/v2", or empty.
  * @return array Handlers keyed by route.
  */
-function blueworx_mcp_site_routes_in( $server, $namespace ) {
-	$routes = $server->get_routes( $namespace );
+function blueworx_mcp_site_routes_in( $server, $group ) {
+	$routes = $server->get_routes( $group );
 
-	if ( '' === $namespace ) {
+	if ( '' === $group ) {
 		return $routes;
 	}
 
-	$start = '/' . trim( $namespace, '/' );
+	$start = '/' . trim( $group, '/' );
 
 	return array_filter(
 		$routes,
@@ -851,6 +890,12 @@ function blueworx_mcp_tool_site_request( $args ) {
 		return new WP_Error( 'invalid_body', 'body must be a JSON object.' );
 	}
 
+	// A plugin's route that takes a file from an address (a shop product's
+	// images, for one) adds to the media library like an upload does.
+	if ( 'GET' !== $method && is_array( $body ) && blueworx_mcp_site_body_fetches_file( $body ) ) {
+		return new WP_Error( 'blocked_route', 'Adding a file from an address is not offered to Claude. Use a file that is already in the media library, by its id.' );
+	}
+
 	// "_embed" makes WordPress fetch other records on its own, which would get
 	// round the closed routes, so it is not offered.
 	if ( isset( $query['_embed'] ) || ( is_array( $body ) && isset( $body['_embed'] ) ) ) {
@@ -908,6 +953,10 @@ function blueworx_mcp_tool_site_request( $args ) {
 		$out['data']     = null;
 		$out['withheld'] = true;
 		$out['note']     = 'The route answered with a plain value, which cannot be checked for a key, token or password, so it is left out. The request itself went through.';
+	} elseif ( ! empty( $answer['reply_error'] ) ) {
+		$out['data']     = null;
+		$out['withheld'] = true;
+		$out['note']     = 'The change went through, but a filter on the site turned the reply into an error, so the reply is left out. Read the record to check it, and do not repeat the change.';
 	} elseif ( ! empty( $answer['withheld'] ) ) {
 		$out['data']     = null;
 		$out['withheld'] = true;

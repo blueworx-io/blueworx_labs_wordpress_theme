@@ -21,6 +21,7 @@ function blueworx_mcp_forge_route_blocked( $path ) {
 }
 // phpcs:enable Squiz.Commenting.FunctionComment.Missing
 
+require dirname( __DIR__, 2 ) . '/includes/mcp/surecart.php';
 require dirname( __DIR__, 2 ) . '/includes/mcp/changelog.php';
 
 check( 'creating content is recorded', blueworx_mcp_changelog_tracks( 'create_content', array() ), true );
@@ -58,6 +59,13 @@ check( 'a key is hidden', $redacted['body']['api_key'], '[hidden]' );
 check( 'a password is hidden, whatever its case', $redacted['body']['Password'], '[hidden]' );
 check( 'a token is hidden deep inside', $redacted['body']['nested']['access_token'], '[hidden]' );
 check( 'and what sits beside it is kept', $redacted['body']['nested']['note'], 'fine' );
+
+// One test for what is a credential, shared by the answer and the changelog.
+foreach ( array( 'license_key', 'consumer_key', 'activation_key', 'client_secret', 'passphrase' ) as $name ) {
+	check( $name . ' is hidden in the changelog', blueworx_mcp_changelog_redact( array( $name => 'x' ) )[ $name ], '[hidden]' );
+	check( $name . ' is dropped from what Claude sees', array_key_exists( $name, blueworx_mcp_surecart_scrub( array( $name => 'x' ) ) ), false );
+}
+check( 'a plain field is kept by both', array( blueworx_mcp_changelog_redact( array( 'name' => 'x' ) ), blueworx_mcp_surecart_scrub( array( 'name' => 'x' ) ) ), array( array( 'name' => 'x' ), array( 'name' => 'x' ) ) );
 
 check( 'nothing stores as null', blueworx_mcp_changelog_encode( null ), null );
 check( 'a small record is stored whole', json_decode( blueworx_mcp_changelog_encode( array( 'a' => 1 ) ), true ), array( 'a' => 1 ) );

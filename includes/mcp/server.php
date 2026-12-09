@@ -583,7 +583,7 @@ function blueworx_mcp_call_tool( $name, $args, $grant ) {
 	$before  = $tracked ? blueworx_mcp_changelog_snapshot( $name, $args ) : null;
 	$result  = call_user_func( blueworx_mcp_tool_handlers()[ $name ], $args );
 	// An autosave overwrites the draft or an earlier autosave: which one is known only now.
-	$before  = blueworx_mcp_changelog_settle_before( $before, $result );
+	$before = blueworx_mcp_changelog_settle_before( $before, $result );
 
 	if ( is_wp_error( $result ) ) {
 		if ( $tracked ) {
