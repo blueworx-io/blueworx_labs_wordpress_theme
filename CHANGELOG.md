@@ -29,6 +29,17 @@ Brings across the Connect Claude changes from the plugin's 1.108.0 to 1.110.0, a
 ### Changed
 - The content and category tools still leave SureCart's own product, collection and form records and its checkout, shop and account pages alone, but their refusal now points to `site_request` instead of saying SureCart can only be read.
 
+## [2.32.2] - 2026-12-09
+
+### Fixed
+- A grid of cards inside a stacked group is now only as tall as its cards. It could grow hundreds of pixels taller, with every card stretched to match.
+- Full-width sections no longer make the page scroll sideways on Windows.
+
+## [2.32.1] - 2026-12-09
+
+### Fixed
+- Blocks set to wide width on a page are now wider than the text, as they should be. They were held to the text column, so a page built from blocks could only ever be 720px wide.
+
 ## [2.32.0] - 2026-12-08
 
 ### Added
