@@ -132,7 +132,10 @@ check( 'a feed is not', decide( array( 'feed' ) ), false );
 check( 'a preview is not', decide( array( 'preview' ) ), false );
 check( 'a missing page is not', decide( array( '404' ) ), false );
 check( 'a password-protected post is not', decide( array( 'singular', 'password' ) ), false );
+check( 'a leftover recently viewed widget entry, with WooCommerce gone, does not stop caching site-wide', decide( array( 'recently_viewed_widget' ) ), true );
+eval( 'class WC_Widget_Recently_Viewed {}' ); // phpcs:ignore Squiz.PHP.Eval.Discouraged -- Stands in for the WooCommerce widget class.
 check( 'a site showing WooCommerce recently viewed products is not, whatever cookie a visitor has', decide( array( 'recently_viewed_widget' ) ), false );
+check( 'with the widget class there but no such widget in a sidebar, pages are kept', decide( array() ), true );
 check( 'the cart is not', decide( array( 'cart' ) ), false );
 check( 'the checkout is not', decide( array( 'checkout' ) ), false );
 check( 'the account page is not', decide( array( 'account' ) ), false );

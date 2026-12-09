@@ -185,6 +185,27 @@ test.describe('Theme and plugin feature lists', () => {
     }
   });
 
+  test('a name in double quotes, or with a comment in front of it, stops it instead of being skipped', ({}, testInfo) => {
+    const openings = [
+      ['double-quotes', "\t\t\"sneaky_two\" => array("],
+      ['comment-before', "\t\t/* note */ 'sneaky_two' => array("],
+    ];
+
+    for (const [file, opening] of openings) {
+      const changed = testInfo.outputPath(`plugin-with-${file}.php`);
+      const source = readFileSync(PLUGIN_COPY, 'utf8');
+      const at = source.indexOf("\t\t'probe_block'");
+      const added = `${opening}\n\t\t\t'label'   => __( 'Sneaky', 'blueworx-labs-wordpress' ),\n\t\t\t'default' => '1',\n\t\t),\n`;
+
+      writeFileSync(changed, source.slice(0, at) + added + source.slice(at));
+
+      const { status, output } = runCheck(['--plugin-file', changed]);
+
+      expect(status, `${file}: ${output}`).toBe(2);
+      expect(output).toContain('sneaky_two');
+    }
+  });
+
   test('a default written as a bare 0 counts as off, as WordPress reads it', ({}, testInfo) => {
     const { status, output } = withProbeBlockDefault('0', testInfo.outputPath('plugin-numeric-zero.php'));
 

@@ -1316,6 +1316,15 @@ function blueworx_psi_detail_html() {
 		);
 	}
 
+	if ( blueworx_psi_hub_key_in_file_needs_address() ) {
+		$status .= blueworx_ds_notice(
+			array(
+				'tone' => 'warning',
+				'text' => __( 'A BLUEWORX_PSI_HUB_SITE_KEY line in wp-config.php is used only together with a BLUEWORX_PSI_HUB_URL line there, so results are not being sent. Add the BLUEWORX_PSI_HUB_URL line to wp-config.php, or take the key line out and type the key here instead.', 'blueworx-labs-wordpress' ),
+			)
+		);
+	}
+
 	$secret = static function ( $name, $saved ) {
 		return blueworx_ds_input(
 			array(

@@ -79,12 +79,19 @@ function blueworx_psi_hub_url() {
  * so a site that moves to this theme would otherwise stop sending until its key is
  * typed again. Where the address is on the settings screen, the key beside it is
  * taken to be for it, once. Where it is in wp-config.php the key cannot be tied to
- * anything, and the settings screen says it needs typing again.
+ * anything: it is written down as saved for no address, so that taking the
+ * wp-config.php line out later never makes it the key of an older address still in
+ * the database, and the settings screen says it needs typing again.
  *
  * @return void
  */
 function blueworx_psi_hub_adopt_saved_key() {
-	if ( false !== get_option( 'blueworx_psi_hub_key_for', false ) || blueworx_psi_constant_is_set( 'BLUEWORX_PSI_HUB_URL' ) || '' === (string) get_option( 'blueworx_psi_hub_site_key', '' ) ) {
+	if ( false !== get_option( 'blueworx_psi_hub_key_for', false ) || '' === (string) get_option( 'blueworx_psi_hub_site_key', '' ) ) {
+		return;
+	}
+
+	if ( blueworx_psi_constant_is_set( 'BLUEWORX_PSI_HUB_URL' ) ) {
+		update_option( 'blueworx_psi_hub_key_for', '', false );
 		return;
 	}
 
@@ -108,6 +115,21 @@ function blueworx_psi_hub_key_needs_retyping() {
 		&& ! blueworx_psi_constant_is_set( 'BLUEWORX_PSI_HUB_SITE_KEY' )
 		&& '' !== blueworx_psi_clean_hub_url( blueworx_psi_setting( 'BLUEWORX_PSI_HUB_URL', 'blueworx_psi_hub_url' ) )
 		&& '' === blueworx_psi_hub_site_key();
+}
+
+/**
+ * Whether a key in wp-config.php is waiting for an address to go with it.
+ *
+ * The Labs plugin sent a key from wp-config.php to an address from the settings
+ * screen. Here a key in the file goes only to an address in the file, so one that
+ * has an address only on the screen sends nothing until the file names one.
+ *
+ * @return bool
+ */
+function blueworx_psi_hub_key_in_file_needs_address() {
+	return blueworx_psi_constant_is_set( 'BLUEWORX_PSI_HUB_SITE_KEY' )
+		&& ! blueworx_psi_constant_is_set( 'BLUEWORX_PSI_HUB_URL' )
+		&& '' !== blueworx_psi_clean_hub_url( (string) get_option( 'blueworx_psi_hub_url', '' ) );
 }
 
 /**
@@ -891,3 +913,6 @@ function blueworx_psi_hub_detail_html() {
 		)
 	);
 }
+
+// A key saved before addresses were recorded is tied to its address (or marked as tied to none) as soon as an administrator is on the site, not only when a report is sent.
+add_action( 'admin_init', 'blueworx_psi_hub_adopt_saved_key' );

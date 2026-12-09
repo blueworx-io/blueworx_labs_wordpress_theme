@@ -225,7 +225,9 @@ function blueworx_guest_cache_is_personal_page() {
  * @return bool True when that widget is in use.
  */
 function blueworx_guest_cache_shows_browsing_history() {
-	return function_exists( 'is_active_widget' ) && (bool) is_active_widget( false, false, 'woocommerce_recently_viewed_products', true );
+	// WordPress keeps a sidebar's widget entry after the plugin that made it is switched
+	// off, so the widget's own class has to be there too, or a leftover would count.
+	return class_exists( 'WC_Widget_Recently_Viewed', false ) && function_exists( 'is_active_widget' ) && (bool) is_active_widget( false, false, 'woocommerce_recently_viewed_products', true );
 }
 
 /**

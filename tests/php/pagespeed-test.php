@@ -1059,12 +1059,25 @@ if ( isset( $argv[1] ) && 'key-binding' === $argv[1] ) {
 	update_option( 'blueworx_psi_hub_key_for', 'https://other-host.example.org' );
 	check( 'which stops once it is typed for that address', blueworx_psi_hub_key_needs_retyping(), false );
 	check( 'unless the key was saved for that address', array( blueworx_psi_hub_site_key(), blueworx_psi_hub_configured() ), array( 'saved-key', true ) );
+
+	// A key the plugin saved, seen while wp-config.php names the address, is written down as
+	// belonging to no address, so taking that line out later cannot make it an older one's.
+	delete_option( 'blueworx_psi_hub_key_for' );
+	update_option( 'blueworx_psi_hub_site_key', 'plugin-saved-key' );
+	update_option( 'blueworx_psi_hub_url', 'https://older.example.com' );
+	check( 'a key the plugin saved is not sent to the address wp-config.php names', blueworx_psi_hub_site_key(), '' );
+	check( 'and is recorded as saved for no address', get_option( 'blueworx_psi_hub_key_for', false ), '' );
+	check( 'so it is never taken to belong to the older address on the screen', get_option( 'blueworx_psi_hub_key_for' ) !== blueworx_psi_clean_hub_url( get_option( 'blueworx_psi_hub_url' ) ), true );
 	finish();
 }
 
 update_option( 'blueworx_psi_hub_url', 'https://hub.example.com' );
 define( 'BLUEWORX_PSI_HUB_SITE_KEY', 'file-key' );
 check( 'a key in wp-config.php is not sent to an address typed on the screen', array( blueworx_psi_hub_url(), blueworx_psi_hub_configured() ), array( '', false ) );
+check( 'and the screen says the file needs an address to go with it', blueworx_psi_hub_key_in_file_needs_address(), true );
+update_option( 'blueworx_psi_hub_url', '' );
+check( 'with no address on the screen there is nothing to say', blueworx_psi_hub_key_in_file_needs_address(), false );
+update_option( 'blueworx_psi_hub_url', 'https://hub.example.com' );
 
 // Site Protection must let a report through to the key check, and nothing else.
 $GLOBALS['switches']['pagespeed_hub'] = true;

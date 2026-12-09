@@ -49,12 +49,37 @@ function blueworx_weekly_schedule( $schedules ) {
 /**
  * The start of the hook names of the jobs this clear-out may remove.
  *
- * @return string[] Hook name starts, such as woocommerce_.
+ * WooCommerce's own, by name. A start such as woocommerce_ or wc_ would take in
+ * other plugins' jobs too (WooCommerce Subscriptions' renewals, a product feed's),
+ * and their history and failure logs are what a store owner reads when something
+ * goes wrong.
+ *
+ * @return string[] Hook name starts.
  */
 function blueworx_cleanup_hook_prefixes() {
-	$prefixes = apply_filters( 'blueworx_cleanup_hook_prefixes', array( 'woocommerce_', 'wc-admin_' ) );
+	$prefixes = apply_filters(
+		'blueworx_cleanup_hook_prefixes',
+		array(
+			'wc-admin_',
+			'wc_run_batch_process',
+			'wc_schedule_pending_batch_processes',
+			'woocommerce_run_update_callback',
+			'woocommerce_deliver_webhook_async',
+		)
+	);
 
 	return is_array( $prefixes ) ? array_values( array_filter( array_map( 'strval', $prefixes ) ) ) : array();
+}
+
+/**
+ * The Action Scheduler groups WooCommerce files its own jobs under.
+ *
+ * @return string[] Group names.
+ */
+function blueworx_cleanup_groups() {
+	$groups = apply_filters( 'blueworx_cleanup_groups', array( 'woocommerce-db-updates', 'wc_batch_processes', 'wc-admin-data', 'woocommerce-webhooks' ) );
+
+	return is_array( $groups ) ? array_values( array_filter( array_map( 'strval', $groups ) ) ) : array();
 }
 
 /**
@@ -97,6 +122,7 @@ function blueworx_cleanup_action_scheduler( $deadline ) {
 
 	$actions = $wpdb->prefix . 'actionscheduler_actions';
 	$logs    = $wpdb->prefix . 'actionscheduler_logs';
+	$groups  = $wpdb->prefix . 'actionscheduler_groups';
 	$deleted = 0;
 
 	if ( ! blueworx_table_exists( $actions ) ) {
@@ -107,9 +133,10 @@ function blueworx_cleanup_action_scheduler( $deadline ) {
 		);
 	}
 
-	$has_logs = blueworx_table_exists( $logs );
-	$more     = false;
-	$error    = false;
+	$has_logs   = blueworx_table_exists( $logs );
+	$has_groups = blueworx_table_exists( $groups );
+	$more       = false;
+	$error      = false;
 
 	foreach ( array( 'complete', 'canceled', 'failed' ) as $status ) {
 		$cutoff = gmdate( 'Y-m-d H:i:s', time() - ( blueworx_cleanup_retention_days( $status ) * DAY_IN_SECONDS ) );
@@ -124,19 +151,27 @@ function blueworx_cleanup_action_scheduler( $deadline ) {
 
 		// Action Scheduler is shared: other plugins keep their jobs, and the history
 		// and failure logs of those, in the same table. Only the jobs WooCommerce
-		// names for itself (woocommerce_..., wc-admin_...) are this clear-out's. A bare
-		// wc_ is left out, because other plugins start their jobs with it too.
-		$mine = array();
+		// names for itself, by hook name or by its own group, are this clear-out's.
+		$mine     = array();
+		$mine_sql = array();
 
 		foreach ( blueworx_cleanup_hook_prefixes() as $prefix ) {
-			$mine[] = $wpdb->esc_like( $prefix ) . '%';
+			$mine[]     = $wpdb->esc_like( $prefix ) . '%';
+			$mine_sql[] = 'hook LIKE %s';
 		}
 
-		if ( ! $mine ) {
+		$own_groups = $has_groups ? blueworx_cleanup_groups() : array();
+
+		if ( $own_groups ) {
+			$mine_sql[] = "group_id IN ( SELECT group_id FROM {$groups} WHERE slug IN (" . implode( ',', array_fill( 0, count( $own_groups ), '%s' ) ) . ') )';
+			$mine       = array_merge( $mine, $own_groups );
+		}
+
+		if ( ! $mine_sql ) {
 			break;
 		}
 
-		$mine_sql = implode( ' OR ', array_fill( 0, count( $mine ), 'hook LIKE %s' ) );
+		$mine_sql = implode( ' OR ', $mine_sql );
 
 		while ( true ) {
 			if ( microtime( true ) >= $deadline ) {

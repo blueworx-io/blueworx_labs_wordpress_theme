@@ -85,7 +85,8 @@ export function parseFeatures(source) {
   // check would silently skip, and a skipped feature is a difference it cannot see.
   // So it stops and names it, rather than pass.
   // Not tied to what follows the name: a comment between it and => is still an entry.
-  const keyed = [...body.matchAll(/^(?:\t\t| {8})'([^']+)'/gm)].map((match) => match[1]);
+  // A name may be in either kind of quotes, with a block comment in front of it.
+  const keyed = [...body.matchAll(/^(?:\t\t| {8})(?:\/\*.*?\*\/[ \t]*)*(?:'([^']+)'|"([^"]+)")/gm)].map((match) => match[1] || match[2]);
   const read = new Set(found.map((match) => match[1]));
   const unread = keyed.filter((key) => !read.has(key));
 
@@ -193,13 +194,25 @@ async function main() {
     if (pluginFile) {
       pluginSource = readFileSync(pluginFile, 'utf8');
     } else {
-      const response = await fetch(PLUGIN_URL);
+      // A dropped connection is not a difference between the two lists: ask again, twice.
+      for (let attempt = 1; ; attempt += 1) {
+        try {
+          const response = await fetch(PLUGIN_URL);
 
-      if (!response.ok) {
-        throw new Error(`GitHub answered ${response.status}`);
+          if (!response.ok) {
+            throw new Error(`GitHub answered ${response.status}`);
+          }
+
+          pluginSource = await response.text();
+          break;
+        } catch (error) {
+          if (attempt >= 3) {
+            throw error;
+          }
+
+          await new Promise((done) => setTimeout(done, attempt * 1500));
+        }
       }
-
-      pluginSource = await response.text();
     }
   } catch (error) {
     console.error(`feature-sync could not read the plugin's feature list (${pluginFile || PLUGIN_URL}): ${error.message}`);
