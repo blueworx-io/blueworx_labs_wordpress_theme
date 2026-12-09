@@ -1630,7 +1630,14 @@ check( 'then the jobs', false !== strpos( $all, 'DELETE FROM wp_actionscheduler_
 check( 'the count is of jobs', $result['jobs'], 6 );
 check( 'expired sessions are removed', false !== strpos( $all, 'DELETE FROM wp_woocommerce_sessions WHERE session_expiry <' ), true );
 $selects = substr_count( $all, 'SELECT action_id' );
-check( 'only jobs named for WooCommerce are selected, never another plugin job: every selection says so', array( $selects > 0, substr_count( $all, "hook LIKE 'woocommerce" ), substr_count( $all, "hook LIKE 'wc" ) ), array( true, $selects, $selects * 2 ) );
+check( 'only jobs WooCommerce names for itself are selected: every selection says so', array( $selects > 0, substr_count( $all, "hook LIKE 'woocommerce" ), substr_count( $all, "hook LIKE 'wc-admin" ) ), array( true, $selects, $selects ) );
+check( 'a bare wc_ is not enough, other plugins start their jobs with it', false === strpos( $all, "hook LIKE 'wc\\_" ) && false === strpos( $all, "hook LIKE 'wc_" ), true );
+check( 'a site can add the start of its own jobs', in_array( 'my_jobs_', blueworx_cleanup_hook_prefixes(), true ), false );
+$GLOBALS['filters']['blueworx_cleanup_hook_prefixes'] = function ( $prefixes ) {
+	return array_merge( $prefixes, array( 'my_jobs_' ) );
+};
+check( 'by the filter', in_array( 'my_jobs_', blueworx_cleanup_hook_prefixes(), true ), true );
+unset( $GLOBALS['filters']['blueworx_cleanup_hook_prefixes'] );
 check( 'a job that never ran is not guessed at', false === strpos( $all, 'scheduled_date_gmt' ), true );
 check( 'finished jobs are aged from when they last ran', false !== strpos( $all, 'last_attempt_gmt <' ), true );
 check( 'the run is remembered', get_option( 'blueworx_cleanup_last' )['jobs'], 6 );

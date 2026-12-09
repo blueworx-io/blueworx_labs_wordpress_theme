@@ -640,6 +640,14 @@ function blueworx_psi_start( $manual = false ) {
  * @return bool False when the checks were switched off, or the round was dropped or replaced.
  */
 function blueworx_psi_round_is_current( $run ) {
+	// This worker read its settings before it called Google, and WordPress keeps what
+	// it read for the rest of the request. A switch turned off meanwhile is in the
+	// database, not in that copy, so the copy is thrown away and read again.
+	wp_cache_delete( 'alloptions', 'options' );
+	wp_cache_delete( 'notoptions', 'options' );
+	wp_cache_delete( 'blueworx_psi_run', 'options' );
+	wp_cache_delete( 'blueworx_feature_pagespeed', 'options' );
+
 	if ( ! blueworx_feature_enabled( 'pagespeed' ) ) {
 		return false;
 	}
@@ -1295,6 +1303,15 @@ function blueworx_psi_detail_html() {
 			array(
 				'tone' => 'info',
 				'text' => __( 'This site is not on a public address, so Google cannot check it. Nothing runs here.', 'blueworx-labs-wordpress' ),
+			)
+		);
+	}
+
+	if ( blueworx_psi_hub_key_needs_retyping() ) {
+		$status .= blueworx_ds_notice(
+			array(
+				'tone' => 'warning',
+				'text' => __( 'The collector key saved here is not being sent, because it was not saved for the address this site now sends to. Type the key again under "Collector key" and save, and results will go to the collector again.', 'blueworx-labs-wordpress' ),
 			)
 		);
 	}

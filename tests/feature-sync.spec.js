@@ -169,6 +169,22 @@ test.describe('Theme and plugin feature lists', () => {
     expect(output).toContain('cannot read');
   });
 
+  test('a comment between a feature name and the arrow stops it, instead of the feature being skipped', ({}, testInfo) => {
+    for (const [file, between] of [['block-comment', '/* note */'], ['line-comment', '// note\n\t\t\t']]) {
+      const changed = testInfo.outputPath(`plugin-with-${file}.php`);
+      const source = readFileSync(PLUGIN_COPY, 'utf8');
+      const at = source.indexOf("\t\t'probe_block'");
+      const added = `\t\t'sneaky_one' ${between} => array(\n\t\t\t'label'   => __( 'Sneaky', 'blueworx-labs-wordpress' ),\n\t\t\t'default' => '1',\n\t\t),\n`;
+
+      writeFileSync(changed, source.slice(0, at) + added + source.slice(at));
+
+      const { status, output } = runCheck(['--plugin-file', changed]);
+
+      expect(status, `${file}: ${output}`).toBe(2);
+      expect(output).toContain('sneaky_one');
+    }
+  });
+
   test('a default written as a bare 0 counts as off, as WordPress reads it', ({}, testInfo) => {
     const { status, output } = withProbeBlockDefault('0', testInfo.outputPath('plugin-numeric-zero.php'));
 

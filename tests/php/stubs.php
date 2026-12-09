@@ -76,6 +76,11 @@ function is_wp_error( $thing ) {
 }
 
 function get_option( $key, $default = false ) {
+	// A check sets this to what one worker read earlier: WordPress keeps it for the rest of the request.
+	if ( isset( $GLOBALS['option_cache'] ) && array_key_exists( $key, $GLOBALS['option_cache'] ) ) {
+		return $GLOBALS['option_cache'][ $key ];
+	}
+
 	return array_key_exists( $key, $GLOBALS['options'] ) ? $GLOBALS['options'][ $key ] : $default;
 }
 
@@ -86,6 +91,11 @@ function update_option( $key, $value, $autoload = null ) {
 	}
 
 	$GLOBALS['options'][ $key ] = $value;
+
+	if ( isset( $GLOBALS['option_cache'] ) ) {
+		$GLOBALS['option_cache'][ $key ] = $value;
+	}
+
 	return true;
 }
 

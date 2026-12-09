@@ -30,8 +30,12 @@ history is in the plugin's own repository,
 - The slow-page log no longer raises a warning for a query argument sent in capitals.
 - A saved collector key is checked against the address in force every time, wherever that address is set, so taking a wp-config.php address away never sends the key somewhere else.
 - An answer from Google that arrives after the checks were switched off, or the round replaced, is thrown away: nothing is saved, booked or sent.
-- The weekly clear-out of old jobs now removes only jobs named for WooCommerce, never another plugin's job history or failure logs.
+- The weekly clear-out of old jobs now removes only jobs WooCommerce names for itself (woocommerce_ and wc-admin_), never another plugin's job history or failure logs. A site can add more with the `blueworx_cleanup_hook_prefixes` filter.
 - The feature-list check now stops, naming the entry, when it cannot read one (for example a comment after its opening line), instead of skipping it and passing.
+- Pages are never kept for signed-out visitors on a site that shows WooCommerce's "Recently Viewed Products", whose content comes from a cookie the server's cache is not told about.
+- A site that moves from the Labs plugin keeps sending its speed results: a collector key saved there is taken to belong to the address saved beside it. If the address is fixed in wp-config.php, the Performance tab now says the key needs typing again.
+- A Google check cancelled while Google was answering is now reliably thrown away even when the server had kept an older copy of the settings.
+- The feature-list check also stops on an entry with a comment between its name and the arrow.
 - The page-keeping setting now says it needs a page cache that passes visitors with a sign-in or cart cookie straight through, as Cloudways does.
 
 ## [2.32.2] - 2026-12-09

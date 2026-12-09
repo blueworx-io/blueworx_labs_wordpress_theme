@@ -47,6 +47,17 @@ function blueworx_weekly_schedule( $schedules ) {
 }
 
 /**
+ * The start of the hook names of the jobs this clear-out may remove.
+ *
+ * @return string[] Hook name starts, such as woocommerce_.
+ */
+function blueworx_cleanup_hook_prefixes() {
+	$prefixes = apply_filters( 'blueworx_cleanup_hook_prefixes', array( 'woocommerce_', 'wc-admin_' ) );
+
+	return is_array( $prefixes ) ? array_values( array_filter( array_map( 'strval', $prefixes ) ) ) : array();
+}
+
+/**
  * Gets how old a finished job must be before it is removed.
  *
  * @param string $status Job status: complete, canceled or failed.
@@ -112,13 +123,20 @@ function blueworx_cleanup_action_scheduler( $deadline ) {
 		$low = '2000-01-01 00:00:00';
 
 		// Action Scheduler is shared: other plugins keep their jobs, and the history
-		// and failure logs of those, in the same table. Only the jobs named for
-		// WooCommerce (woocommerce_..., wc_..., wc-admin_...) are this clear-out's.
-		$mine = array(
-			$wpdb->esc_like( 'woocommerce_' ) . '%',
-			$wpdb->esc_like( 'wc_' ) . '%',
-			$wpdb->esc_like( 'wc-' ) . '%',
-		);
+		// and failure logs of those, in the same table. Only the jobs WooCommerce
+		// names for itself (woocommerce_..., wc-admin_...) are this clear-out's. A bare
+		// wc_ is left out, because other plugins start their jobs with it too.
+		$mine = array();
+
+		foreach ( blueworx_cleanup_hook_prefixes() as $prefix ) {
+			$mine[] = $wpdb->esc_like( $prefix ) . '%';
+		}
+
+		if ( ! $mine ) {
+			break;
+		}
+
+		$mine_sql = implode( ' OR ', array_fill( 0, count( $mine ), 'hook LIKE %s' ) );
 
 		while ( true ) {
 			if ( microtime( true ) >= $deadline ) {
@@ -128,13 +146,8 @@ function blueworx_cleanup_action_scheduler( $deadline ) {
 
 			$ids = $wpdb->get_col(
 				$wpdb->prepare( // phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- The age test carries two placeholders and the hook test three, counted below.
-					"SELECT action_id FROM {$actions} WHERE status = %s AND {$age} AND ( hook LIKE %s OR hook LIKE %s OR hook LIKE %s ) ORDER BY action_id ASC LIMIT 500", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- Table name from the prefix; the age test is a fixed string above.
-					$status,
-					$cutoff,
-					$low,
-					$mine[0],
-					$mine[1],
-					$mine[2]
+					"SELECT action_id FROM {$actions} WHERE status = %s AND {$age} AND ( {$mine_sql} ) ORDER BY action_id ASC LIMIT 500", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- Table name from the prefix; the age and hook tests are built from fixed strings above.
+					array_merge( array( $status, $cutoff, $low ), $mine )
 				)
 			);
 

@@ -10,7 +10,8 @@
  * everybody:
  *
  * - never for a signed-in user, or a visitor with a comment, password or cart cookie;
- * - never on the cart, checkout and account pages (WooCommerce and SureCart);
+ * - never on the cart, checkout and account pages (WooCommerce and SureCart), nor
+ *   anywhere on a site that shows WooCommerce's "Recently Viewed Products" widget;
  * - never for a search, a login, a preview, a form post or a page that already
  *   said "do not cache" (nocache_headers(), DONOTCACHEPAGE, its own Cache-Control).
  *
@@ -214,6 +215,20 @@ function blueworx_guest_cache_is_personal_page() {
 }
 
 /**
+ * Whether the site shows each visitor what they looked at.
+ *
+ * WooCommerce's "Recently Viewed Products" widget builds from a cookie that no
+ * page cache is told to look for (Cloudways' own list leaves it out), so a kept
+ * copy would show one shopper's history to the next. A site that does not use the
+ * widget has nothing of the sort, and its pages are kept as before.
+ *
+ * @return bool True when that widget is in use.
+ */
+function blueworx_guest_cache_shows_browsing_history() {
+	return function_exists( 'is_active_widget' ) && (bool) is_active_widget( false, false, 'woocommerce_recently_viewed_products', true );
+}
+
+/**
  * Whether a header list already carries a Cache-Control line.
  *
  * @param string[] $headers Lines such as "Cache-Control: no-store", from headers_list().
@@ -287,7 +302,7 @@ function blueworx_guest_cache_allowed() {
 		return false;
 	}
 
-	if ( blueworx_guest_cache_is_personal_page() ) {
+	if ( blueworx_guest_cache_is_personal_page() || blueworx_guest_cache_shows_browsing_history() ) {
 		return false;
 	}
 

@@ -84,7 +84,8 @@ export function parseFeatures(source) {
   // Anything at that level that starts a key but was not read above is a feature this
   // check would silently skip, and a skipped feature is a difference it cannot see.
   // So it stops and names it, rather than pass.
-  const keyed = [...body.matchAll(/^(?:\t\t| {8})'([^']+)'\s*=>/gm)].map((match) => match[1]);
+  // Not tied to what follows the name: a comment between it and => is still an entry.
+  const keyed = [...body.matchAll(/^(?:\t\t| {8})'([^']+)'/gm)].map((match) => match[1]);
   const read = new Set(found.map((match) => match[1]));
   const unread = keyed.filter((key) => !read.has(key));
 

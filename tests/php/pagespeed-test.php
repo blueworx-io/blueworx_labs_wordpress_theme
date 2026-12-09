@@ -109,6 +109,13 @@ class Fake_Wpdb {
 }
 $GLOBALS['wpdb'] = new Fake_Wpdb();
 define( 'ARRAY_A', 'ARRAY_A' );
+function wp_cache_delete( $key, $group = '' ) {
+	if ( isset( $GLOBALS['option_cache'] ) ) {
+		$GLOBALS['option_cache'] = 'alloptions' === $key ? array() : array_diff_key( $GLOBALS['option_cache'], array( $key => true ) );
+	}
+
+	return true;
+}
 function delete_option( $key ) {
 	unset( $GLOBALS['options'][ $key ] );
 	return true;
@@ -453,7 +460,11 @@ check( 'an https one is kept without its slash', blueworx_psi_clean_hub_url( ' h
 check( 'nothing is sent without both address and key', blueworx_psi_hub_configured(), false );
 update_option( 'blueworx_psi_hub_url', 'https://hub.example.com' );
 update_option( 'blueworx_psi_hub_site_key', 'abcdefghijklmnopqrstuvwxyz012345' );
-check( 'a key with no address it was saved for is not sent anywhere', blueworx_psi_hub_configured(), false );
+// A site moving over from the plugin has a key and an address but no record of which went with which.
+check( 'a key saved by the plugin goes on being sent to the address saved beside it', array( blueworx_psi_hub_configured(), get_option( 'blueworx_psi_hub_key_for' ) ), array( true, 'https://hub.example.com' ) );
+delete_option( 'blueworx_psi_hub_key_for' );
+update_option( 'blueworx_psi_hub_key_for', '' );
+check( 'a key recorded as saved for no address is not sent anywhere', blueworx_psi_hub_configured(), false );
 update_option( 'blueworx_psi_hub_key_for', 'https://hub.example.com' );
 check( 'with both it is configured', blueworx_psi_hub_configured(), true );
 update_option( 'blueworx_psi_hub_url', 'https://changed.example.net' );
@@ -903,12 +914,25 @@ $GLOBALS['during_request'] = function () {
 	blueworx_psi_sync_schedule();
 };
 $GLOBALS['scheduled_at']   = array();
+// What this worker has read, and keeps, while Google answers.
+$GLOBALS['option_cache'] = $GLOBALS['options'];
 blueworx_psi_step();
-unset( $GLOBALS['during_request'] );
-check( 'the answer to a cancelled round saves nothing', blueworx_psi_run(), null );
+unset( $GLOBALS['during_request'], $GLOBALS['option_cache'] );
+check( 'the answer to a cancelled round saves nothing, though the worker holds an older copy of the settings', blueworx_psi_run(), null );
 check( 'and books no next step', isset( $GLOBALS['scheduled_at'][ BLUEWORX_PSI_STEP_HOOK ] ), false );
 check( 'and records, emails and sends nothing', array( count( blueworx_psi_history() ), count( $GLOBALS['mail'] ), count( $GLOBALS['posts'] ) ), array( $history_before, 0, 0 ) );
 $GLOBALS['switches']['pagespeed'] = true;
+
+// The round dropped by another request while this worker holds an older copy of it.
+check( 'a round starts to be dropped', blueworx_psi_start( true ), 'started' );
+$GLOBALS['during_request'] = function () {
+	delete_option( 'blueworx_psi_run' );
+};
+$GLOBALS['scheduled_at']   = array();
+$GLOBALS['option_cache']   = $GLOBALS['options'];
+blueworx_psi_step();
+unset( $GLOBALS['during_request'], $GLOBALS['option_cache'] );
+check( 'the dropped round is not saved again from an old copy', blueworx_psi_run(), null );
 
 // A round replaced while a request was running is not carried on either.
 check( 'a new round starts', blueworx_psi_start( true ), 'started' );
@@ -1031,7 +1055,9 @@ if ( isset( $argv[1] ) && 'key-binding' === $argv[1] ) {
 	check( 'a key saved for an address is sent to it', blueworx_psi_hub_site_key(), 'saved-key' );
 	define( 'BLUEWORX_PSI_HUB_URL', 'https://other-host.example.org' );
 	check( 'but not to another address that only wp-config.php names', array( blueworx_psi_hub_site_key(), blueworx_psi_hub_configured() ), array( '', false ) );
+	check( 'and the screen is told the key needs typing again', blueworx_psi_hub_key_needs_retyping(), true );
 	update_option( 'blueworx_psi_hub_key_for', 'https://other-host.example.org' );
+	check( 'which stops once it is typed for that address', blueworx_psi_hub_key_needs_retyping(), false );
 	check( 'unless the key was saved for that address', array( blueworx_psi_hub_site_key(), blueworx_psi_hub_configured() ), array( 'saved-key', true ) );
 	finish();
 }

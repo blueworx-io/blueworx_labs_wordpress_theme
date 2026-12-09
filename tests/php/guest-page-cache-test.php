@@ -46,6 +46,9 @@ function is_404() {
 function is_preview() {
 	return page_is( 'preview' );
 }
+function is_active_widget( $callback = false, $widget_id = false, $id_base = false, $skip_inactive = true ) {
+	return page_is( 'recently_viewed_widget' ) && 'woocommerce_recently_viewed_products' === $id_base;
+}
 function is_customize_preview() {
 	return false;
 }
@@ -129,6 +132,7 @@ check( 'a feed is not', decide( array( 'feed' ) ), false );
 check( 'a preview is not', decide( array( 'preview' ) ), false );
 check( 'a missing page is not', decide( array( '404' ) ), false );
 check( 'a password-protected post is not', decide( array( 'singular', 'password' ) ), false );
+check( 'a site showing WooCommerce recently viewed products is not, whatever cookie a visitor has', decide( array( 'recently_viewed_widget' ) ), false );
 check( 'the cart is not', decide( array( 'cart' ) ), false );
 check( 'the checkout is not', decide( array( 'checkout' ) ), false );
 check( 'the account page is not', decide( array( 'account' ) ), false );
