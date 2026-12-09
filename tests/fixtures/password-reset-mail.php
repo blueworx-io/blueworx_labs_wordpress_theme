@@ -8,6 +8,10 @@
  * user exactly as core does, with sending intercepted, and prints the
  * subjects of the emails that would have gone out as JSON.
  *
+ * Visiting /?bw_password_reset_probe=link instead asks for a reset link for a
+ * test user, the way the lost-password form does, and prints the recipient,
+ * subject and message of every email caught.
+ *
  * @package BlueWorxLabsTests
  */
 
@@ -19,6 +23,42 @@ add_action(
 	function () {
 		if ( ! isset( $_GET['bw_password_reset_probe'] ) ) {
 			return;
+		}
+
+		$mails = array();
+		add_filter(
+			'pre_wp_mail',
+			function ( $pre, $atts ) use ( &$mails ) {
+				$mails[] = array(
+					'to'      => $atts['to'],
+					'subject' => (string) $atts['subject'],
+					'message' => (string) $atts['message'],
+				);
+				return true;
+			},
+			10,
+			2
+		);
+
+		if ( 'link' === $_GET['bw_password_reset_probe'] ) {
+			if ( ! get_user_by( 'login', 'reset-link-probe' ) ) {
+				wp_insert_user(
+					array(
+						'user_login' => 'reset-link-probe',
+						'user_pass'  => wp_generate_password(),
+						'user_email' => 'reset-link-probe@example.invalid',
+						'role'       => 'subscriber',
+					)
+				);
+			}
+
+			$result = retrieve_password( 'reset-link-probe' );
+			wp_send_json(
+				array(
+					'ok'    => true === $result,
+					'mails' => $mails,
+				)
+			);
 		}
 
 		$subjects = array();
