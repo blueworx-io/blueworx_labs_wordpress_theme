@@ -50,7 +50,8 @@ test.describe('Page layout', () => {
         '<!-- wp:columns {"align":"wide"} --><div class="wp-block-columns alignwide">',
         '<!-- wp:column {"width":"63%"} --><div class="wp-block-column" style="flex-basis:63%">',
         '<!-- wp:group {"className":"check-stack","layout":{"type":"flex","orientation":"vertical","justifyContent":"stretch"}} --><div class="wp-block-group check-stack">',
-        '<!-- wp:group {"className":"check-grid","layout":{"type":"grid","minimumColumnWidth":"240px"}} --><div class="wp-block-group check-grid">',
+        // Padded, as a grid with a background is: it must still fit its stack.
+        '<!-- wp:group {"className":"check-grid","style":{"spacing":{"padding":{"left":"40px","right":"40px"}}},"layout":{"type":"grid","minimumColumnWidth":"240px"}} --><div class="wp-block-group check-grid" style="padding-right:40px;padding-left:40px">',
         ...['One', 'Two', 'Three', 'Four', 'Five', 'Six'].map((label) => `<!-- wp:group {"layout":{"type":"flex","orientation":"vertical"}} --><div class="wp-block-group"><!-- wp:paragraph --><p>${label}</p><!-- /wp:paragraph --></div><!-- /wp:group -->`),
         '</div><!-- /wp:group -->',
         '</div><!-- /wp:group -->',
@@ -81,6 +82,7 @@ test.describe('Page layout', () => {
           wide: box('.check-wide').width,
           full: box('.check-full'),
           stack: box('.check-stack').width,
+          stackBox: box('.check-stack'),
           grid: box('.check-grid'),
           window: document.documentElement.clientWidth,
           scrollbar: window.innerWidth - document.documentElement.clientWidth,
@@ -98,6 +100,8 @@ test.describe('Page layout', () => {
       expect(widths.pageWidth).toBeLessThanOrEqual(widths.window);
       // The grid fills its stack and is only as tall as its cards.
       expect(widths.grid.width).toBeGreaterThan(widths.stack - 2);
+      // Padding stays inside it: the grid does not stick out of its stack.
+      expect(widths.grid.right).toBeLessThanOrEqual(widths.stackBox.right + 1);
       expect(widths.grid.height).toBeLessThan(200);
     } finally {
       await restoreAll([
