@@ -474,6 +474,11 @@ function blueworx_mcp_changelog_site_snapshot( $args, $result, $after ) {
 
 	// The record is gone or was never a single record: what the route said.
 	if ( null !== $result && isset( $result['data'] ) && is_array( $result['data'] ) ) {
+		// A filter may have taken the id out of the reply; the id kept aside is put back.
+		if ( ! isset( $result['data']['id'] ) && isset( $result['_saved_id'] ) ) {
+			$result['data']['id'] = $result['_saved_id'];
+		}
+
 		return $result['data'];
 	}
 
@@ -535,10 +540,11 @@ function blueworx_mcp_changelog_settle_before( $before, $result ) {
 
 	$id = '';
 
-	if ( is_array( $result ) && isset( $result['data']['id'] ) && is_scalar( $result['data']['id'] ) ) {
-		$id = blueworx_mcp_site_autosave_key( $result['data']['id'] );
-	} elseif ( is_array( $result ) && isset( $result['_saved_id'] ) && is_scalar( $result['_saved_id'] ) ) {
+	// The id kept aside is what the route saved; the reply's may have been changed by a filter.
+	if ( is_array( $result ) && isset( $result['_saved_id'] ) && is_scalar( $result['_saved_id'] ) ) {
 		$id = blueworx_mcp_site_autosave_key( $result['_saved_id'] );
+	} elseif ( is_array( $result ) && isset( $result['data']['id'] ) && is_scalar( $result['data']['id'] ) ) {
+		$id = blueworx_mcp_site_autosave_key( $result['data']['id'] );
 	}
 
 	return '' !== $id && isset( $before['_candidates'][ $id ] ) ? $before['_candidates'][ $id ] : null;

@@ -225,7 +225,7 @@ function blueworx_mcp_site_blocked_reason( $method, $path ) {
 
 	// On a network a shop's order can give an existing network user a role on
 	// this site, which is managing users by another door.
-	if ( 'GET' !== $method && function_exists( 'is_multisite' ) && is_multisite() && 1 === preg_match( '#^/(?!surecart/|wp/)[^/]+(?:/[^/]+)*/orders?(?:/|$)#', $path ) && 1 !== preg_match( '#/orders?/[^/]+/notes(?:/|$)#', $path ) ) {
+	if ( 'GET' !== $method && function_exists( 'is_multisite' ) && is_multisite() && 1 === preg_match( '#^/(?!surecart/|wp/)[^/]+(?:/[^/]+)*/orders?(?:/|$)#', $path ) && ! ( 'POST' === $method && 1 === preg_match( '#/orders?/[^/]+/notes/?$#', $path ) ) ) {
 		return 'On a network, changing orders can give an existing user a role on the site, which is managing users and is not offered to Claude. Change the order in the shop.';
 	}
 
@@ -754,7 +754,7 @@ function blueworx_mcp_site_body_fetches_file( $body, $under = '' ) {
 	// the shop downloads nothing, whatever address sits beside the id. Only an
 	// entry of a field that holds attachments counts: an id on any other record
 	// (the one being edited, say) says nothing about the address beside it.
-	$existing = in_array( strtolower( $under ), array( 'images', 'image', 'gallery', 'galleries', 'attachments', 'media' ), true ) && isset( $body['id'] ) && is_numeric( $body['id'] ) && (int) $body['id'] > 0;
+	$existing = in_array( strtolower( $under ), array( 'images', 'image', 'gallery', 'galleries', 'attachments', 'media' ), true ) && isset( $body['id'] ) && is_numeric( $body['id'] ) && (int) $body['id'] > 0 && function_exists( 'get_post_type' ) && 'attachment' === get_post_type( (int) $body['id'] );
 
 	foreach ( $body as $key => $value ) {
 		if ( ! $existing && is_string( $key ) && in_array( strtolower( $key ), array( 'src', 'source_url' ), true ) && is_string( $value ) && '' !== $value ) {
@@ -1000,12 +1000,13 @@ function blueworx_mcp_tool_site_request( $args ) {
 
 		// What the changelog needs when the reply is left out. Never sent to
 		// Claude: the tool call strips it once the change is written down.
-		if ( null !== $answer['id'] && null === $out['data'] ) {
+		// Whatever the reply holds, or a filter left of it.
+		if ( null !== $answer['id'] ) {
 			$out['_saved_id'] = $answer['id'];
 		}
 
 		if ( $autosave ) {
-			$out['_log'][] = blueworx_mcp_site_autosave_kind( $path, $earlier, is_array( $answer['data'] ) ? $answer['data'] : ( null !== $answer['id'] ? array( 'id' => $answer['id'] ) : null ) );
+			$out['_log'][] = blueworx_mcp_site_autosave_kind( $path, $earlier, null !== $answer['id'] ? array( 'id' => $answer['id'] ) : ( is_array( $answer['data'] ) ? $answer['data'] : null ) );
 		}
 	}
 

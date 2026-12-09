@@ -105,6 +105,10 @@ class Fake_Response {
 	}
 }
 
+function get_post_type( $id ) {
+	return 12 === (int) $id ? 'attachment' : ( $id ? 'product' : false );
+}
+
 function is_multisite() {
 	return ! empty( $GLOBALS['multisite'] );
 }
@@ -1635,6 +1639,73 @@ check(
 $GLOBALS['multisite'] = true;
 check( 'an order note can be added on a network', blueworx_mcp_site_blocked_reason( 'POST', '/wc/v3/orders/9/notes' ), '' );
 check( 'the order itself still cannot', '' !== blueworx_mcp_site_blocked_reason( 'POST', '/wc/v3/orders/9' ), true );
+$GLOBALS['multisite'] = false;
+
+// The id has to be a real attachment, or the address still counts.
+check(
+	'an id that is not an attachment does not excuse an address',
+	blueworx_mcp_site_body_fetches_file(
+		array(
+			'images' => array(
+				array(
+					'id'  => 77,
+					'src' => 'https://example.test/a.jpg',
+				),
+			),
+		)
+	),
+	true
+);
+
+// A filter that empties the reply or takes the id out of it leaves the saved id for the changelog.
+$GLOBALS['answers']['POST /wp/v2/pages/71']   = new Fake_Response(
+	array(
+		'id'    => 71,
+		'title' => 'x',
+	),
+	200
+);
+$GLOBALS['filters']['rest_pre_echo_response'] = function () {
+	return '';
+};
+$emptied                                      = blueworx_mcp_tool_site_request(
+	array(
+		'method' => 'POST',
+		'path'   => '/wp/v2/pages/71',
+		'body'   => array( 'title' => 'x' ),
+	)
+);
+check( 'an emptied reply keeps the id aside', $emptied['_saved_id'] ?? null, 71 );
+$GLOBALS['filters']['rest_pre_echo_response'] = function () {
+	return array( 'title' => 'x' );
+};
+$stripped                                     = blueworx_mcp_tool_site_request(
+	array(
+		'method' => 'POST',
+		'path'   => '/wp/v2/pages/71',
+		'body'   => array( 'title' => 'x' ),
+	)
+);
+check( 'a reply with its id removed keeps the id aside', $stripped['_saved_id'] ?? null, 71 );
+check(
+	'and the changelog puts it back',
+	blueworx_mcp_changelog_snapshot(
+		'site_request',
+		array(
+			'method' => 'POST',
+			'path'   => '/wp/v2/pages',
+		),
+		$stripped
+	)['id'] ?? null,
+	71
+);
+unset( $GLOBALS['filters']['rest_pre_echo_response'] );
+
+// Only adding a note is open on a network, not deleting or changing one.
+$GLOBALS['multisite'] = true;
+check( 'a note can be added', blueworx_mcp_site_blocked_reason( 'POST', '/wc/v3/orders/9/notes' ), '' );
+check( 'a note cannot be deleted', '' !== blueworx_mcp_site_blocked_reason( 'DELETE', '/wc/v3/orders/9/notes/4' ), true );
+check( 'nor changed', '' !== blueworx_mcp_site_blocked_reason( 'POST', '/wc/v3/orders/9/notes/4' ), true );
 $GLOBALS['multisite'] = false;
 
 finish();
