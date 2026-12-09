@@ -234,7 +234,9 @@ body {
 	padding: var(--section-space) var(--gutter);
 }
 
-:where(.entry-content, article) > :where(*:not(.alignwide, .alignfull)) {
+/* Text keeps to the reading column. The content wrapper itself does not:
+   held to it, it held every wide block inside to the text's width too. */
+:where(.entry-content, article) > :where(*:not(.alignwide, .alignfull, .entry-content)) {
 	max-width: var(--width-reading);
 	margin-left: auto;
 	margin-right: auto;
