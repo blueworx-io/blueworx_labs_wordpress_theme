@@ -8,6 +8,11 @@ Versions 1.x were the BlueWorx Labs | WordPress Enhancements plugin. Their
 history is in the plugin's own repository,
 [blueworx-io/blueworx_labs_wordpress](https://github.com/blueworx-io/blueworx_labs_wordpress/blob/main/CHANGELOG.md).
 
+## [2.32.1] - 2026-12-09
+
+### Fixed
+- Blocks set to wide width on a page are now wider than the text, as they should be. They were held to the text column, so a page built from blocks could only ever be 720px wide.
+
 ## [2.32.0] - 2026-12-08
 
 ### Added
