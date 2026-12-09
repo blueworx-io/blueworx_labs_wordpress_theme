@@ -85,12 +85,15 @@ test.describe('Password reset admin emails', () => {
     // saved), remove the test account, then remove the helper. Runs after a
     // failed check too.
     const keep = saved === undefined ? 'keep' : saved === null ? 'none' : saved;
-    const context = await browser.newContext();
     try {
-      await probe(context.request, `restore&saved=${keep}`);
+      const context = await browser.newContext();
+      try {
+        await probe(context.request, `restore&saved=${keep}`);
+      } finally {
+        await context.close();
+      }
     } finally {
       // The helper goes whatever happened above.
-      await context.close();
       rmSync(MU_FILE, { force: true });
     }
   });
@@ -105,13 +108,13 @@ test.describe('Password reset admin emails', () => {
   });
 
   test('on: the person asking for a reset still gets their reset link', async ({ request }) => {
-    const { ok, mails } = await probe(request, 'link');
+    const { ok, login, email, mails } = await probe(request, 'link');
     expect(ok).toBe(true);
     expect(mails).toHaveLength(1);
-    expect(mails[0].to).toBe('reset-link-probe@example.invalid');
+    expect(mails[0].to).toBe(email);
     expect(mails[0].message).toMatch(/[?&]key=[A-Za-z0-9]+/);
     expect(mails[0].message).toContain('action=rp');
-    expect(mails[0].message).toContain('login=reset-link-probe');
+    expect(mails[0].message).toContain(`login=${login}`);
   });
 
   test('off: core sends the admin its Password Changed email again', async ({ page, request }) => {

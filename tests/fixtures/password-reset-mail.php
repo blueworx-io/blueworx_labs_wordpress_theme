@@ -16,7 +16,7 @@
  *   ?bw_password_reset_probe=state            prints the saved switch value, or null.
  *   ?bw_password_reset_probe=restore&saved=X  puts the saved value back (X is 1, 0,
  *                                             none to remove it, or keep) and deletes
- *                                             the test account, if "link" made it.
+ *                                             every test account "link" made.
  *
  * @package BlueWorxLabsTests
  */
@@ -46,9 +46,9 @@ add_action(
 				delete_option( $option );
 			}
 
-			$account = get_user_by( 'login', 'reset-link-probe' );
-			if ( $account && get_user_meta( $account->ID, 'bw_test_made_by_reset_probe', true ) ) {
-				require_once ABSPATH . 'wp-admin/includes/user.php';
+			// Only accounts this fixture made (they carry its mark) are removed.
+			require_once ABSPATH . 'wp-admin/includes/user.php';
+			foreach ( get_users( array( 'meta_key' => 'bw_test_made_by_reset_probe' ) ) as $account ) { // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- A throwaway test fixture.
 				wp_delete_user( $account->ID );
 			}
 
@@ -71,26 +71,30 @@ add_action(
 		);
 
 		if ( 'link' === $mode ) {
-			if ( ! get_user_by( 'login', 'reset-link-probe' ) ) {
-				$created = wp_insert_user(
-					array(
-						'user_login' => 'reset-link-probe',
-						'user_pass'  => wp_generate_password(),
-						'user_email' => 'reset-link-probe@example.invalid',
-						'role'       => 'subscriber',
-					)
-				);
-				// Marks it as ours, so cleanup never deletes an account that was
-				// already there.
-				if ( ! is_wp_error( $created ) ) {
-					update_user_meta( $created, 'bw_test_made_by_reset_probe', '1' );
-				}
+			// A new account every time, so a real one is never asked for a reset.
+			$suffix  = strtolower( wp_generate_password( 8, false ) );
+			$login   = 'reset-link-probe-' . $suffix;
+			$email   = $login . '@example.invalid';
+			$created = wp_insert_user(
+				array(
+					'user_login' => $login,
+					'user_pass'  => wp_generate_password(),
+					'user_email' => $email,
+					'role'       => 'subscriber',
+				)
+			);
+			if ( is_wp_error( $created ) ) {
+				wp_send_json( array( 'ok' => false ) );
 			}
+			// The mark lets cleanup find it, and nothing else.
+			update_user_meta( $created, 'bw_test_made_by_reset_probe', '1' );
 
-			$result = retrieve_password( 'reset-link-probe' );
+			$result = retrieve_password( $login );
 			wp_send_json(
 				array(
 					'ok'    => true === $result,
+					'login' => $login,
+					'email' => $email,
 					'mails' => $mails,
 				)
 			);
