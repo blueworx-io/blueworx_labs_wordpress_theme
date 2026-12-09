@@ -75,18 +75,20 @@ function defaultAsWordPressReadsIt(key, raw) {
 export function parseFeatures(source) {
   const start = source.indexOf('function blueworx_get_feature_definitions');
   const end = source.indexOf('function blueworx_get_feature_default');
-  const body = start >= 0 ? source.slice(start, end > start ? end : undefined) : '';
+  // Block comments are taken out first, however many lines they run over and wherever
+  // they sit (in front of a name, between it and the arrow), so what is left is what PHP runs.
+  const body = (start >= 0 ? source.slice(start, end > start ? end : undefined) : '').replace(/\/\*[\s\S]*?\*\//g, '');
   const features = new Map();
   // Each feature opens on a line of exactly two tabs: 'key' => array(  (a comment may follow).
-  const opener = /^\t\t'([a-z0-9_]+)'\s*=>\s*array\([ \t]*(?:(?:\/\/|#)[^\n]*|\/\*[^\n]*\*\/[ \t]*)?$/gm;
+  const opener = /^\t\t *'([a-z0-9_]+)'\s*=>\s*array\([ \t]*(?:(?:\/\/|#)[^\n]*|\/\*[^\n]*\*\/[ \t]*)?$/gm;
   const found = [...body.matchAll(opener)];
 
   // Anything at that level that starts a key but was not read above is a feature this
   // check would silently skip, and a skipped feature is a difference it cannot see.
   // So it stops and names it, rather than pass.
   // Not tied to what follows the name: a comment between it and => is still an entry.
-  // A name may be in either kind of quotes, with a block comment in front of it.
-  const keyed = [...body.matchAll(/^(?:\t\t| {8})(?:\/\*.*?\*\/[ \t]*)*(?:'([^']+)'|"([^"]+)")/gm)].map((match) => match[1] || match[2]);
+  // A name may be in either kind of quotes.
+  const keyed = [...body.matchAll(/^(?:\t\t| {8}) *(?:'([^']+)'|"([^"]+)")/gm)].map((match) => match[1] || match[2]);
   const read = new Set(found.map((match) => match[1]));
   const unread = keyed.filter((key) => !read.has(key));
 

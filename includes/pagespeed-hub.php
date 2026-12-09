@@ -58,7 +58,19 @@ const BLUEWORX_PSI_HUB_MAX_BYTES = 65536;
 const BLUEWORX_PSI_QUIET_AFTER = 10 * DAY_IN_SECONDS;
 
 /**
- * The collector's address, as set on this site.
+ * The collector's address as the settings screen shows it.
+ *
+ * Whatever is saved or set, so that saving the screen never wipes an address that
+ * is only held back from use (a key in wp-config.php with no address there).
+ *
+ * @return string An https address, or an empty string.
+ */
+function blueworx_psi_hub_url_setting() {
+	return blueworx_psi_clean_hub_url( blueworx_psi_setting( 'BLUEWORX_PSI_HUB_URL', 'blueworx_psi_hub_url' ) );
+}
+
+/**
+ * The collector's address, as set on this site, for sending to.
  *
  * @return string An https address, or an empty string.
  */
@@ -73,40 +85,12 @@ function blueworx_psi_hub_url() {
 }
 
 /**
- * Ties a key saved before addresses were recorded to the address saved beside it.
- *
- * The Labs plugin kept the key and the address but not which one went with which,
- * so a site that moves to this theme would otherwise stop sending until its key is
- * typed again. Where the address is on the settings screen, the key beside it is
- * taken to be for it, once. Where it is in wp-config.php the key cannot be tied to
- * anything: it is written down as saved for no address, so that taking the
- * wp-config.php line out later never makes it the key of an older address still in
- * the database, and the settings screen says it needs typing again.
- *
- * @return void
- */
-function blueworx_psi_hub_adopt_saved_key() {
-	if ( false !== get_option( 'blueworx_psi_hub_key_for', false ) || '' === (string) get_option( 'blueworx_psi_hub_site_key', '' ) ) {
-		return;
-	}
-
-	if ( blueworx_psi_constant_is_set( 'BLUEWORX_PSI_HUB_URL' ) ) {
-		update_option( 'blueworx_psi_hub_key_for', '', false );
-		return;
-	}
-
-	$saved = blueworx_psi_clean_hub_url( (string) get_option( 'blueworx_psi_hub_url', '' ) );
-
-	if ( '' !== $saved ) {
-		update_option( 'blueworx_psi_hub_key_for', $saved, false );
-	}
-}
-
-/**
  * Whether a key is saved that is not being sent, and needs typing again.
  *
- * True when the address is fixed in wp-config.php and the key was saved on the
- * screen for no address, or another one.
+ * A key is only sent to the address it was typed with. One saved before addresses
+ * were recorded (by the Labs plugin) is not guessed at: whether the address saved
+ * beside it is the one it was meant for cannot be known, so it waits to be typed
+ * again with the address in view.
  *
  * @return bool
  */
@@ -146,8 +130,6 @@ function blueworx_psi_hub_site_key() {
 	if ( blueworx_psi_constant_is_set( 'BLUEWORX_PSI_HUB_SITE_KEY' ) ) {
 		return (string) constant( 'BLUEWORX_PSI_HUB_SITE_KEY' );
 	}
-
-	blueworx_psi_hub_adopt_saved_key();
 
 	$active = blueworx_psi_clean_hub_url( blueworx_psi_setting( 'BLUEWORX_PSI_HUB_URL', 'blueworx_psi_hub_url' ) );
 
@@ -913,6 +895,3 @@ function blueworx_psi_hub_detail_html() {
 		)
 	);
 }
-
-// A key saved before addresses were recorded is tied to its address (or marked as tied to none) as soon as an administrator is on the site, not only when a report is sent.
-add_action( 'admin_init', 'blueworx_psi_hub_adopt_saved_key' );

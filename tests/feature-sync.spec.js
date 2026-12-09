@@ -169,40 +169,53 @@ test.describe('Theme and plugin feature lists', () => {
     expect(output).toContain('cannot read');
   });
 
-  test('a comment between a feature name and the arrow stops it, instead of the feature being skipped', ({}, testInfo) => {
-    for (const [file, between] of [['block-comment', '/* note */'], ['line-comment', '// note\n\t\t\t']]) {
-      const changed = testInfo.outputPath(`plugin-with-${file}.php`);
-      const source = readFileSync(PLUGIN_COPY, 'utf8');
-      const at = source.indexOf("\t\t'probe_block'");
-      const added = `\t\t'sneaky_one' ${between} => array(\n\t\t\t'label'   => __( 'Sneaky', 'blueworx-labs-wordpress' ),\n\t\t\t'default' => '1',\n\t\t),\n`;
+  /**
+   * Puts a feature, written the given way, into a copy of the plugin's list and runs the check.
+   *
+   * @param {string} file Name for the changed copy.
+   * @param {string} opening How the feature's first lines are written, up to and including "array(".
+   * @param {import('@playwright/test').TestInfo} testInfo Where to write it.
+   * @returns {{status: number, output: string}} The check's result.
+   */
+  function withAddedFeature(file, opening, testInfo) {
+    const changed = testInfo.outputPath(`plugin-with-${file}.php`);
+    const source = readFileSync(PLUGIN_COPY, 'utf8');
+    const at = source.indexOf("\t\t'probe_block'");
+    const added = `${opening}\n\t\t\t'label'   => __( 'Sneaky', 'blueworx-labs-wordpress' ),\n\t\t\t'default' => '1',\n\t\t),\n`;
 
-      writeFileSync(changed, source.slice(0, at) + added + source.slice(at));
+    writeFileSync(changed, source.slice(0, at) + added + source.slice(at));
 
-      const { status, output } = runCheck(['--plugin-file', changed]);
+    return runCheck(['--plugin-file', changed]);
+  }
 
-      expect(status, `${file}: ${output}`).toBe(2);
-      expect(output).toContain('sneaky_one');
-    }
-  });
-
-  test('a name in double quotes, or with a comment in front of it, stops it instead of being skipped', ({}, testInfo) => {
+  test('a block comment, of any length and anywhere around a feature name, does not hide the feature', ({}, testInfo) => {
     const openings = [
-      ['double-quotes', "\t\t\"sneaky_two\" => array("],
-      ['comment-before', "\t\t/* note */ 'sneaky_two' => array("],
+      ['between-name-and-arrow', "\t\t'sneaky_one' /* note */ => array("],
+      ['in-front-of-the-name', "\t\t/* note */ 'sneaky_one' => array("],
+      ['two-lines-in-front', "\t\t/* a note\n\t\t that runs on */ 'sneaky_one' => array("],
+      ['own-doc-block', "\t\t/**\n\t\t * A note.\n\t\t */\n\t\t'sneaky_one' => array("],
     ];
 
     for (const [file, opening] of openings) {
-      const changed = testInfo.outputPath(`plugin-with-${file}.php`);
-      const source = readFileSync(PLUGIN_COPY, 'utf8');
-      const at = source.indexOf("\t\t'probe_block'");
-      const added = `${opening}\n\t\t\t'label'   => __( 'Sneaky', 'blueworx-labs-wordpress' ),\n\t\t\t'default' => '1',\n\t\t),\n`;
+      const { status, output } = withAddedFeature(file, opening, testInfo);
 
-      writeFileSync(changed, source.slice(0, at) + added + source.slice(at));
+      expect(status, `${file}: ${output}`).toBe(1);
+      expect(output, file).toContain('sneaky_one');
+      expect(output, file).toContain('missing from the theme');
+    }
+  });
 
-      const { status, output } = runCheck(['--plugin-file', changed]);
+  test('a name the check cannot read stops it, and is named, instead of being skipped', ({}, testInfo) => {
+    const openings = [
+      ['double-quotes', "\t\t\"sneaky_two\" => array("],
+      ['line-comment-before-the-arrow', "\t\t'sneaky_two' // note\n\t\t\t=> array("],
+    ];
+
+    for (const [file, opening] of openings) {
+      const { status, output } = withAddedFeature(file, opening, testInfo);
 
       expect(status, `${file}: ${output}`).toBe(2);
-      expect(output).toContain('sneaky_two');
+      expect(output, file).toContain('sneaky_two');
     }
   });
 

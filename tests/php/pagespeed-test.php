@@ -461,10 +461,10 @@ check( 'nothing is sent without both address and key', blueworx_psi_hub_configur
 update_option( 'blueworx_psi_hub_url', 'https://hub.example.com' );
 update_option( 'blueworx_psi_hub_site_key', 'abcdefghijklmnopqrstuvwxyz012345' );
 // A site moving over from the plugin has a key and an address but no record of which went with which.
-check( 'a key saved by the plugin goes on being sent to the address saved beside it', array( blueworx_psi_hub_configured(), get_option( 'blueworx_psi_hub_key_for' ) ), array( true, 'https://hub.example.com' ) );
-delete_option( 'blueworx_psi_hub_key_for' );
+// Which address it was meant for cannot be known, so it waits to be typed again, and says so.
+check( 'a key saved by the plugin is not guessed to belong to the address saved beside it', array( blueworx_psi_hub_configured(), blueworx_psi_hub_key_needs_retyping() ), array( false, true ) );
 update_option( 'blueworx_psi_hub_key_for', '' );
-check( 'a key recorded as saved for no address is not sent anywhere', blueworx_psi_hub_configured(), false );
+check( 'nor one recorded as saved for no address', blueworx_psi_hub_configured(), false );
 update_option( 'blueworx_psi_hub_key_for', 'https://hub.example.com' );
 check( 'with both it is configured', blueworx_psi_hub_configured(), true );
 update_option( 'blueworx_psi_hub_url', 'https://changed.example.net' );
@@ -1060,14 +1060,13 @@ if ( isset( $argv[1] ) && 'key-binding' === $argv[1] ) {
 	check( 'which stops once it is typed for that address', blueworx_psi_hub_key_needs_retyping(), false );
 	check( 'unless the key was saved for that address', array( blueworx_psi_hub_site_key(), blueworx_psi_hub_configured() ), array( 'saved-key', true ) );
 
-	// A key the plugin saved, seen while wp-config.php names the address, is written down as
-	// belonging to no address, so taking that line out later cannot make it an older one's.
+	// A key the plugin saved is not tied to an older address on the screen when the wp-config.php line goes.
 	delete_option( 'blueworx_psi_hub_key_for' );
 	update_option( 'blueworx_psi_hub_site_key', 'plugin-saved-key' );
 	update_option( 'blueworx_psi_hub_url', 'https://older.example.com' );
 	check( 'a key the plugin saved is not sent to the address wp-config.php names', blueworx_psi_hub_site_key(), '' );
-	check( 'and is recorded as saved for no address', get_option( 'blueworx_psi_hub_key_for', false ), '' );
-	check( 'so it is never taken to belong to the older address on the screen', get_option( 'blueworx_psi_hub_key_for' ) !== blueworx_psi_clean_hub_url( get_option( 'blueworx_psi_hub_url' ) ), true );
+	check( 'nor, when that line goes, is it taken for the older address still saved', array( blueworx_psi_hub_site_key(), blueworx_psi_hub_key_needs_retyping() ), array( '', true ) );
+	check( 'and the address on the screen is what is saved, so saving the screen keeps it', blueworx_psi_hub_url_setting(), 'https://other-host.example.org' );
 	finish();
 }
 
@@ -1075,6 +1074,7 @@ update_option( 'blueworx_psi_hub_url', 'https://hub.example.com' );
 define( 'BLUEWORX_PSI_HUB_SITE_KEY', 'file-key' );
 check( 'a key in wp-config.php is not sent to an address typed on the screen', array( blueworx_psi_hub_url(), blueworx_psi_hub_configured() ), array( '', false ) );
 check( 'and the screen says the file needs an address to go with it', blueworx_psi_hub_key_in_file_needs_address(), true );
+check( 'while the screen still shows the address it holds, so saving it does not wipe it', array( blueworx_psi_hub_url(), blueworx_psi_hub_url_setting() ), array( '', 'https://hub.example.com' ) );
 update_option( 'blueworx_psi_hub_url', '' );
 check( 'with no address on the screen there is nothing to say', blueworx_psi_hub_key_in_file_needs_address(), false );
 update_option( 'blueworx_psi_hub_url', 'https://hub.example.com' );

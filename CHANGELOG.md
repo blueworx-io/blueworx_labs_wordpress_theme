@@ -30,14 +30,11 @@ history is in the plugin's own repository,
 - The slow-page log no longer raises a warning for a query argument sent in capitals.
 - A saved collector key is checked against the address in force every time, wherever that address is set, so taking a wp-config.php address away never sends the key somewhere else.
 - An answer from Google that arrives after the checks were switched off, or the round replaced, is thrown away: nothing is saved, booked or sent.
-- The weekly clear-out of old jobs now removes only the jobs WooCommerce names for itself (its analytics imports, batch jobs, database updates and webhook deliveries), never another plugin's job history or failure logs, such as WooCommerce Subscriptions renewals. A site can add more with the `blueworx_cleanup_hook_prefixes` and `blueworx_cleanup_groups` filters.
-- The feature-list check now stops, naming the entry, when it cannot read one (for example a comment after its opening line), instead of skipping it and passing.
+- The weekly clear-out of old jobs now removes only the jobs WooCommerce names for itself (its analytics imports, database updates, webhook deliveries, order and session clean-ups, and the batch jobs for its own processors), never another plugin's job history or failure logs, such as WooCommerce Subscriptions renewals or a plugin's own batch processor. A site can add more with the `blueworx_cleanup_hook_prefixes` and `blueworx_cleanup_groups` filters.
 - Pages are never kept for signed-out visitors on a site that is showing WooCommerce's "Recently Viewed Products" widget, whose content comes from a cookie the server's cache is not told about. A leftover widget entry from a plugin that is switched off does not count.
-- A collector key saved by the Labs plugin is tied to its address, or marked as belonging to none when wp-config.php names the address, so taking that line out never makes it the key of an older address. A key in wp-config.php with an address only on the settings screen now says on the Performance tab that it needs an address in the file.
-- The feature-list check also stops on a feature name in double quotes or with a comment in front of it, and asks GitHub up to three times before giving up.
-- A site that moves from the Labs plugin keeps sending its speed results: a collector key saved there is taken to belong to the address saved beside it. If the address is fixed in wp-config.php, the Performance tab now says the key needs typing again.
+- A collector key is only ever sent to the address it was typed with. A key saved by the Labs plugin has no such record, and which address it was meant for cannot be known, so it is not sent until it is typed again; the Performance tab says so. A key in wp-config.php with an address only on the settings screen says the file needs an address too, and the address box keeps showing the saved address so saving the tab never wipes it.
+- The feature-list check reads past block comments of any length, and stops, naming the entry, on a name it cannot read (double quotes, a line comment before the arrow). It asks GitHub up to three times before giving up.
 - A Google check cancelled while Google was answering is now reliably thrown away even when the server had kept an older copy of the settings.
-- The feature-list check also stops on an entry with a comment between its name and the arrow.
 - The page-keeping setting now says it needs a page cache that passes visitors with a sign-in or cart cookie straight through, as Cloudways does.
 
 ## [2.32.2] - 2026-12-09

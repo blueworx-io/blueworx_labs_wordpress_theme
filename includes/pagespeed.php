@@ -1311,7 +1311,7 @@ function blueworx_psi_detail_html() {
 		$status .= blueworx_ds_notice(
 			array(
 				'tone' => 'warning',
-				'text' => __( 'The collector key saved here is not being sent, because it was not saved for the address this site now sends to. Type the key again under "Collector key" and save, and results will go to the collector again.', 'blueworx-labs-wordpress' ),
+				'text' => __( 'The collector key saved here is not being sent, because it was not typed in for the address this site now sends to. Check the address under "Send results to", then type the key again under "Collector key" and save, and results will go to the collector again.', 'blueworx-labs-wordpress' ),
 			)
 		);
 	}
@@ -1392,7 +1392,7 @@ function blueworx_psi_detail_html() {
 						'type'  => 'url',
 						'name'  => 'blueworx_psi_hub_url',
 						'id'    => 'blueworx_psi_hub_url',
-						'value' => blueworx_psi_hub_url(),
+						'value' => blueworx_psi_hub_url_setting(),
 					)
 				),
 				'help'    => __( 'The address of the site that gathers every site\'s results into one weekly email (https only). With none set, this site only emails when a page is flagged.', 'blueworx-labs-wordpress' ),

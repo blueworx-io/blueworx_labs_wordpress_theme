@@ -61,10 +61,14 @@ function blueworx_cleanup_hook_prefixes() {
 		'blueworx_cleanup_hook_prefixes',
 		array(
 			'wc-admin_',
-			'wc_run_batch_process',
 			'wc_schedule_pending_batch_processes',
 			'woocommerce_run_update_callback',
 			'woocommerce_deliver_webhook_async',
+			'woocommerce_cancel_unpaid_orders',
+			'woocommerce_cleanup_',
+			'woocommerce_scheduled_sales',
+			'woocommerce_tracker_send_event',
+			'woocommerce_geoip_updater',
 		)
 	);
 
@@ -77,7 +81,7 @@ function blueworx_cleanup_hook_prefixes() {
  * @return string[] Group names.
  */
 function blueworx_cleanup_groups() {
-	$groups = apply_filters( 'blueworx_cleanup_groups', array( 'woocommerce-db-updates', 'wc_batch_processes', 'wc-admin-data', 'woocommerce-webhooks' ) );
+	$groups = apply_filters( 'blueworx_cleanup_groups', array( 'woocommerce-db-updates', 'wc-admin-data', 'woocommerce-webhooks' ) );
 
 	return is_array( $groups ) ? array_values( array_filter( array_map( 'strval', $groups ) ) ) : array();
 }
@@ -159,6 +163,13 @@ function blueworx_cleanup_action_scheduler( $deadline ) {
 			$mine[]     = $wpdb->esc_like( $prefix ) . '%';
 			$mine_sql[] = 'hook LIKE %s';
 		}
+
+		// WooCommerce's batch runner (wc_run_batch_process) is shared: other plugins hand
+		// it their own processors, and the job carries the processor's name. Only a job
+		// for one of WooCommerce's own processors is this clear-out's.
+		$mine_sql[] = '( hook = %s AND args LIKE %s )';
+		$mine[]     = 'wc_run_batch_process';
+		$mine[]     = '%' . $wpdb->esc_like( 'Automattic' ) . '%' . $wpdb->esc_like( 'WooCommerce' ) . '%';
 
 		$own_groups = $has_groups ? blueworx_cleanup_groups() : array();
 
