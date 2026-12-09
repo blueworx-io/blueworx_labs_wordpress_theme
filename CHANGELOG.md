@@ -8,6 +8,17 @@ Versions 1.x were the BlueWorx Labs | WordPress Enhancements plugin. Their
 history is in the plugin's own repository,
 [blueworx-io/blueworx_labs_wordpress](https://github.com/blueworx-io/blueworx_labs_wordpress/blob/main/CHANGELOG.md).
 
+## [2.32.0] - 2026-12-08
+
+### Added
+- New Theme > Header and Theme > Footer screens. Pick the layout, the menu, a header button (such as Book now) and whether the footer shows "Website by BlueWorx".
+- A bold header layout: logo on the left, the menu in capitals on the right, dropdown arrows, and dropdowns that show each page's description. It can sit see-through over the photo at the top of the home page.
+- A big logo footer layout: the logo for dark backgrounds shown large on a dark band, with the copyright and credit underneath.
+- Every site keeps the standard header and footer until someone picks a new layout.
+
+### Fixed
+- The phone menu button no longer sits inside a padded, bordered box.
+
 ## [2.31.1] - 2026-12-08
 
 ### Fixed

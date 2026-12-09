@@ -38,6 +38,9 @@ function blueworx_design_defaults() {
 		'spacing'      => 'standard',
 		'corners'      => 'rounded',
 		'buttons'      => 'rounded',
+		'header'       => 'standard',
+		'header_photo' => 'never',
+		'footer'       => 'standard',
 		'logo_dark'    => 0,
 		'logo_mark'    => 0,
 		'social'       => array(),
@@ -55,7 +58,7 @@ function blueworx_design_defaults() {
  */
 function blueworx_design_choices() {
 	return array(
-		'type_scale' => array(
+		'type_scale'   => array(
 			'compact'  => array(
 				'label' => __( 'Compact', 'blueworx-labs-wordpress' ),
 				'value' => 0.875,
@@ -69,7 +72,7 @@ function blueworx_design_choices() {
 				'value' => 1.125,
 			),
 		),
-		'spacing'    => array(
+		'spacing'      => array(
 			'compact'  => array(
 				'label' => __( 'Compact', 'blueworx-labs-wordpress' ),
 				'value' => 0.75,
@@ -83,7 +86,7 @@ function blueworx_design_choices() {
 				'value' => 1.25,
 			),
 		),
-		'corners'    => array(
+		'corners'      => array(
 			'square'  => array(
 				'label' => __( 'Square', 'blueworx-labs-wordpress' ),
 				'value' => array( 0, 0, 0, 0 ),
@@ -101,7 +104,7 @@ function blueworx_design_choices() {
 				'value' => array( 8, 12, 20, 32 ),
 			),
 		),
-		'buttons'    => array(
+		'buttons'      => array(
 			'square'  => array(
 				'label' => __( 'Square', 'blueworx-labs-wordpress' ),
 				'value' => 'square',
@@ -113,6 +116,37 @@ function blueworx_design_choices() {
 			'pill'    => array(
 				'label' => __( 'Pill', 'blueworx-labs-wordpress' ),
 				'value' => 'pill',
+			),
+		),
+		// The page frame. Read by name in includes/frame.php.
+		'header'       => array(
+			'standard' => array(
+				'label' => __( 'Standard', 'blueworx-labs-wordpress' ),
+				'value' => 'standard',
+			),
+			'bold'     => array(
+				'label' => __( 'Bold: menu in capitals, on the right', 'blueworx-labs-wordpress' ),
+				'value' => 'bold',
+			),
+		),
+		'header_photo' => array(
+			'never' => array(
+				'label' => __( 'Never', 'blueworx-labs-wordpress' ),
+				'value' => 'never',
+			),
+			'home'  => array(
+				'label' => __( 'On the home page', 'blueworx-labs-wordpress' ),
+				'value' => 'home',
+			),
+		),
+		'footer'       => array(
+			'standard' => array(
+				'label' => __( 'Standard: menus and links', 'blueworx-labs-wordpress' ),
+				'value' => 'standard',
+			),
+			'logo'     => array(
+				'label' => __( 'Big logo on a dark band', 'blueworx-labs-wordpress' ),
+				'value' => 'logo',
 			),
 		),
 	);
@@ -324,7 +358,10 @@ function blueworx_design_save( $raw ) {
  *
  * Anything the preset leaves out takes the default, not the site's previous
  * value, so the same preset always gives the same look. The site's own brand
- * (its extra logos and social links) is not part of a look and is kept.
+ * (its extra logos and social links) is not part of a look and is kept. The
+ * header and footer layouts are kept too, unless the preset sets them: they
+ * are chosen on their own screens, and a preset that says nothing about them
+ * should not quietly undo that.
  *
  * @param string $id Preset id.
  * @return bool False when no such preset exists.
@@ -337,11 +374,22 @@ function blueworx_design_apply_preset( $id ) {
 	}
 
 	$settings = isset( $presets[ $id ]['settings'] ) && is_array( $presets[ $id ]['settings'] ) ? $presets[ $id ]['settings'] : array();
-	$brand    = array_intersect_key( blueworx_design_settings(), array_flip( array( 'logo_dark', 'logo_mark', 'social' ) ) );
+	$current  = blueworx_design_settings();
+	$brand    = array_intersect_key( $current, array_flip( array( 'logo_dark', 'logo_mark', 'social' ) ) );
+	$frame    = array_intersect_key( $current, array_flip( blueworx_design_frame_keys() ) );
 
-	blueworx_design_save( array_merge( $settings, $brand, array( 'preset' => $id ) ) );
+	blueworx_design_save( array_merge( $frame, $settings, $brand, array( 'preset' => $id ) ) );
 
 	return true;
+}
+
+/**
+ * The settings set on Theme > Header and Theme > Footer, not the Design screen.
+ *
+ * @return string[]
+ */
+function blueworx_design_frame_keys() {
+	return array( 'header', 'header_photo', 'footer' );
 }
 
 /**

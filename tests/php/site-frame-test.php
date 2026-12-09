@@ -156,6 +156,46 @@ $bare = blueworx_frame_footer_html( array( 'brand' => 'B' ) );
 ok( 'an empty footer draws no tagline, social, menu or bottom bar', false === strpos( $bare, 'tagline' ) && false === strpos( $bare, '<nav' ) && false === strpos( $bare, 'blueworx-footer__menu' ) && false === strpos( $bare, 'blueworx-footer__bottom' ) );
 ok( 'a copyright alone still gets the bottom bar', false !== strpos( blueworx_frame_footer_html( array( 'copyright' => '© 2026' ) ), '<div class="blueworx-footer__bottom"><span class="blueworx-footer__copyright">© 2026</span></div>' ) );
 
+// The header's layouts.
+ok( 'the standard header is just the header', 'blueworx-header' === blueworx_frame_header_classes( 'standard', true ) );
+ok( 'the bold header is marked', 'blueworx-header blueworx-header--bold' === blueworx_frame_header_classes( 'bold', false ) );
+ok( 'the bold header over a photo is marked twice', 'blueworx-header blueworx-header--bold blueworx-header--photo' === blueworx_frame_header_classes( 'bold', true ) );
+ok( 'the header carries its classes', 0 === strpos( blueworx_frame_header_html( 'B', '', '', '', 'blueworx-header blueworx-header--bold' ), '<header class="blueworx-header blueworx-header--bold">' ) );
+ok( 'the header is standard when no classes are given', 0 === strpos( blueworx_frame_header_html( 'B', '', '' ), '<header class="blueworx-header">' ) );
+
+// A menu item's description goes inside its link, escaped.
+ok(
+	'description inside the link',
+	'<a href="http://x/c/">Coaching<span class="blueworx-nav__desc">Classes &amp; camps</span></a>' === blueworx_frame_described_link( '<a href="http://x/c/">Coaching</a>', ' Classes & camps ' )
+);
+ok( 'no description leaves the item alone', '<a href="http://x/">A</a>' === blueworx_frame_described_link( '<a href="http://x/">A</a>', '  ' ) );
+ok( 'an item with no link is left alone', 'TEXT' === blueworx_frame_described_link( 'TEXT', 'Desc' ) );
+
+// The big logo footer.
+$logo_footer = blueworx_frame_footer_logo_html(
+	array(
+		'brand'     => '<a class="blueworx-brand">B</a>',
+		'copyright' => '© 2026 Fixture. All rights reserved.',
+		'legal'     => array(
+			array(
+				'label' => 'Privacy',
+				'href'  => 'http://x/privacy/',
+			),
+		),
+		'credit'    => array(
+			'label' => 'Website by BlueWorx',
+			'href'  => 'https://blueworx.io/',
+		),
+	)
+);
+ok( 'logo footer is marked', 0 === strpos( $logo_footer, '<footer class="blueworx-footer blueworx-footer--logo"><div class="blueworx-footer__inner"><div class="blueworx-footer__logo"><a class="blueworx-brand">B</a></div>' ) );
+ok( 'logo footer row: copyright, then legal and credit', false !== strpos( $logo_footer, '<div class="blueworx-footer__row"><span class="blueworx-footer__copyright">© 2026 Fixture. All rights reserved.</span><div class="blueworx-footer__end"><nav class="blueworx-footer__legal" aria-label="Legal"><a class="blueworx-footer__legal-link" href="http://x/privacy/">Privacy</a></nav><a class="blueworx-footer__credit" href="https://blueworx.io/">Website by BlueWorx</a></div></div>' ) );
+ok( 'logo footer has no menus or social links', false === strpos( $logo_footer, 'blueworx-footer__menu' ) && false === strpos( $logo_footer, 'blueworx-footer__social' ) );
+$bare_logo = blueworx_frame_footer_logo_html( array( 'copyright' => '© 2026' ) );
+ok( 'no brand, legal or credit: just the copyright', false === strpos( $bare_logo, 'blueworx-footer__logo' ) && false === strpos( $bare_logo, 'blueworx-footer__end' ) && false !== strpos( $bare_logo, '<span class="blueworx-footer__copyright">© 2026</span>' ) );
+ok( 'a credit taken away is not drawn', false === strpos( blueworx_frame_footer_logo_html( array( 'credit' => array() ) ), 'credit' ) );
+ok( 'the credit defaults to BlueWorx', 'https://blueworx.io/' === blueworx_frame_credit()['href'] );
+
 // The page title.
 ok( 'pages show their title', true === blueworx_frame_shows_title( false ) );
 ok( 'the front page does not', false === blueworx_frame_shows_title( true ), true );

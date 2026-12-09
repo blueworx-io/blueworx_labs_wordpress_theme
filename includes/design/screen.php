@@ -120,7 +120,8 @@ function blueworx_design_handle_save() {
 	// phpcs:disable WordPress.Security.NonceVerification.Missing -- Checked in blueworx_design_check_request().
 	$raw = isset( $_POST['blueworx_design'] ) && is_array( $_POST['blueworx_design'] ) ? wp_unslash( $_POST['blueworx_design'] ) : array(); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Every key is cleaned by blueworx_design_sanitize().
 
-	blueworx_design_save( $raw );
+	// The header and footer layouts are set on their own screens, not this one.
+	blueworx_design_save( array_merge( array_intersect_key( blueworx_design_settings(), array_flip( blueworx_design_frame_keys() ) ), $raw ) );
 
 	if ( isset( $_POST['blueworx_design_site_name'] ) ) {
 		update_option( 'blogname', sanitize_text_field( wp_unslash( $_POST['blueworx_design_site_name'] ) ) );
