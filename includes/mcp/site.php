@@ -217,8 +217,16 @@ function blueworx_mcp_site_blocked_reason( $method, $path ) {
 	// Another plugin's routes can do what the closed WordPress ones do: a shop's
 	// customers or a membership plugin's members are WordPress users. SureCart's
 	// own customers are its own records, and stay open.
-	if ( 'GET' !== $method && 1 === preg_match( '#^/(?!surecart/)[^/]+(?:/[^/]+)*/(?:users?|customers?|members?)(?:/|$)#', $path ) ) {
+	// WordPress's own routes are left to the list below: their template ids are
+	// free names, and a template can be called "members".
+	if ( 'GET' !== $method && 1 === preg_match( '#^/(?!surecart/|wp/)[^/]+(?:/[^/]+)*/(?:users?|customers?|members?)(?:/|$)#', $path ) ) {
 		return 'Creating or changing users is not offered to Claude, and the customer or member routes of a plugin do it too. Do it from the WordPress Users screen.';
+	}
+
+	// On a network a shop's order can give an existing network user a role on
+	// this site, which is managing users by another door.
+	if ( 'GET' !== $method && function_exists( 'is_multisite' ) && is_multisite() && 1 === preg_match( '#^/(?!surecart/|wp/)[^/]+(?:/[^/]+)*/orders?(?:/|$)#', $path ) ) {
+		return 'On a network, changing orders can give an existing user a role on the site, which is managing users and is not offered to Claude. Change the order in the shop.';
 	}
 
 	foreach ( blueworx_mcp_site_blocked_routes() as $blocked ) {
@@ -598,7 +606,12 @@ function blueworx_mcp_site_dispatch( $method, $path, $query = array(), $body = n
 		return new WP_Error( $code, 'The route refused that (' . $code . ', HTTP ' . $status . '). ' . ( $why[ $status ] ?? 'Read the record, or use list_site_routes, to see what it takes.' ) . $named );
 	}
 
+	// The record's id, kept even when the reply is left out, so the changelog can
+	// still say what was made or changed.
+	$saved_id = is_array( $original ) && isset( $original['id'] ) && is_scalar( $original['id'] ) && strlen( (string) $original['id'] ) <= 100 ? $original['id'] : null;
+
 	return array(
+		'id'          => $saved_id,
 		'status'      => $status,
 		'data'        => $data,
 		'withheld'    => $withheld,
@@ -727,14 +740,21 @@ function blueworx_mcp_site_read( $path ) {
 }
 
 /**
- * Whether a body holds an address to fetch a file from, at any depth.
+ * Whether the fields of a request hold an address to fetch a file from, at any depth.
  *
- * @param array $body Body fields.
+ * Checked on the query as well as the body: WordPress merges the two, and a
+ * plugin can read an image address from either.
+ *
+ * @param array $body Fields.
  * @return bool
  */
 function blueworx_mcp_site_body_fetches_file( $body ) {
+	// An image that names an attachment already in the library is used as it is:
+	// the shop downloads nothing, whatever address sits beside the id.
+	$existing = isset( $body['id'] ) && is_numeric( $body['id'] ) && (int) $body['id'] > 0;
+
 	foreach ( $body as $key => $value ) {
-		if ( is_string( $key ) && in_array( strtolower( $key ), array( 'src', 'source_url' ), true ) && is_string( $value ) && '' !== $value ) {
+		if ( ! $existing && is_string( $key ) && in_array( strtolower( $key ), array( 'src', 'source_url' ), true ) && is_string( $value ) && '' !== $value ) {
 			return true;
 		}
 
@@ -892,7 +912,7 @@ function blueworx_mcp_tool_site_request( $args ) {
 
 	// A plugin's route that takes a file from an address (a shop product's
 	// images, for one) adds to the media library like an upload does.
-	if ( 'GET' !== $method && is_array( $body ) && blueworx_mcp_site_body_fetches_file( $body ) ) {
+	if ( 'GET' !== $method && ( blueworx_mcp_site_body_fetches_file( $query ) || ( is_array( $body ) && blueworx_mcp_site_body_fetches_file( $body ) ) ) ) {
 		return new WP_Error( 'blocked_route', 'Adding a file from an address is not offered to Claude. Use a file that is already in the media library, by its id.' );
 	}
 
@@ -954,11 +974,11 @@ function blueworx_mcp_tool_site_request( $args ) {
 		$out['withheld'] = true;
 		$out['note']     = 'The route answered with a plain value, which cannot be checked for a key, token or password, so it is left out. The request itself went through.';
 	} elseif ( ! empty( $answer['reply_error'] ) ) {
-		$out['data']     = null;
+		$out['data']     = null !== $answer['id'] ? array( 'id' => $answer['id'] ) : null;
 		$out['withheld'] = true;
 		$out['note']     = 'The change went through, but a filter on the site turned the reply into an error, so the reply is left out. Read the record to check it, and do not repeat the change.';
 	} elseif ( ! empty( $answer['withheld'] ) ) {
-		$out['data']     = null;
+		$out['data']     = null !== $answer['id'] ? array( 'id' => $answer['id'] ) : null;
 		$out['withheld'] = true;
 		$out['note']     = 'A filter on the site stopped the answer from being shown, so it is left out. The request itself went through; read the record to check it.';
 	} elseif ( $size > BLUEWORX_MCP_SITE_MAX_ANSWER ) {
@@ -975,7 +995,7 @@ function blueworx_mcp_tool_site_request( $args ) {
 		$out['_log'] = array( 'called', 'Site ' . $method . ' ' . $path );
 
 		if ( $autosave ) {
-			$out['_log'][] = blueworx_mcp_site_autosave_kind( $path, $earlier, $answer['data'] );
+			$out['_log'][] = blueworx_mcp_site_autosave_kind( $path, $earlier, is_array( $answer['data'] ) ? $answer['data'] : ( null !== $answer['id'] ? array( 'id' => $answer['id'] ) : null ) );
 		}
 	}
 

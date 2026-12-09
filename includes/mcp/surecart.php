@@ -205,7 +205,7 @@ function blueworx_mcp_surecart_personal_blocked() {
  * @return bool
  */
 function blueworx_mcp_is_secret_key( $key ) {
-	return is_string( $key ) && 1 === preg_match( '/pass(word|wd|phrase)?|secret|token|authori[sz]ation|credential|private|signing|salt|api[_-]?key|(license|licence|access|auth|activation|purchase|encryption|site|app|client|consumer|master|webhook)[_-]?key/i', $key );
+	return is_string( $key ) && 1 === preg_match( '/pass(word|wd|phrase)?|secret|token|authori[sz]ation|credential|private|signing|signature|salt|api[_-]?key|(license|licence|access|auth|activation|purchase|encryption|site|app|client|consumer|master|webhook)[_-]?key/i', $key );
 }
 
 /**

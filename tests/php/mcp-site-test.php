@@ -105,6 +105,10 @@ class Fake_Response {
 	}
 }
 
+function is_multisite() {
+	return ! empty( $GLOBALS['multisite'] );
+}
+
 class Fake_Server {
 	public function response_to_data( $response, $embed ) {
 		$data = $response->get_data();
@@ -929,7 +933,7 @@ $object                                   = blueworx_mcp_tool_site_request(
 		'body'   => array( 'name' => 'Obj' ),
 	)
 );
-check( 'a filter that breaks leaves the answer out, and says the change went through', array( $object['data'], $object['withheld'] ), array( null, true ) );
+check( 'a filter that breaks leaves the answer out but for the id, and says the change went through', array( $object['data'], $object['withheld'] ), array( array( 'id' => 'obj' ), true ) );
 unset( $GLOBALS['filters']['rest_post_dispatch'] );
 
 // ---- Review round 3.
@@ -984,7 +988,7 @@ $late = blueworx_mcp_tool_site_request(
 		'body'   => array( 'name' => 'x' ),
 	)
 );
-check( 'the change is reported as made, not refused', array( is_wp_error( $late ), $late['status'] ?? 0, $late['withheld'] ?? false, array_key_exists( 'data', $late ) && null === $late['data'] ), array( false, 200, true, true ) );
+check( 'the change is reported as made, not refused', array( is_wp_error( $late ), $late['status'] ?? 0, $late['withheld'] ?? false, $late['data'] ), array( false, 200, true, array( 'id' => 'late' ) ) );
 check( 'with the reply left out, and no wording of the filter', array( false !== strpos( (string) ( $late['note'] ?? '' ), 'do not repeat' ), false === strpos( (string) wp_json_encode( $late ), 'secret reason' ) ), array( true, true ) );
 check( 'and it is logged as a change that worked', isset( $late['_log'] ), true );
 $GLOBALS['answers']['GET /surecart/v1/products/late'] = new Fake_Response( array( 'id' => 'late' ), 200 );
@@ -1496,5 +1500,58 @@ $images = blueworx_mcp_tool_site_request(
 );
 check( 'a product image fetched from an address is refused', error_of( $images ), 'blocked_route' );
 check( 'an image already in the library, by id, is not', blueworx_mcp_site_body_fetches_file( array( 'images' => array( array( 'id' => 12 ) ) ) ), false );
+
+// What the shop's payment settings can hold.
+check( 'a signature is a credential', blueworx_mcp_is_secret_key( 'api_signature' ), true );
+
+// Files fetched from an address are refused wherever the address is sent.
+$by_query = blueworx_mcp_tool_site_request(
+	array(
+		'method' => 'POST',
+		'path'   => '/wc/v3/products/5',
+		'query'  => array( 'images' => array( array( 'src' => 'https://example.test/a.jpg' ) ) ),
+	)
+);
+check( 'an image address in the query is refused too', error_of( $by_query ), 'blocked_route' );
+check(
+	'an image that names an attachment is reused, whatever address sits beside it',
+	blueworx_mcp_site_body_fetches_file(
+		array(
+			'images' => array(
+				array(
+					'id'  => 12,
+					'src' => 'https://example.test/a.jpg',
+				),
+			),
+		)
+	),
+	false
+);
+check(
+	'an id of nothing is not an attachment',
+	blueworx_mcp_site_body_fetches_file(
+		array(
+			'images' => array(
+				array(
+					'id'  => 0,
+					'src' => 'https://example.test/a.jpg',
+				),
+			),
+		)
+	),
+	true
+);
+
+// A template can be called "members", and WordPress's own routes are not matched by name.
+check( 'a template called members can be edited', blueworx_mcp_site_blocked_reason( 'POST', '/wp/v2/templates/theme//members' ), '' );
+check( 'and one called customers', blueworx_mcp_site_blocked_reason( 'POST', '/wp/v2/templates/theme/customers' ), '' );
+
+// On a network, an order can give a user a role here.
+$GLOBALS['multisite'] = true;
+check( 'on a network a shop order cannot be written', '' !== blueworx_mcp_site_blocked_reason( 'PUT', '/wc/v3/orders/9' ), true );
+check( 'it can be read', blueworx_mcp_site_blocked_reason( 'GET', '/wc/v3/orders/9' ), '' );
+check( 'SureCart orders stay open', blueworx_mcp_site_blocked_reason( 'PATCH', '/surecart/v1/orders/o_1' ), '' );
+$GLOBALS['multisite'] = false;
+check( 'on a single site an order can be written', blueworx_mcp_site_blocked_reason( 'PUT', '/wc/v3/orders/9' ), '' );
 
 finish();
