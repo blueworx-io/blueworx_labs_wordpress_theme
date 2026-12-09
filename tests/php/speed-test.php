@@ -1312,6 +1312,17 @@ $GLOBALS['filters']['blueworx_request_kind'] = function () {
 	return 'ajax';
 };
 check( 'what an AJAX call is for is kept', blueworx_slow_request_label(), '/wp-admin/admin-ajax.php?action=heartbeat&nonce' );
+$_SERVER['REQUEST_URI'] = '/wp-admin/admin-ajax.php?ACTION=Heartbeat&Nonce=zzz';
+set_error_handler( // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_set_error_handler -- A check that no warning is raised.
+	static function ( $number, $message ) {
+		echo 'FAIL a warning was raised: ' . $message . "
+";
+		++$GLOBALS['failures'];
+		return true;
+	}
+);
+check( 'an argument sent in capitals is read under the name it came with', blueworx_slow_request_label(), '/wp-admin/admin-ajax.php?action=heartbeat&nonce' );
+restore_error_handler();
 $GLOBALS['filters']['blueworx_request_kind'] = function () {
 	return 'front';
 };

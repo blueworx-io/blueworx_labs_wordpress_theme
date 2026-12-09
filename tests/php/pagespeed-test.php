@@ -77,6 +77,9 @@ function wp_next_scheduled( $hook ) {
 function wp_schedule_event( $time, $recurrence, $hook ) {
 	$GLOBALS['scheduled_at'][ $hook ] = $time;
 }
+function maybe_serialize( $value ) {
+	return is_scalar( $value ) ? (string) $value : serialize( $value );
+}
 function maybe_unserialize( $value ) {
 	return $value;
 }
@@ -565,6 +568,9 @@ check( 'the home page scores are kept as a trend', $stored['client-one.example.c
 
 blueworx_psi_hub_receive( request_with( 'Bearer x', wp_json_encode( $good ) ) );
 check( 'a second report from the same site replaces the first and adds to the trend', array( count( blueworx_psi_hub_sites() ), count( blueworx_psi_hub_sites()[0]['trend'] ) ), array( 1, 2 ) );
+$GLOBALS['update_option_fails'] = true;
+check( 'a report that could not be written is answered with an error, not "stored"', is_wp_error( blueworx_psi_hub_receive( request_with( 'Bearer x', wp_json_encode( $good ) ) ) ), true );
+unset( $GLOBALS['update_option_fails'] );
 check( 'a report with no site is refused', is_wp_error( blueworx_psi_hub_receive( request_with( 'Bearer x', '{"results":[]}' ) ) ), true );
 check( 'a body that is not a report is refused', is_wp_error( blueworx_psi_hub_receive( request_with( 'Bearer x', 'nope' ) ) ), true );
 $big = blueworx_psi_hub_receive( request_with( 'Bearer x', str_repeat( 'a', BLUEWORX_PSI_HUB_MAX_BYTES + 1 ) ) );
@@ -870,6 +876,15 @@ check( 'and its next check is made, not dropped', blueworx_psi_run() !== null &&
 $GLOBALS['scheduled_at'] = array();
 blueworx_psi_sync_schedule();
 check( 'a round that lost its next job is carried on', isset( $GLOBALS['scheduled_at'][ BLUEWORX_PSI_STEP_HOOK ] ), true );
+
+// Switching the checks off drops an unfinished round with its next step.
+$GLOBALS['switches']['pagespeed'] = false;
+blueworx_psi_sync_schedule();
+check( 'switched off, the unfinished round is dropped', blueworx_psi_run(), null );
+check( 'and nothing is left booked', isset( $GLOBALS['scheduled_at'][ BLUEWORX_PSI_STEP_HOOK ] ), false );
+$GLOBALS['switches']['pagespeed'] = true;
+blueworx_psi_sync_schedule();
+check( 'switched back on, it does not pick the old round up', blueworx_psi_run(), null );
 delete_option( 'blueworx_psi_run' );
 
 // Finding the collector.
@@ -916,24 +931,76 @@ $GLOBALS['post_results'] = array(
 		'code' => 403,
 		'body' => '{}',
 	),
+	'https://hub.example.com/?rest_route=/blueworx/v1/speed-check' => array(
+		'code' => 404,
+		'body' => '{}',
+	),
 );
-check( 'a refused key is not retried elsewhere', array( blueworx_psi_push( array( 'site' => 'x' ) ), count( $GLOBALS['posts'] ) ), array( false, 1 ) );
+check( 'a bare 403 (a host blocking /wp-json/) does not stop the other address', array( blueworx_psi_push( array( 'site' => 'x' ) ), count( $GLOBALS['posts'] ) ), array( false, 2 ) );
+$GLOBALS['posts']        = array();
+$GLOBALS['post_results'] = array(
+	'https://hub.example.com/wp-json/blueworx/v1/speed-check' => array(
+		'code' => 403,
+		'body' => '{"code":"blueworx_psi_key","message":"That key is not recognised.","data":{"status":403}}',
+	),
+);
+check( 'the collector saying the key is not recognised is not retried elsewhere', array( blueworx_psi_push( array( 'site' => 'x' ) ), count( $GLOBALS['posts'] ) ), array( false, 1 ) );
+$GLOBALS['posts']        = array();
+$GLOBALS['post_results'] = array(
+	'https://hub.example.com/wp-json/blueworx/v1/speed-check' => array(
+		'code' => 403,
+		'body' => '<html>Forbidden</html>',
+	),
+	'https://hub.example.com/?rest_route=/blueworx/v1/speed-check' => array(
+		'code' => 200,
+		'body' => '{"stored":true}',
+	),
+);
+check( 'a host that blocks /wp-json/ still gets the report through the plain address', array( blueworx_psi_push( array( 'site' => 'x' ) ), count( $GLOBALS['posts'] ) ), array( true, 2 ) );
 unset( $GLOBALS['post_results'] );
 
 // A saved key belongs to the address it was saved for.
 update_option( 'blueworx_psi_hub_url', 'https://hub.example.com' );
 update_option( 'blueworx_psi_hub_site_key', 'old-key' );
-$_POST = array( 'blueworx_psi_hub_url' => 'https://elsewhere.example.net', 'blueworx_psi_hub_site_key' => '' );
+$_POST = array(
+	'blueworx_psi_hub_url'      => 'https://elsewhere.example.net',
+	'blueworx_psi_hub_site_key' => '',
+);
 blueworx_save_pagespeed_settings();
 check( 'a new address with no new key drops the old key', array( get_option( 'blueworx_psi_hub_url' ), get_option( 'blueworx_psi_hub_site_key', '' ) ), array( 'https://elsewhere.example.net', '' ) );
 update_option( 'blueworx_psi_hub_site_key', 'old-key' );
-$_POST = array( 'blueworx_psi_hub_url' => 'https://elsewhere.example.net', 'blueworx_psi_hub_site_key' => '' );
+$_POST = array(
+	'blueworx_psi_hub_url'      => 'https://elsewhere.example.net',
+	'blueworx_psi_hub_site_key' => '',
+);
 blueworx_save_pagespeed_settings();
 check( 'the same address saved again keeps the key', get_option( 'blueworx_psi_hub_site_key' ), 'old-key' );
-$_POST = array( 'blueworx_psi_hub_url' => 'https://third.example.org', 'blueworx_psi_hub_site_key' => 'brand-new-key' );
+$_POST = array(
+	'blueworx_psi_hub_url'      => 'https://third.example.org',
+	'blueworx_psi_hub_site_key' => 'brand-new-key',
+);
 blueworx_save_pagespeed_settings();
 check( 'a new address with a new key keeps the new key', array( get_option( 'blueworx_psi_hub_url' ), get_option( 'blueworx_psi_hub_site_key' ) ), array( 'https://third.example.org', 'brand-new-key' ) );
 $_POST = array();
+
+// A key saved on the screen is never sent to a different address set in wp-config.php.
+// A constant cannot be undone, so this part runs on its own (see the end of the file).
+if ( isset( $argv[1] ) && 'key-binding' === $argv[1] ) {
+	update_option( 'blueworx_psi_hub_url', 'https://hub.example.com' );
+	$_POST = array(
+		'blueworx_psi_hub_url'      => 'https://hub.example.com',
+		'blueworx_psi_hub_site_key' => 'saved-key',
+	);
+	blueworx_save_pagespeed_settings();
+	$_POST = array();
+	check( 'a key saved for an address is sent to it', blueworx_psi_hub_site_key(), 'saved-key' );
+	define( 'BLUEWORX_PSI_HUB_URL', 'https://other-host.example.org' );
+	check( 'but not to another address that only wp-config.php names', array( blueworx_psi_hub_site_key(), blueworx_psi_hub_configured() ), array( '', false ) );
+	update_option( 'blueworx_psi_hub_key_for', 'https://other-host.example.org' );
+	check( 'unless the key was saved for that address', array( blueworx_psi_hub_site_key(), blueworx_psi_hub_configured() ), array( 'saved-key', true ) );
+	finish();
+}
+
 update_option( 'blueworx_psi_hub_url', 'https://hub.example.com' );
 define( 'BLUEWORX_PSI_HUB_SITE_KEY', 'file-key' );
 check( 'a key in wp-config.php is not sent to an address typed on the screen', array( blueworx_psi_hub_url(), blueworx_psi_hub_configured() ), array( '', false ) );
@@ -1066,6 +1133,20 @@ foreach ( array( 'one', 'two', 'three' ) as $name ) {
 }
 check( 'three sites are three reports', count( blueworx_psi_hub_sites() ), 3 );
 
+// A report is only "stored" when WordPress could write it.
+$report = array(
+	'site'    => 'https://writes.example.com/',
+	'name'    => 'writes',
+	'time'    => 1700000000,
+	'level'   => 70,
+	'results' => array(),
+	'flags'   => array(),
+);
+check( 'a report that is written is stored', blueworx_psi_hub_store( $report ), true );
+$GLOBALS['update_option_fails'] = true;
+check( 'one WordPress cannot write is not', blueworx_psi_hub_store( array_merge( $report, array( 'site' => 'https://fails.example.com/' ) ) ), false );
+unset( $GLOBALS['update_option_fails'] );
+
 // A path as the browser shows it, on a site in a folder.
 $GLOBALS['home_base'] = '/news';
 check( 'a path copied from the browser loses the folder once, when taken in', blueworx_psi_clean_path( '/news/contact/', true ), '/contact/' );
@@ -1179,5 +1260,16 @@ update_option(
 );
 check( 'a site silent for four months is forgotten, one silent for two is not', array( blueworx_psi_hub_forget_quiet(), isset( $GLOBALS['options'][ BLUEWORX_PSI_SITE_PREFIX . '0300' ] ), isset( $GLOBALS['options'][ BLUEWORX_PSI_SITE_PREFIX . '0301' ] ) ), array( 1, false, true ) );
 clear_sites();
+
+// The address-and-key checks, in a run of their own.
+$output = array();
+exec( escapeshellarg( PHP_BINARY ) . ' ' . escapeshellarg( __FILE__ ) . ' key-binding 2>&1', $output, $status ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.system_calls_exec -- Runs this same file again.
+foreach ( $output as $line ) {
+	if ( 0 === strpos( $line, 'FAIL' ) ) {
+		echo $line . "
+";
+	}
+}
+check( 'a saved key is only sent to the address it was saved for', $status, 0 );
 
 finish();

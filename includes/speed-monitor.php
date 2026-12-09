@@ -1059,15 +1059,16 @@ function blueworx_slow_request_label() {
 	if ( is_string( $query ) && '' !== $query ) {
 		parse_str( $query, $args );
 
-		foreach ( array_slice( array_keys( $args ), 0, 8 ) as $name ) {
-			$name = substr( sanitize_key( (string) $name ), 0, 40 );
+		foreach ( array_slice( array_keys( $args ), 0, 8 ) as $original ) {
+			// The cleaned name is only the label; the value is read under the key it was sent with.
+			$name = substr( sanitize_key( (string) $original ), 0, 40 );
 
 			if ( '' === $name ) {
 				continue;
 			}
 
-			if ( in_array( $name, array( 'action', 'wc-ajax' ), true ) && is_string( $args[ $name ] ) ) {
-				$name .= '=' . substr( sanitize_key( $args[ $name ] ), 0, 60 );
+			if ( in_array( $name, array( 'action', 'wc-ajax' ), true ) && is_string( $args[ $original ] ) ) {
+				$name .= '=' . substr( sanitize_key( $args[ $original ] ), 0, 60 );
 			}
 
 			$parts[] = $name;

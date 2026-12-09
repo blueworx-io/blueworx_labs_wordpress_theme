@@ -23,6 +23,11 @@ history is in the plugin's own repository,
 - Pages the server keeps for signed-out visitors are cleared when a scheduled post goes live.
 - Speed results are only sent to the collector with a key typed for that address (changing the address drops the saved key), over the safe web request, and a collector on plain permalinks is found even when the first address answers with something else.
 - Switching the theme off also stops the Google speed check and the collector digest.
+- A page that goes from published to draft, private or pending is now cleared from the page cache at once, so signed-out visitors stop seeing it.
+- A page that sets a cookie while it is built, and a visitor with WooCommerce's "recently viewed" cookie, are never given the shared page-cache header.
+- A saved collector key is only ever sent to the address it was saved for, including when the address is set in wp-config.php. A host that blocks /wp-json/ with a plain 403 no longer stops the report reaching the plain-permalink address, and the collector now says "stored" only when the report was really saved.
+- Turning the Google speed checks off now drops a round that was part-way through, so it cannot come back later with an old page list.
+- The slow-page log no longer raises a warning for a query argument sent in capitals.
 
 ## [2.32.2] - 2026-12-09
 

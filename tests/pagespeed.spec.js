@@ -24,7 +24,7 @@ import {
   featureIsOn,
   openSectionFor,
 } from './helpers.js';
-import { MU_DIR } from './fake-store.js';
+import { MU_DIR, standInMustLoad } from './fake-store.js';
 import { isHarness } from './test-target.js';
 
 const SETTINGS_PATH = '/wp-admin/admin.php?page=blueworx-labs-wordpress';
@@ -33,7 +33,9 @@ const GOOGLE_FILE = path.join(MU_DIR, 'blueworx-test-fake-google.php');
 const HUB_KEY = 'playwright-collector-key-0123456789';
 
 function writeFakeGoogle(expires = Date.now() / 1000 + 600) {
-  if (!fs.existsSync(path.join(MU_DIR, '..'))) {
+  // Only on the disposable local site this run is pointed at. A folder on this
+  // machine says nothing about a staging address the run may be aimed at.
+  if (!standInMustLoad()) {
     return false;
   }
 
@@ -110,7 +112,7 @@ test.describe('Google speed checks', () => {
 
   test('a round runs page by page, is kept, and flags the page below the level', async ({ page }) => {
     if (!writeFakeGoogle()) {
-      test.skip(true, 'Needs the local test site: its folder is not on this machine.');
+      test.skip(true, 'Needs the local test site: this run is not pointed at one on this machine.');
     }
 
     const cron = await request.newContext({ baseURL });

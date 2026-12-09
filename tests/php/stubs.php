@@ -80,6 +80,11 @@ function get_option( $key, $default = false ) {
 }
 
 function update_option( $key, $value, $autoload = null ) {
+	// A check sets this to see what happens when WordPress cannot write.
+	if ( ! empty( $GLOBALS['update_option_fails'] ) ) {
+		return false;
+	}
+
 	$GLOBALS['options'][ $key ] = $value;
 	return true;
 }

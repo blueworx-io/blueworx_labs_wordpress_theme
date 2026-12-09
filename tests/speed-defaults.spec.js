@@ -7,6 +7,7 @@
  */
 
 import fs from 'node:fs';
+import path from 'node:path';
 import { request } from '@playwright/test';
 import {
   test,
@@ -43,6 +44,34 @@ const SWITCHES = [
   'speed_report',
 ];
 
+// A request that asks for it (?bw_test_slow=1) is held for half a second, so the
+// slow-page log has something slower than its lowest level however fast the machine.
+const SLOW_FILE = path.join(MU_DIR, 'blueworx-test-slow-request.php');
+
+function writeSlowRequest() {
+  if (!standInMustLoad()) {
+    return false;
+  }
+
+  fs.mkdirSync(MU_DIR, { recursive: true });
+  fs.writeFileSync(
+    SLOW_FILE,
+    [
+      '<?php',
+      `if ( time() <= ${Math.floor(Date.now() / 1000) + 600} && isset( $_GET['bw_test_slow'] ) ) {`,
+      "  add_action( 'init', function () { usleep( 500000 ); }, 0 );",
+      '}',
+      '',
+    ].join('\n')
+  );
+
+  return true;
+}
+
+function removeSlowRequest() {
+  fs.rmSync(SLOW_FILE, { force: true });
+}
+
 async function save(page) {
   await page.getByRole('button', { name: 'Save Changes' }).click();
   await expect(page.locator('.bw-notice--success').first()).toContainText('Settings saved');
@@ -58,10 +87,12 @@ test.describe('Speed defaults', () => {
   // stand-in does not stay behind.
   test.afterEach(() => {
     removeFakeStore();
+    removeSlowRequest();
   });
 
   test.afterAll(() => {
     removeFakeStore();
+    removeSlowRequest();
   });
 
   test('the stand-in WooCommerce is always cleaned up', async () => {
@@ -371,6 +402,8 @@ test.describe('Speed defaults', () => {
   });
 
   test('a slow page is logged without its secrets, and the log can be switched off', async ({ page }) => {
+    test.skip(!writeSlowRequest(), 'Needs the local test site, to hold a request back on purpose.');
+
     await login(page);
     await page.goto(SETTINGS_PATH);
     await openSectionFor(page, 'slow_log');
@@ -382,12 +415,12 @@ test.describe('Speed defaults', () => {
         'log slow pages',
         async () => {
           await setFeature(page, 'slow_log', true);
-          // As low as it goes: the settings screen itself takes longer.
+          // As low as it goes; the requests below are held back for longer than this.
           await page.locator('#blueworx_slow_threshold').fill('0.2');
           await save(page);
 
           for (let i = 0; i < 3; i++) {
-            await page.goto(`${SETTINGS_PATH}&secret=SHHH-VALUE-${i}`);
+            await page.goto(`${SETTINGS_PATH}&secret=SHHH-VALUE-${i}&bw_test_slow=1`);
           }
 
           await page.goto(`${SETTINGS_PATH}&section=performance`);

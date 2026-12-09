@@ -251,8 +251,12 @@ test.describe('Bot control', () => {
       expect(res.status()).toBe(200);
 
       const text = await res.text();
-      expect(text).toContain('Disallow: /cart/');
-      expect(text).toContain('Disallow: /checkout/');
+      // The pages the store is set up with (the stand-in puts them on /sample-page/ and
+      // /checkout-fixture/), not the usual /cart/ and /checkout/ that it never made.
+      expect(text).toContain('Disallow: /sample-page/');
+      expect(text).toContain('Disallow: /checkout-fixture/');
+      expect(text).not.toContain('Disallow: /cart/');
+      expect(text).not.toContain('Disallow: /checkout/');
       expect(text).toContain('Disallow: /*?*orderby=');
       // Only one group for everybody: crawlers read the first and ignore the rest.
       expect(text.toLowerCase().match(/user-agent:\s*\*/g)).toHaveLength(1);

@@ -54,7 +54,7 @@ export function removeFakeStore() {
 }
 
 /**
- * The stand-in's PHP: a WooCommerce class, sign-in-only checkout, the
+ * The stand-in's PHP: a WooCommerce class, its cart and checkout pages, sign-in-only checkout, the
  * before_woocommerce_init action fired on init (priority 0) as WooCommerce does,
  * and a cart that is "made" on init (priority 5) and says so in a header.
  *
@@ -69,6 +69,8 @@ export function fakeStoreSource(expires) {
     '<?php',
     `if ( time() <= ${Math.floor(expires)} && isset( $_SERVER['HTTP_X_BW_FAKE_STORE'] ) ) {`,
     '  class WooCommerce {}',
+    "  // Its pages, set up on addresses that are not the usual ones: the cart is the sample page, the checkout a seeded fixture page.",
+    "  function wc_get_page_id( $page ) { $slugs = array( 'cart' => 'sample-page', 'checkout' => 'checkout-fixture' ); $found = isset( $slugs[ $page ] ) ? get_page_by_path( $slugs[ $page ] ) : null; return $found ? (int) $found->ID : -1; }",
     "  add_filter( 'pre_option_woocommerce_enable_guest_checkout', function () { return 'no'; } );",
     "  add_filter( 'pre_option_woocommerce_enable_signup_and_login_from_checkout', function () { return 'no'; } );",
     "  add_action( 'init', function () { header( 'X-Test-Fake-Store: 1' ); do_action( 'before_woocommerce_init' ); }, 0 );",

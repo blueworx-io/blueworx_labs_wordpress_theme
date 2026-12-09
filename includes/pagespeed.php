@@ -928,6 +928,13 @@ function blueworx_psi_sync_schedule() {
 		if ( wp_next_scheduled( BLUEWORX_PSI_STEP_HOOK ) ) {
 			wp_clear_scheduled_hook( BLUEWORX_PSI_STEP_HOOK );
 		}
+
+		// An unfinished round goes with its next step. Left behind, it would resume
+		// when the switch comes back on, and "Check speed now" could not start a new
+		// one with a changed page list.
+		if ( blueworx_psi_running() ) {
+			delete_option( 'blueworx_psi_run' );
+		}
 	}
 }
 
@@ -1020,7 +1027,7 @@ function blueworx_save_pagespeed_settings() {
 		// The saved key is tied to the address it was saved for. A new address with
 		// no new key would otherwise send the old key to whoever runs the new host,
 		// so the old key is dropped and a new one has to be typed with it.
-		if ( ! blueworx_psi_constant_is_set( 'BLUEWORX_PSI_HUB_URL' ) && $new_url !== (string) get_option( 'blueworx_psi_hub_url', '' ) && empty( $_POST['blueworx_psi_hub_site_key'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Verified by the calling handler.
+		if ( ! blueworx_psi_constant_is_set( 'BLUEWORX_PSI_HUB_URL' ) && (string) get_option( 'blueworx_psi_hub_url', '' ) !== $new_url && empty( $_POST['blueworx_psi_hub_site_key'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Verified by the calling handler.
 			delete_option( 'blueworx_psi_hub_site_key' );
 		}
 
@@ -1029,6 +1036,9 @@ function blueworx_save_pagespeed_settings() {
 
 	if ( ! empty( $_POST['blueworx_psi_hub_site_key'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Verified by the calling handler.
 		update_option( 'blueworx_psi_hub_site_key', blueworx_psi_clean_key( wp_unslash( $_POST['blueworx_psi_hub_site_key'] ) ), false ); // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Verified by the calling handler; cleaned by the callee.
+
+		// Which address it was typed for, so it is never sent to another one.
+		update_option( 'blueworx_psi_hub_key_for', blueworx_psi_clean_hub_url( blueworx_psi_setting( 'BLUEWORX_PSI_HUB_URL', 'blueworx_psi_hub_url' ) ), false );
 	}
 
 	if ( ! empty( $_POST['blueworx_psi_hub_key'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Verified by the calling handler.

@@ -137,12 +137,12 @@ function blueworx_guest_cache_query_ok( $query ) {
  * Whether a cookie name says this visitor sees something of their own.
  *
  * @param string $name Cookie name, any case.
- * @return bool True for a sign-in, comment, password or cart cookie.
+ * @return bool True for a sign-in, comment, password, cart or browsing-history cookie.
  */
 function blueworx_guest_cache_is_personal_cookie( $name ) {
 	$low = strtolower( (string) $name );
 
-	foreach ( array( 'wordpress_logged_in', 'wordpress_sec_', 'wp-postpass_', 'comment_author_', 'wp_woocommerce_session_', 'woocommerce_items_in_cart', 'woocommerce_cart_hash', 'edd_wp_session', 'sc_cart', 'surecart_cart' ) as $start ) {
+	foreach ( array( 'wordpress_logged_in', 'wordpress_sec_', 'wp-postpass_', 'comment_author_', 'wp_woocommerce_session_', 'woocommerce_items_in_cart', 'woocommerce_cart_hash', 'woocommerce_recently_viewed', 'edd_wp_session', 'sc_cart', 'surecart_cart' ) as $start ) {
 		if ( 0 === strpos( $low, $start ) ) {
 			return true;
 		}
@@ -222,6 +222,24 @@ function blueworx_guest_cache_has_cache_control( $headers ) {
 }
 
 /**
+ * Whether a header list sets a cookie.
+ *
+ * A page that starts a session for this visitor is theirs, whatever else it says.
+ *
+ * @param string[] $headers Lines such as "Set-Cookie: a=b", from headers_list().
+ * @return bool True when one is a Set-Cookie line.
+ */
+function blueworx_guest_cache_sets_cookie( $headers ) {
+	foreach ( (array) $headers as $line ) {
+		if ( 0 === stripos( ltrim( (string) $line ), 'set-cookie:' ) ) {
+			return true;
+		}
+	}
+
+	return false;
+}
+
+/**
  * Whether the page being built may be kept by the page cache for guests.
  *
  * Read on template_redirect, when WordPress knows which page it is.
@@ -292,10 +310,10 @@ function blueworx_guest_cache_finish( $buffer ) {
  * @param bool      $headers_sent Whether output has already started.
  * @param string[]  $headers      Header lines so far.
  * @param int|false $status       Response status; false on the command line.
- * @return bool False when the page said "do not cache" while it was built, or has gone out already.
+ * @return bool False when the page said "do not cache" or set a cookie while it was built, or has gone out already.
  */
 function blueworx_guest_cache_finish_wants_header( $headers_sent, $headers, $status ) {
-	if ( $headers_sent || ( defined( 'DONOTCACHEPAGE' ) && DONOTCACHEPAGE ) || blueworx_guest_cache_has_cache_control( $headers ) ) {
+	if ( $headers_sent || ( defined( 'DONOTCACHEPAGE' ) && DONOTCACHEPAGE ) || blueworx_guest_cache_has_cache_control( $headers ) || blueworx_guest_cache_sets_cookie( $headers ) ) {
 		return false;
 	}
 

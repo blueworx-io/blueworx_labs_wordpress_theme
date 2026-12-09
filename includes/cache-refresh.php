@@ -271,6 +271,44 @@ function blueworx_should_refresh_post_cache( $post_id, $post ) {
 }
 
 /**
+ * Whether a post leaving "publish" for a status that hides it should purge.
+ *
+ * A published page saved as a draft, private or pending was on the site and is
+ * not any more, but should_refresh_post_cache() only looks at the new status, so
+ * a copy kept for signed-out visitors would stay up. Trash has its own hook.
+ *
+ * @param string  $new_status The status it moves to.
+ * @param string  $old_status The status it moves from.
+ * @param WP_Post $post       The post object.
+ * @return bool True when the move takes a published post off the site.
+ */
+function blueworx_should_refresh_post_cache_on_unpublish( $new_status, $old_status, $post ) {
+	if ( 'publish' !== $old_status || 'publish' === $new_status || 'trash' === $new_status || ! $post || empty( $post->post_type ) ) {
+		return false;
+	}
+
+	if ( in_array( $post->post_type, array( 'revision', 'nav_menu_item', 'customize_changeset', 'oembed_cache', 'user_request' ), true ) ) {
+		return false;
+	}
+
+	return ! ( ( defined( 'WP_IMPORTING' ) && WP_IMPORTING ) || wp_is_post_autosave( $post->ID ) || wp_is_post_revision( $post->ID ) );
+}
+
+/**
+ * Refreshes cache when a published post is switched to draft, private or pending.
+ *
+ * @param string  $new_status The status it moves to.
+ * @param string  $old_status The status it moves from.
+ * @param WP_Post $post       The post object.
+ * @return void
+ */
+function blueworx_refresh_cache_on_unpublish( $new_status, $old_status, $post ) {
+	if ( blueworx_should_refresh_post_cache_on_unpublish( $new_status, $old_status, $post ) ) {
+		blueworx_refresh_cache_for_post( $post->ID );
+	}
+}
+
+/**
  * Refreshes cache after a real change to any kind of post.
  *
  * @param int     $post_id The post ID.
@@ -287,6 +325,7 @@ function blueworx_refresh_cache_on_save( $post_id, $post, $update ) { // phpcs:i
 }
 if ( blueworx_feature_enabled( 'cache_auto' ) ) {
 	add_action( 'save_post', 'blueworx_refresh_cache_on_save', 20, 3 );
+	add_action( 'transition_post_status', 'blueworx_refresh_cache_on_unpublish', 20, 3 );
 }
 
 /**

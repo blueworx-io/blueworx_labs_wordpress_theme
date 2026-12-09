@@ -75,10 +75,22 @@ function blueworx_psi_hub_url() {
 /**
  * The key this site signs its reports with.
  *
+ * A key saved on the settings screen belongs to the address it was saved for. When
+ * the address is then set in wp-config.php, the saved key is used only if that is
+ * the same address, so a new host named in the file is never sent an old key.
+ *
  * @return string
  */
 function blueworx_psi_hub_site_key() {
-	return blueworx_psi_setting( 'BLUEWORX_PSI_HUB_SITE_KEY', 'blueworx_psi_hub_site_key' );
+	if ( blueworx_psi_constant_is_set( 'BLUEWORX_PSI_HUB_SITE_KEY' ) ) {
+		return (string) constant( 'BLUEWORX_PSI_HUB_SITE_KEY' );
+	}
+
+	if ( blueworx_psi_constant_is_set( 'BLUEWORX_PSI_HUB_URL' ) && blueworx_psi_clean_hub_url( constant( 'BLUEWORX_PSI_HUB_URL' ) ) !== (string) get_option( 'blueworx_psi_hub_key_for', '' ) ) {
+		return '';
+	}
+
+	return (string) get_option( 'blueworx_psi_hub_site_key', '' );
 }
 
 /**
@@ -172,10 +184,11 @@ function blueworx_psi_push( $payload ) {
 			return true;
 		}
 
-		// Only a refused key stops here: it will be refused at the other address too.
-		// Anything else (a missing route, a home page answering 200 where a host sends
-		// /wp-json/ elsewhere) may be only the wrong kind of address.
-		if ( 401 === $code || 403 === $code ) {
+		// Only the collector's own "that key is not recognised" stops here: it will be
+		// refused at the other address too. Any other answer, a 401 or 403 included (a
+		// host that blocks /wp-json/ with a plain 403, a missing route, a home page
+		// answering 200), may be only the wrong kind of address.
+		if ( ( 401 === $code || 403 === $code ) && is_array( $body ) && isset( $body['code'] ) && 'blueworx_psi_key' === $body['code'] ) {
 			return false;
 		}
 	}
@@ -241,7 +254,10 @@ function blueworx_psi_hub_receive( $request ) {
 		return new WP_Error( 'blueworx_psi_bad', 'That report is not in the expected shape.', array( 'status' => 400 ) );
 	}
 
-	blueworx_psi_hub_store( $clean );
+	// Stored is only said once it is, or the sending site would skip its fallback.
+	if ( ! blueworx_psi_hub_store( $clean ) ) {
+		return new WP_Error( 'blueworx_psi_write', 'That report could not be saved.', array( 'status' => 500 ) );
+	}
 
 	return new WP_REST_Response( array( 'stored' => true ), 200 );
 }
@@ -452,7 +468,7 @@ function blueworx_psi_hub_option_name( $site ) {
  * Keeps a site's latest report, and the home page's last few scores.
  *
  * @param array $payload A cleaned report.
- * @return void
+ * @return bool Whether the report is kept: false when WordPress could not write it.
  */
 function blueworx_psi_hub_store( $payload ) {
 	$name  = blueworx_psi_hub_option_name( $payload['site'] );
@@ -467,7 +483,8 @@ function blueworx_psi_hub_store( $payload ) {
 
 	$payload['trend'] = array_slice( $trend, -8 );
 
-	update_option( $name, $payload, false );
+	// update_option() says false for a report identical to the one kept, which is kept.
+	return update_option( $name, $payload, false ) || maybe_serialize( get_option( $name, array() ) ) === maybe_serialize( $payload );
 }
 
 /**

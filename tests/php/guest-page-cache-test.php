@@ -175,6 +175,7 @@ check(
 check( 'a WooCommerce cart cookie stops it', decide( array(), array(), array( 'woocommerce_items_in_cart' => '1' ) ), false );
 check( 'a WooCommerce cart hash cookie stops it', decide( array(), array(), array( 'woocommerce_cart_hash' => 'x' ) ), false );
 check( 'a WooCommerce session cookie stops it', decide( array(), array(), array( 'wp_woocommerce_session_abc' => 'x' ) ), false );
+check( 'a WooCommerce recently viewed cookie stops it, as the page shows it', decide( array(), array(), array( 'woocommerce_recently_viewed' => '1|2' ) ), false );
 check( 'a sign-in cookie stops it', decide( array(), array(), array( 'wordpress_logged_in_abc' => 'x' ) ), false );
 check( 'a comment cookie stops it', decide( array(), array(), array( 'comment_author_abc' => 'x' ) ), false );
 check( 'a post-password cookie stops it', decide( array(), array(), array( 'wp-postpass_abc' => 'x' ) ), false );
@@ -202,6 +203,9 @@ check( 'and without it the same page is cached', decide( array() ), true );
 // A page that says so late, while it is built, is caught as it is finished.
 check( 'a finished page with nothing against it is sent the header', blueworx_guest_cache_finish_wants_header( false, array( 'Content-Type: text/html' ), 200 ), true );
 check( 'one that gave another Cache-Control while it was built is not', blueworx_guest_cache_finish_wants_header( false, array( 'Cache-Control: no-store' ), 200 ), false );
+check( 'one that set a cookie while it was built is not', blueworx_guest_cache_finish_wants_header( false, array( 'Set-Cookie: session=abc; path=/' ), 200 ), false );
+check( 'the header name is read in any case', blueworx_guest_cache_finish_wants_header( false, array( 'set-cookie: a=b' ), 200 ), false );
+check( 'a header that only mentions cookie in its value is not a cookie', blueworx_guest_cache_finish_wants_header( false, array( 'X-Note: Set-Cookie: no' ), 200 ), true );
 check( 'one already sent is not', blueworx_guest_cache_finish_wants_header( true, array(), 200 ), false );
 check( 'one that turned into an error is not', blueworx_guest_cache_finish_wants_header( false, array(), 500 ), false );
 define( 'DONOTCACHEPAGE', true );

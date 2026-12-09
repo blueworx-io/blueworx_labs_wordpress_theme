@@ -35,6 +35,8 @@ function pagesSource(expires) {
   return [
     '<?php',
     `if ( time() <= ${Math.floor(expires)} && isset( $_SERVER['HTTP_X_BW_FAKE_PAGES'] ) ) {`,
+    "  // Says it loaded, so a test can tell the stand-in from a site that cannot load it.",
+    "  header( 'X-Bw-Test-Store-Pages: loaded' );",
     "  function is_cart() { return isset( $_SERVER['HTTP_X_BW_FAKE_PAGE'] ) && 'cart' === $_SERVER['HTTP_X_BW_FAKE_PAGE']; }",
     "  function is_checkout() { return isset( $_SERVER['HTTP_X_BW_FAKE_PAGE'] ) && 'checkout' === $_SERVER['HTTP_X_BW_FAKE_PAGE']; }",
     "  function is_account_page() { return isset( $_SERVER['HTTP_X_BW_FAKE_PAGE'] ) && 'account' === $_SERVER['HTTP_X_BW_FAKE_PAGE']; }",
@@ -118,9 +120,10 @@ test.describe('Guest page cache', () => {
     try {
       // The stand-in has to be answering, or the checks below prove nothing.
       const control = await guest.get('/');
-      const loaded = isCacheable(control);
+      // A cacheable page proves nothing: the stand-in says so itself when it loaded.
+      const loaded = control.headers()['x-bw-test-store-pages'] === 'loaded' && isCacheable(control);
       if (standInMustLoad()) {
-        expect(loaded, 'an ordinary page must still be cacheable with the stand-in loaded').toBe(true);
+        expect(loaded, 'the stand-in must load, and an ordinary page must still be cacheable with it').toBe(true);
       } else {
         test.skip(!loaded, 'Needs the local test site.');
       }

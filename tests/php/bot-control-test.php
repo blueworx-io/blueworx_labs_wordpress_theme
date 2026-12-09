@@ -626,6 +626,18 @@ $GLOBALS['store_urls'] = array();
 // WooCommerce is active from here on.
 eval( 'class WooCommerce {}' ); // phpcs:ignore Squiz.PHP.Eval.Discouraged -- Stands in for the plugin.
 
+// Its pages as set up on the usual addresses.
+$GLOBALS['wc_pages']   = array(
+	'cart'      => 11,
+	'checkout'  => 12,
+	'myaccount' => 13,
+);
+$GLOBALS['permalinks'] = array(
+	11 => 'https://example.test/cart/',
+	12 => 'https://example.test/checkout/',
+	13 => 'https://example.test/my-account/',
+);
+
 $core = "User-agent: *\nDisallow: /wp-admin/\nAllow: /wp-admin/admin-ajax.php\n";
 $out  = blueworx_crawler_rules_filter( $core );
 check( 'cart is kept off', false !== strpos( $out, "Disallow: /cart/\n" ), true );
@@ -738,7 +750,38 @@ $GLOBALS['store_urls'] = array( 'checkout' => 'https://example.test/?foo=bar' );
 check( 'an unknown query adds nothing', in_array( 'Disallow: /?foo=bar$', blueworx_crawler_rules(), true ), false );
 $GLOBALS['store_urls'] = array();
 
-$GLOBALS['home_path'] = '/sub';
+// A store that keeps its pages elsewhere: the usual addresses are ordinary pages.
+$GLOBALS['wc_pages']   = array(
+	'cart'      => 21,
+	'checkout'  => 22,
+	'myaccount' => 23,
+);
+$GLOBALS['permalinks'] = array(
+	21 => 'https://example.test/basket/',
+	22 => 'https://example.test/pay/',
+	23 => 'https://example.test/me/',
+);
+$rules                 = blueworx_crawler_rules();
+check( 'the pages the store is set up with are kept off', array_intersect( array( 'Disallow: /basket/', 'Disallow: /pay/', 'Disallow: /me/' ), $rules ), array( 'Disallow: /basket/', 'Disallow: /pay/', 'Disallow: /me/' ) );
+check( 'an ordinary page at /cart, /checkout or /my-account is not blocked because the plugin is active', array_intersect( array( 'Disallow: /cart/', 'Disallow: /checkout/', 'Disallow: /my-account/' ), $rules ), array() );
+check( 'the shop filters are still kept off', in_array( 'Disallow: /*?*orderby=', $rules, true ), true );
+$GLOBALS['wc_pages']   = array(
+	'cart'      => 11,
+	'checkout'  => 12,
+	'myaccount' => 13,
+);
+$GLOBALS['permalinks'] = array(
+	11 => 'https://example.test/cart/',
+	12 => 'https://example.test/checkout/',
+	13 => 'https://example.test/my-account/',
+);
+
+$GLOBALS['home_path']  = '/sub';
+$GLOBALS['permalinks'] = array(
+	11 => 'https://example.test/sub/cart/',
+	12 => 'https://example.test/sub/checkout/',
+	13 => 'https://example.test/sub/my-account/',
+);
 check( 'a site in a folder prefixes the rules', in_array( 'Disallow: /sub/cart/', blueworx_crawler_rules(), true ), true );
 
 finish();

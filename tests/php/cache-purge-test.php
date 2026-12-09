@@ -195,7 +195,7 @@ namespace {
 	check( 'the first reason stands', blueworx_cache_last_purge()['reason'], 'menu change' );
 
 	echo "\nWhat triggers it\n";
-	foreach ( array( 'save_post', 'wp_create_nav_menu', 'wp_update_nav_menu', 'wp_delete_nav_menu', 'wp_update_nav_menu_item', 'customize_save_after', 'switch_theme', 'upgrader_process_complete', 'activated_plugin', 'deactivated_plugin', 'trashed_post', 'untrashed_post', 'before_delete_post' ) as $hook ) {
+	foreach ( array( 'save_post', 'wp_create_nav_menu', 'wp_update_nav_menu', 'wp_delete_nav_menu', 'wp_update_nav_menu_item', 'customize_save_after', 'switch_theme', 'upgrader_process_complete', 'activated_plugin', 'deactivated_plugin', 'trashed_post', 'untrashed_post', 'before_delete_post', 'transition_post_status' ) as $hook ) {
 		check( $hook, isset( $GLOBALS['actions'][ $hook ] ), true );
 	}
 

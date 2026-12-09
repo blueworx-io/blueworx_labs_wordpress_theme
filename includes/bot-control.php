@@ -1142,15 +1142,10 @@ function blueworx_crawler_rules() {
 	$base = untrailingslashit( is_string( $home ) ? $home : '' );
 	$out  = array();
 
-	// WooCommerce's usual addresses, in case its page is missing. Only where WooCommerce
-	// is there: on any other site an ordinary page can live at /cart or /checkout.
+	// Only the pages the store is set up with, never /cart, /checkout or /my-account
+	// just because WooCommerce is active: a store that keeps its cart at /basket/ may
+	// have an ordinary page at /cart/, and a search engine should find it.
 	$has_store = class_exists( 'WooCommerce' );
-
-	if ( $has_store ) {
-		foreach ( array( '/cart', '/checkout', '/my-account' ) as $path ) {
-			$out = array_merge( $out, blueworx_crawler_rules_for_path( $base . $path ) );
-		}
-	}
 
 	// WooCommerce's own pages, whatever they are called or translated to.
 	if ( function_exists( 'wc_get_page_id' ) ) {
