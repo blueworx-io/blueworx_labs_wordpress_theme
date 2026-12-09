@@ -63,6 +63,12 @@ const BLUEWORX_PSI_QUIET_AFTER = 10 * DAY_IN_SECONDS;
  * @return string An https address, or an empty string.
  */
 function blueworx_psi_hub_url() {
+	// A key kept in wp-config.php goes only to the address kept there too. An address
+	// anyone can type on the settings screen must never be sent a key they cannot read.
+	if ( blueworx_psi_constant_is_set( 'BLUEWORX_PSI_HUB_SITE_KEY' ) && ! blueworx_psi_constant_is_set( 'BLUEWORX_PSI_HUB_URL' ) ) {
+		return '';
+	}
+
 	return blueworx_psi_clean_hub_url( blueworx_psi_setting( 'BLUEWORX_PSI_HUB_URL', 'blueworx_psi_hub_url' ) );
 }
 
@@ -139,7 +145,9 @@ function blueworx_psi_hub_endpoints() {
  */
 function blueworx_psi_push( $payload ) {
 	foreach ( blueworx_psi_hub_endpoints() as $address ) {
-		$response = wp_remote_post(
+		// The safe request: an address the site's administrator can type must not be
+		// one that leads into the host's own network.
+		$response = wp_safe_remote_post(
 			$address,
 			array(
 				'timeout'     => 20,
@@ -164,9 +172,10 @@ function blueworx_psi_push( $payload ) {
 			return true;
 		}
 
-		// Only a missing route is worth trying the other kind of address for: a
-		// refused key will be refused again.
-		if ( 404 !== $code ) {
+		// Only a refused key stops here: it will be refused at the other address too.
+		// Anything else (a missing route, a home page answering 200 where a host sends
+		// /wp-json/ elsewhere) may be only the wrong kind of address.
+		if ( 401 === $code || 403 === $code ) {
 			return false;
 		}
 	}

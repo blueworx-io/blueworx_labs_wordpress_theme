@@ -121,6 +121,40 @@ test.describe('Theme and plugin feature lists', () => {
     expect(output).toContain('on in the theme and off in the plugin');
   });
 
+  /**
+   * Gives the plugin copy's probe_block feature a default written the given way.
+   *
+   * @param {string} written PHP text for the default.
+   * @param {string} file Where to write the changed copy.
+   * @returns {{status: number, output: string}} The check's result.
+   */
+  function withProbeBlockDefault(written, file) {
+    const source = readFileSync(PLUGIN_COPY, 'utf8');
+    const at = source.indexOf("\t\t'probe_block'");
+    const next = source.indexOf("\n\t\t'", at + 1);
+    const block = source.slice(at, next);
+
+    writeFileSync(file, source.slice(0, at) + block.replace("'guide'", `'default'     => ${written},\n\t\t\t'guide'`) + source.slice(next));
+
+    return runCheck(['--plugin-file', file]);
+  }
+
+  test('a default written as a bare 0 counts as off, as WordPress reads it', ({}, testInfo) => {
+    const { status, output } = withProbeBlockDefault('0', testInfo.outputPath('plugin-numeric-zero.php'));
+
+    expect(status, output).toBe(1);
+    expect(output).toContain('probe_block');
+    expect(output).toContain('on in the theme and off in the plugin');
+  });
+
+  test('a default written in a way that cannot be read is refused, not guessed', ({}, testInfo) => {
+    const { status, output } = withProbeBlockDefault('BLUEWORX_OFF', testInfo.outputPath('plugin-constant-default.php'));
+
+    expect(status, output).toBe(2);
+    expect(output).toContain('probe_block');
+    expect(output).toContain('cannot read');
+  });
+
   test('a deliberate difference passes once it is written down with a reason, and not before', ({}, testInfo) => {
     const broken = testInfo.outputPath('theme-without-crawl-delay.php');
     const allowed = testInfo.outputPath('allowed.json');

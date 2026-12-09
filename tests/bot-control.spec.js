@@ -21,6 +21,7 @@ import {
   setFeature,
   openSectionFor,
 } from './helpers.js';
+import { FAKE_STORE_HEADER, removeFakeStore, writeFakeStore } from './fake-store.js';
 
 const SETTINGS_PATH = '/wp-admin/admin.php?page=blueworx-labs-wordpress';
 
@@ -238,8 +239,11 @@ test.describe('Bot control', () => {
     }
   });
 
-  test('robots.txt keeps crawlers off cart, checkout and filtered shop pages', async () => {
-    const api = await request.newContext({ baseURL });
+  test('robots.txt keeps crawlers off cart, checkout and filtered shop pages, on a site with a store', async () => {
+    const wrote = writeFakeStore();
+    test.skip(!wrote, 'The stand-in WooCommerce can only be written to a local test site.');
+
+    const api = await request.newContext({ baseURL, extraHTTPHeaders: { [FAKE_STORE_HEADER]: '1' } });
 
     try {
       // `?robots=1` is the query the pretty /robots.txt path rewrites onto.
@@ -252,6 +256,25 @@ test.describe('Bot control', () => {
       expect(text).toContain('Disallow: /*?*orderby=');
       // Only one group for everybody: crawlers read the first and ignore the rest.
       expect(text.toLowerCase().match(/user-agent:\s*\*/g)).toHaveLength(1);
+    } finally {
+      await api.dispose();
+      removeFakeStore();
+    }
+  });
+
+  test('robots.txt leaves /cart and /checkout alone on a site with no store of its own', async () => {
+    const api = await request.newContext({ baseURL });
+
+    try {
+      const res = await api.get('/?robots=1');
+      expect(res.status()).toBe(200);
+
+      const text = await res.text();
+      // An ordinary page can live at /cart or /checkout. Only a store's own pages are kept off.
+      expect(text).not.toContain('Disallow: /cart/');
+      expect(text).not.toContain('Disallow: /checkout/');
+      expect(text).not.toContain('Disallow: /my-account/');
+      expect(text).not.toContain('orderby=');
     } finally {
       await api.dispose();
     }

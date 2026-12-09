@@ -1142,8 +1142,14 @@ function blueworx_crawler_rules() {
 	$base = untrailingslashit( is_string( $home ) ? $home : '' );
 	$out  = array();
 
-	foreach ( array( '/cart', '/checkout', '/my-account' ) as $path ) {
-		$out = array_merge( $out, blueworx_crawler_rules_for_path( $base . $path ) );
+	// WooCommerce's usual addresses, in case its page is missing. Only where WooCommerce
+	// is there: on any other site an ordinary page can live at /cart or /checkout.
+	$has_store = class_exists( 'WooCommerce' );
+
+	if ( $has_store ) {
+		foreach ( array( '/cart', '/checkout', '/my-account' ) as $path ) {
+			$out = array_merge( $out, blueworx_crawler_rules_for_path( $base . $path ) );
+		}
 	}
 
 	// WooCommerce's own pages, whatever they are called or translated to.
@@ -1153,7 +1159,8 @@ function blueworx_crawler_rules() {
 			$url     = $page_id > 0 && 'publish' === get_post_status( $page_id ) ? get_permalink( $page_id ) : '';
 
 			if ( is_string( $url ) && '' !== $url ) {
-				$out = array_merge( $out, blueworx_crawler_rules_for_url( $url, $base ) );
+				$has_store = true;
+				$out       = array_merge( $out, blueworx_crawler_rules_for_url( $url, $base ) );
 			}
 		}
 	}
@@ -1164,12 +1171,14 @@ function blueworx_crawler_rules() {
 			$url = blueworx_store_page_url( $key );
 
 			if ( '' !== $url ) {
-				$out = array_merge( $out, blueworx_crawler_rules_for_url( $url, $base ) );
+				$has_store = true;
+				$out       = array_merge( $out, blueworx_crawler_rules_for_url( $url, $base ) );
 			}
 		}
 	}
 
-	foreach ( array( 'orderby=', 'filter_', 'min_price=', 'max_price=', 'rating_filter=', 'add-to-cart=' ) as $param ) {
+	// Filter and sort addresses only mean something where there is a shop.
+	foreach ( $has_store ? array( 'orderby=', 'filter_', 'min_price=', 'max_price=', 'rating_filter=', 'add-to-cart=' ) : array() as $param ) {
 		$out[] = 'Disallow: ' . $base . '/*?*' . $param;
 	}
 

@@ -611,6 +611,21 @@ check( 'and the next adds one atomically', blueworx_missing_page_increment( '93.
 $GLOBALS['ext_cache'] = false;
 
 echo "\nCrawler rules in robots.txt\n";
+
+// A site with no store: an ordinary page at /cart or /checkout stays crawlable.
+$GLOBALS['store_urls'] = array();
+check( 'with no store, nothing is kept off for being called cart or checkout', blueworx_crawler_rules(), array() );
+
+// A store of its own: only the pages it has configured are kept off.
+$GLOBALS['store_urls'] = array( 'checkout' => 'https://example.test/pay-here/' );
+$only_own              = blueworx_crawler_rules();
+check( 'a store without WooCommerce keeps off its own checkout', in_array( 'Disallow: /pay-here/', $only_own, true ), true );
+check( 'but not a /cart or /checkout it never made', array_intersect( array( 'Disallow: /cart/', 'Disallow: /checkout/', 'Disallow: /my-account/' ), $only_own ), array() );
+$GLOBALS['store_urls'] = array();
+
+// WooCommerce is active from here on.
+eval( 'class WooCommerce {}' ); // phpcs:ignore Squiz.PHP.Eval.Discouraged -- Stands in for the plugin.
+
 $core = "User-agent: *\nDisallow: /wp-admin/\nAllow: /wp-admin/admin-ajax.php\n";
 $out  = blueworx_crawler_rules_filter( $core );
 check( 'cart is kept off', false !== strpos( $out, "Disallow: /cart/\n" ), true );

@@ -46,6 +46,14 @@ function blueworx_labs_deactivate_site() {
 	wp_clear_scheduled_hook( 'blueworx_weekly_cleanup' );
 	wp_clear_scheduled_hook( 'blueworx_weekly_cleanup_more' );
 	wp_clear_scheduled_hook( 'blueworx_weekly_speed_report' );
+
+	// The Google speed check, the step it has left pending, and the collector's digest.
+	// An unfinished run goes too, so it is not carried on by a handler that is not there.
+	// The settings and the results stay.
+	wp_clear_scheduled_hook( 'blueworx_weekly_pagespeed' );
+	wp_clear_scheduled_hook( 'blueworx_pagespeed_step' );
+	wp_clear_scheduled_hook( 'blueworx_weekly_pagespeed_digest' );
+	delete_option( 'blueworx_psi_run' );
 }
 
 /**

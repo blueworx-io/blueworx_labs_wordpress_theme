@@ -118,7 +118,7 @@ function wp_mail( $to, $subject, $message ) {
 }
 
 $GLOBALS['posts'] = array();
-function wp_remote_post( $url, $args = array() ) {
+function wp_safe_remote_post( $url, $args = array() ) {
 	$GLOBALS['posts'][] = array( $url, $args );
 
 	if ( isset( $GLOBALS['post_results'][ $url ] ) ) {
@@ -714,6 +714,7 @@ $_POST = array(
 );
 update_option( 'blueworx_psi_hub_key_hash', 'unchanged' );
 update_option( 'blueworx_psi_hub_site_key', 'keepme' );
+update_option( 'blueworx_psi_hub_url', '' );
 blueworx_save_pagespeed_settings();
 check( 'the level is held to 100', get_option( 'blueworx_psi_threshold' ), 100 );
 check( 'pages are cleaned, de-duplicated and cut to four', get_option( 'blueworx_psi_pages' ), "/contact\n/a\n/b\n/c" );
@@ -896,9 +897,19 @@ $GLOBALS['post_results'] = array(
 		'code' => 200,
 		'body' => '<html>home page</html>',
 	),
+	'https://hub.example.com/?rest_route=/blueworx/v1/speed-check' => array(
+		'code' => 200,
+		'body' => '<html>home page</html>',
+	),
 );
 check( 'an answer that does not say it stored the report is not a success', blueworx_psi_push( array( 'site' => 'x' ) ), false );
-check( 'and the other address is not tried', count( $GLOBALS['posts'] ), 1 );
+check( 'and the other address is tried, as a home page may be answering for /wp-json/', count( $GLOBALS['posts'] ), 2 );
+$GLOBALS['post_results']['https://hub.example.com/?rest_route=/blueworx/v1/speed-check'] = array(
+	'code' => 200,
+	'body' => '{"stored":true}',
+);
+$GLOBALS['posts'] = array();
+check( 'a home page at the first address does not stop a collector at the second', blueworx_psi_push( array( 'site' => 'x' ) ), true );
 $GLOBALS['posts']        = array();
 $GLOBALS['post_results'] = array(
 	'https://hub.example.com/wp-json/blueworx/v1/speed-check' => array(
@@ -908,6 +919,24 @@ $GLOBALS['post_results'] = array(
 );
 check( 'a refused key is not retried elsewhere', array( blueworx_psi_push( array( 'site' => 'x' ) ), count( $GLOBALS['posts'] ) ), array( false, 1 ) );
 unset( $GLOBALS['post_results'] );
+
+// A saved key belongs to the address it was saved for.
+update_option( 'blueworx_psi_hub_url', 'https://hub.example.com' );
+update_option( 'blueworx_psi_hub_site_key', 'old-key' );
+$_POST = array( 'blueworx_psi_hub_url' => 'https://elsewhere.example.net', 'blueworx_psi_hub_site_key' => '' );
+blueworx_save_pagespeed_settings();
+check( 'a new address with no new key drops the old key', array( get_option( 'blueworx_psi_hub_url' ), get_option( 'blueworx_psi_hub_site_key', '' ) ), array( 'https://elsewhere.example.net', '' ) );
+update_option( 'blueworx_psi_hub_site_key', 'old-key' );
+$_POST = array( 'blueworx_psi_hub_url' => 'https://elsewhere.example.net', 'blueworx_psi_hub_site_key' => '' );
+blueworx_save_pagespeed_settings();
+check( 'the same address saved again keeps the key', get_option( 'blueworx_psi_hub_site_key' ), 'old-key' );
+$_POST = array( 'blueworx_psi_hub_url' => 'https://third.example.org', 'blueworx_psi_hub_site_key' => 'brand-new-key' );
+blueworx_save_pagespeed_settings();
+check( 'a new address with a new key keeps the new key', array( get_option( 'blueworx_psi_hub_url' ), get_option( 'blueworx_psi_hub_site_key' ) ), array( 'https://third.example.org', 'brand-new-key' ) );
+$_POST = array();
+update_option( 'blueworx_psi_hub_url', 'https://hub.example.com' );
+define( 'BLUEWORX_PSI_HUB_SITE_KEY', 'file-key' );
+check( 'a key in wp-config.php is not sent to an address typed on the screen', array( blueworx_psi_hub_url(), blueworx_psi_hub_configured() ), array( '', false ) );
 
 // Site Protection must let a report through to the key check, and nothing else.
 $GLOBALS['switches']['pagespeed_hub'] = true;
@@ -1045,6 +1074,7 @@ check( 'the folder itself is the home page', blueworx_psi_clean_path( '/news', t
 check( 'a path already kept is left alone', blueworx_psi_clean_path( '/news/contact/' ), '/news/contact/' );
 $GLOBALS['menu_locations'] = array( 'primary' => 2 );
 $GLOBALS['menus']          = array( 2 => array( menu_item( '/news/contact/' ), menu_item( 'https://www.example-site.com/news/about/' ) ) );
+check( 'a link to the same host outside the folder is not on this site', blueworx_psi_clean_path( 'https://www.example-site.com/about/', true ), '' );
 check( 'menu links lose the folder once, written either way', blueworx_psi_menu_paths(), array( '/contact/', '/about/' ) );
 $_POST = array( 'blueworx_psi_pages' => "/news/team/\n/news/news/archive/" );
 blueworx_save_pagespeed_settings();

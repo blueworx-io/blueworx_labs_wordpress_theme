@@ -51,6 +51,16 @@ const BLUEWORX_PSI_RUN_MAX_AGE = 2 * DAY_IN_SECONDS;
 const BLUEWORX_PSI_CHECK_TRIES = 2;
 
 /**
+ * Whether a setting is fixed in wp-config.php.
+ *
+ * @param string $constant Constant name.
+ * @return bool
+ */
+function blueworx_psi_constant_is_set( $constant ) {
+	return defined( $constant ) && is_string( constant( $constant ) ) && '' !== constant( $constant );
+}
+
+/**
  * The value of a setting that may also be fixed in wp-config.php.
  *
  * A constant wins, so a key can be kept out of the database altogether.
@@ -60,7 +70,7 @@ const BLUEWORX_PSI_CHECK_TRIES = 2;
  * @return string The value, or an empty string.
  */
 function blueworx_psi_setting( $constant, $option ) {
-	if ( defined( $constant ) && is_string( constant( $constant ) ) && '' !== constant( $constant ) ) {
+	if ( blueworx_psi_constant_is_set( $constant ) ) {
 		return (string) constant( $constant );
 	}
 
@@ -177,6 +187,13 @@ function blueworx_psi_clean_path( $line, $entry = false ) {
 		$path  = (string) wp_parse_url( $line, PHP_URL_PATH );
 		$query = (string) wp_parse_url( $line, PHP_URL_QUERY );
 		$path  = '' === $path ? '/' : $path;
+		$base  = rtrim( (string) wp_parse_url( home_url( '/' ), PHP_URL_PATH ), '/' );
+
+		// On a site in a folder, a link to the same host outside the folder is another
+		// site's page, not this one's.
+		if ( '' !== $base && rtrim( $path, '/' ) !== $base && 0 !== strpos( $path, $base . '/' ) ) {
+			return '';
+		}
 
 		$path = blueworx_psi_below_folder( $path );
 	} else {
@@ -998,7 +1015,16 @@ function blueworx_save_pagespeed_settings() {
 	}
 
 	if ( isset( $_POST['blueworx_psi_hub_url'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Verified by the calling handler.
-		update_option( 'blueworx_psi_hub_url', blueworx_psi_clean_hub_url( wp_unslash( $_POST['blueworx_psi_hub_url'] ) ), false ); // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Verified by the calling handler; cleaned by the callee.
+		$new_url = blueworx_psi_clean_hub_url( wp_unslash( $_POST['blueworx_psi_hub_url'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Verified by the calling handler; cleaned by the callee.
+
+		// The saved key is tied to the address it was saved for. A new address with
+		// no new key would otherwise send the old key to whoever runs the new host,
+		// so the old key is dropped and a new one has to be typed with it.
+		if ( ! blueworx_psi_constant_is_set( 'BLUEWORX_PSI_HUB_URL' ) && $new_url !== (string) get_option( 'blueworx_psi_hub_url', '' ) && empty( $_POST['blueworx_psi_hub_site_key'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Verified by the calling handler.
+			delete_option( 'blueworx_psi_hub_site_key' );
+		}
+
+		update_option( 'blueworx_psi_hub_url', $new_url, false );
 	}
 
 	if ( ! empty( $_POST['blueworx_psi_hub_site_key'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Verified by the calling handler.
@@ -1316,7 +1342,7 @@ function blueworx_psi_detail_html() {
 				'label'   => __( 'Collector key', 'blueworx-labs-wordpress' ),
 				'for'     => 'blueworx_psi_hub_site_key',
 				'control' => $secret( 'blueworx_psi_hub_site_key', '' !== blueworx_psi_hub_site_key() ),
-				'help'    => __( 'The shared key set on the collecting site. Leave empty to keep the saved one.', 'blueworx-labs-wordpress' ),
+				'help'    => __( 'The shared key set on the collecting site. Leave empty to keep the saved one. If you change the address above, type the key again: the saved one is dropped so it is never sent to a new address. A BLUEWORX_PSI_HUB_SITE_KEY line in wp-config.php is used only together with a BLUEWORX_PSI_HUB_URL line there.', 'blueworx-labs-wordpress' ),
 			)
 		) . blueworx_ds_field(
 			array(

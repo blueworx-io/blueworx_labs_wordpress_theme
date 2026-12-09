@@ -35,6 +35,38 @@ const PLUGIN_URL =
   'https://raw.githubusercontent.com/blueworx-io/blueworx_labs_wordpress/main/includes/features.php';
 
 /**
+ * Reads a feature's 'default' the way blueworx_get_feature_default() does.
+ *
+ * WordPress turns it into a string and treats exactly '0' as off, so '0', "0" and
+ * a bare 0 are all off, and everything else is on. A value that cannot be read the
+ * same way (a constant, a function call, a sum) is refused rather than guessed.
+ *
+ * @param {string} key Feature key, for the message.
+ * @param {string} raw The PHP text after 'default' =>.
+ * @returns {string} '1' for on, '0' for off.
+ */
+function defaultAsWordPressReadsIt(key, raw) {
+  const text = raw.trim();
+  let value;
+
+  const quoted = /^'([^'\\]*)'$|^"([^"\\$]*)"$/.exec(text);
+
+  if (quoted) {
+    value = quoted[1] !== undefined ? quoted[1] : quoted[2];
+  } else if (/^-?\d+$/.test(text)) {
+    value = String(Number(text));
+  } else if (/^(false|null)$/i.test(text)) {
+    value = '';
+  } else if (/^true$/i.test(text)) {
+    value = '1';
+  } else {
+    throw new Error(`the default of "${key}" is written as ${text}, which this check cannot read. Write it as '0' or '1'.`);
+  }
+
+  return value === '0' ? '0' : '1';
+}
+
+/**
  * Reads the feature registry out of a features.php file.
  *
  * @param {string} source PHP source of includes/features.php.
@@ -51,12 +83,12 @@ export function parseFeatures(source) {
 
   found.forEach((match, i) => {
     const block = body.slice(match.index, i + 1 < found.length ? found[i + 1].index : undefined);
-    const def = /'default'\s*=>\s*'([01])'/.exec(block);
+    const def = /^\t\t\t'default'\s*=>\s*(.+?)\s*,?\s*$/m.exec(block);
     const label = /'label'\s*=>\s*__\(\s*'((?:[^'\\]|\\.)*)'/.exec(block);
 
     features.set(match[1], {
       label: label ? label[1].replace(/\\'/g, "'") : match[1],
-      def: def ? def[1] : '1',
+      def: def ? defaultAsWordPressReadsIt(match[1], def[1]) : '1',
     });
   });
 
@@ -162,8 +194,16 @@ async function main() {
     process.exit(2);
   }
 
-  const plugin = parseFeatures(pluginSource);
-  const theme = parseFeatures(readFileSync(themeFile, 'utf8'));
+  let plugin;
+  let theme;
+
+  try {
+    plugin = parseFeatures(pluginSource);
+    theme = parseFeatures(readFileSync(themeFile, 'utf8'));
+  } catch (error) {
+    console.error(`feature-sync could not read a feature list: ${error.message}`);
+    process.exit(2);
+  }
 
   if (plugin.size === 0 || theme.size === 0) {
     console.error(`feature-sync read no features (plugin: ${plugin.size}, theme: ${theme.size}). The registry's layout may have changed; fix scripts/check-feature-sync.mjs.`);

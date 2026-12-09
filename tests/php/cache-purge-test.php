@@ -208,6 +208,13 @@ namespace {
 	check( 'names the change', blueworx_cache_last_purge()['reason'], 'elementor_library change' );
 	check( 'throws away only that template\'s Elementor styles', $GLOBALS['elementor'], array( 'delete:7' ) );
 
+	echo "\nA scheduled post going live\n";
+	check( 'is watched for', isset( $GLOBALS['actions']['publish_future_post'] ), true );
+	$GLOBALS['http'] = array();
+	blueworx_cache_reset_request_state();
+	call_user_func( $GLOBALS['actions']['publish_future_post'], 7 );
+	check( 'purges the site, though cron skips the save hook', count( $GLOBALS['http'] ), 1 );
+
 	echo "\nSaving a draft\n";
 	$GLOBALS['http'] = array();
 	blueworx_cache_reset_request_state();

@@ -19,6 +19,15 @@ history is in the plugin's own repository,
 ### Changed
 - Switching the theme off now also stops the weekly clear-out and weekly speed report.
 - The single sign-on code answers "is this a sign-in request" in one place, as the plugin does, so scanner-bot protection never turns a sign-in away.
+- The crawler rules for cart, checkout and account pages now only apply where there is a store, and only to its own pages, so an ordinary page at /cart is still found by search engines.
+- Pages the server keeps for signed-out visitors are cleared when a scheduled post goes live.
+- Speed results are only sent to the collector with a key typed for that address (changing the address drops the saved key), over the safe web request, and a collector on plain permalinks is found even when the first address answers with something else.
+- Switching the theme off also stops the Google speed check and the collector digest.
+
+## [2.32.1] - 2026-12-09
+
+### Fixed
+- Blocks set to wide width on a page are now wider than the text, as they should be. They were held to the text column, so a page built from blocks could only ever be 720px wide.
 
 ## [2.32.0] - 2026-12-08
 

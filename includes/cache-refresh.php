@@ -304,7 +304,25 @@ function blueworx_refresh_cache_on_trash_change( $post_id ) {
 
 	blueworx_refresh_cache_for_post( $post_id );
 }
+/**
+ * Refreshes cache when a scheduled post goes live.
+ *
+ * WordPress publishes it from cron without saving it, so the save hook above
+ * (which skips cron) never sees it, and the blog page or home page would hide
+ * the new post until the cache expired.
+ *
+ * @param int $post_id The post ID.
+ * @return void
+ */
+function blueworx_refresh_cache_on_scheduled_publish( $post_id ) {
+	$post = get_post( $post_id );
+
+	if ( $post && ! in_array( $post->post_type, array( 'revision', 'nav_menu_item', 'customize_changeset', 'oembed_cache', 'user_request' ), true ) ) {
+		blueworx_refresh_cache_for_post( $post_id );
+	}
+}
 if ( blueworx_feature_enabled( 'cache_auto' ) ) {
+	add_action( 'publish_future_post', 'blueworx_refresh_cache_on_scheduled_publish', 20 );
 	add_action( 'trashed_post', 'blueworx_refresh_cache_on_trash_change' );
 	add_action( 'untrashed_post', 'blueworx_refresh_cache_on_trash_change' );
 	add_action( 'before_delete_post', 'blueworx_refresh_cache_on_trash_change' );
