@@ -550,6 +550,24 @@ function blueworx_mcp_call_tool( $name, $args, $grant ) {
 	$not_approved = blueworx_mcp_site_grant_refusal( $name, $grant );
 
 	if ( $not_approved ) {
+		// A refused write is part of the audit trail too. Nothing is read or
+		// changed for it: no before, no after.
+		if ( blueworx_mcp_changelog_tracks( $name, $args ) ) {
+			blueworx_mcp_changelog_record(
+				array(
+					'grant'   => $grant,
+					'tool'    => $name,
+					'args'    => $args,
+					'outcome' => 'failed',
+					'message' => $not_approved->get_error_message(),
+					'action'  => blueworx_mcp_changelog_tools()[ $name ][1],
+					'target'  => blueworx_mcp_changelog_target_from_args( $name, $args ),
+					'before'  => null,
+					'after'   => null,
+				)
+			);
+		}
+
 		return array(
 			'content' => array(
 				array(
@@ -564,6 +582,8 @@ function blueworx_mcp_call_tool( $name, $args, $grant ) {
 	$tracked = blueworx_mcp_changelog_tracks( $name, $args );
 	$before  = $tracked ? blueworx_mcp_changelog_snapshot( $name, $args ) : null;
 	$result  = call_user_func( blueworx_mcp_tool_handlers()[ $name ], $args );
+	// An autosave overwrites the draft or an earlier autosave: which one is known only now.
+	$before  = blueworx_mcp_changelog_settle_before( $before, $result );
 
 	if ( is_wp_error( $result ) ) {
 		if ( $tracked ) {

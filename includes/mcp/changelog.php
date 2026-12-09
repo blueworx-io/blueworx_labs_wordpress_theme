@@ -460,6 +460,12 @@ function blueworx_mcp_changelog_site_snapshot( $args, $result, $after ) {
 		return null;
 	}
 
+	// Saving an autosave overwrites the draft or an earlier autosave. Which one
+	// is known only from the answer, so every candidate is kept until then.
+	if ( ! $after && 'POST' === $method && 1 === preg_match( '#/autosaves/?$#i', $path ) ) {
+		return blueworx_mcp_changelog_autosave_candidates( $path );
+	}
+
 	$record = blueworx_mcp_site_read( $path );
 
 	if ( ! $after || null !== $record ) {
@@ -472,6 +478,59 @@ function blueworx_mcp_changelog_site_snapshot( $args, $result, $after ) {
 	}
 
 	return null;
+}
+
+/**
+ * The records an autosave could overwrite: the record itself (a draft's own
+ * author saves straight into it) and each autosave it has now.
+ *
+ * @param string $path The record's autosaves route, e.g. "/wp/v2/posts/12/autosaves".
+ * @return array|null A '_candidates' map from id to record, or null when there is none.
+ */
+function blueworx_mcp_changelog_autosave_candidates( $path ) {
+	$parent     = (string) preg_replace( '#/autosaves/?$#i', '', $path );
+	$candidates = array();
+	$record     = blueworx_mcp_site_read( $parent );
+
+	if ( null !== $record ) {
+		$candidates[ blueworx_mcp_site_autosave_key( substr( $parent, (int) strrpos( $parent, '/' ) + 1 ) ) ] = $record;
+	}
+
+	$list = blueworx_mcp_site_dispatch( 'GET', $path, array( 'context' => 'edit' ) );
+
+	if ( is_wp_error( $list ) || ! is_array( $list['data'] ) ) {
+		$list = blueworx_mcp_site_dispatch( 'GET', $path );
+	}
+
+	if ( ! is_wp_error( $list ) && is_array( $list['data'] ) && blueworx_mcp_is_list( $list['data'] ) ) {
+		foreach ( $list['data'] as $item ) {
+			if ( is_array( $item ) && isset( $item['id'] ) && is_scalar( $item['id'] ) ) {
+				$candidates[ blueworx_mcp_site_autosave_key( $item['id'] ) ] = $item;
+			}
+		}
+	}
+
+	return empty( $candidates ) ? null : array( '_candidates' => $candidates );
+}
+
+/**
+ * Turns the autosave candidates into the one record that was overwritten.
+ *
+ * Anything else passes through. With no answer, or an answer that names none
+ * of them (a new autosave), there is no "before".
+ *
+ * @param array|null $before The snapshot taken before the call.
+ * @param mixed      $result The tool's answer, or a WP_Error.
+ * @return array|null
+ */
+function blueworx_mcp_changelog_settle_before( $before, $result ) {
+	if ( ! is_array( $before ) || ! isset( $before['_candidates'] ) ) {
+		return $before;
+	}
+
+	$id = is_array( $result ) && isset( $result['data']['id'] ) && is_scalar( $result['data']['id'] ) ? blueworx_mcp_site_autosave_key( $result['data']['id'] ) : '';
+
+	return '' !== $id && isset( $before['_candidates'][ $id ] ) ? $before['_candidates'][ $id ] : null;
 }
 
 /**

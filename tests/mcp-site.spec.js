@@ -116,6 +116,14 @@ test.describe('Connect Claude: full access to the site', () => {
       expect(refused.isError).toBe(true);
       expect(refused.content[0].text).toContain('content only');
 
+      // A refused write is in the changelog too, as a failed change; a read is not.
+      const refusedWrite = await callTool(request, token, 'site_request', { method: 'POST', path: '/wp/v2/settings', body: { description: 'Nope' } });
+      expect(refusedWrite.isError).toBe(true);
+      await page.goto('/wp-admin/admin.php?page=blueworx-mcp-changelog');
+      const first = page.locator('[data-testid="bw-mcp-changelog-row"]').first();
+      await expect(first).toContainText('Site POST /wp/v2/settings');
+      await expect(first).toHaveAttribute('data-outcome', 'failed');
+
       await page.goto(CONNECT);
       await expect(page.locator('[data-testid="bw-mcp-content-only"]')).toHaveCount(1);
     } finally {

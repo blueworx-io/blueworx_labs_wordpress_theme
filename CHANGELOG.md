@@ -26,6 +26,12 @@ Brings across the Connect Claude changes from the plugin's 1.108.0 to 1.110.0, a
   - A refused change is always reported and recorded as refused, and a change that was made is reported as made.
 - The Connect Claude screen, the Enhancements description, the Claude instructions and `docs/mcp-setup-guide.md` now say what Claude can and cannot do.
 
+### Fixed
+- Connect Claude no longer shows a plugin's key, token, secret or password: routes that exist to hand one out (such as Akismet's key) are closed, and an answer that is a bare value is left out because it cannot be checked.
+- The Claude changelog keeps the earlier draft or autosave as "before" when an autosave overwrites it, and reads a page's saved source, so a change to block markup shows up.
+- A change refused because the connection is content only is recorded in the changelog as a failed change.
+- Listing a plugin's routes works on WordPress 5.0 to 5.3, which ignore the namespace.
+
 ### Changed
 - The content and category tools still leave SureCart's own product, collection and form records and its checkout, shop and account pages alone, but their refusal now points to `site_request` instead of saying SureCart can only be read.
 

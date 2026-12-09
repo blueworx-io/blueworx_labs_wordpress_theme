@@ -200,6 +200,13 @@ function blueworx_mcp_site_blocked_reason( $method, $path ) {
 		return 'Application passwords cannot be made or changed by Claude.';
 	}
 
+	// A route that exists to hand out or take in a credential (an API key, a
+	// token, a secret, a password) is closed whatever the method: some plugins
+	// answer it with the bare value, which no scrubbing of field names can find.
+	if ( 1 === preg_match( '#/(api[-_]?keys?|keys?|license[-_]?keys?|tokens?|access[-_]?tokens?|secrets?|passwords?|credentials?)(/|$)#', $path . '/' ) ) {
+		return 'A route that handles a key, token, secret or password is not offered to Claude, because what it answers cannot be checked for the credential itself.';
+	}
+
 	// Files stay out of reach: nothing is added to or deleted from the media
 	// library (an upload, an import from an address, an edited copy). A single
 	// item's details can still be read and edited.
@@ -676,7 +683,14 @@ function blueworx_mcp_site_read( $path ) {
 	}
 
 	try {
-		$answer = blueworx_mcp_site_dispatch( 'GET', $path );
+		// The edit view holds a page's saved source, not only what it renders
+		// to, so a change to block markup shows in the changelog. A route that
+		// has no edit view, or will not give it, is read plainly.
+		$answer = blueworx_mcp_site_dispatch( 'GET', $path, array( 'context' => 'edit' ) );
+
+		if ( is_wp_error( $answer ) || ! is_array( $answer['data'] ) || array() === $answer['data'] ) {
+			$answer = blueworx_mcp_site_dispatch( 'GET', $path );
+		}
 	} catch ( Throwable $error ) {
 		return null;
 	}
@@ -691,6 +705,34 @@ function blueworx_mcp_site_read( $path ) {
 	}
 
 	return $answer['data'];
+}
+
+/**
+ * The routes in one namespace, or all of them for an empty one.
+ *
+ * WordPress before 5.4 ignores the namespace given to get_routes() and answers
+ * with every route, so the routes are filtered here as well.
+ *
+ * @param WP_REST_Server $server    The REST server.
+ * @param string         $namespace Namespace, e.g. "wp/v2", or empty.
+ * @return array Handlers keyed by route.
+ */
+function blueworx_mcp_site_routes_in( $server, $namespace ) {
+	$routes = $server->get_routes( $namespace );
+
+	if ( '' === $namespace ) {
+		return $routes;
+	}
+
+	$start = '/' . trim( $namespace, '/' );
+
+	return array_filter(
+		$routes,
+		function ( $route ) use ( $start ) {
+			return $route === $start || 0 === strpos( (string) $route, $start . '/' );
+		},
+		ARRAY_FILTER_USE_KEY
+	);
 }
 
 /**
@@ -716,7 +758,7 @@ function blueworx_mcp_tool_list_site_routes( $args ) {
 		foreach ( $server->get_namespaces() as $name ) {
 			$groups[] = array(
 				'namespace' => (string) $name,
-				'routes'    => count( $server->get_routes( (string) $name ) ),
+				'routes'    => count( blueworx_mcp_site_routes_in( $server, (string) $name ) ),
 			);
 		}
 
@@ -728,7 +770,7 @@ function blueworx_mcp_tool_list_site_routes( $args ) {
 
 	$found = array();
 
-	foreach ( $server->get_routes( $namespace ) as $route => $handlers ) {
+	foreach ( blueworx_mcp_site_routes_in( $server, $namespace ) as $route => $handlers ) {
 		$path = blueworx_mcp_site_route_label( (string) $route );
 
 		if ( '/' === $path || ( '' !== $search && false === strpos( strtolower( $path ), $search ) ) ) {
@@ -861,7 +903,12 @@ function blueworx_mcp_tool_site_request( $args ) {
 
 	$size = strlen( (string) wp_json_encode( $data ) );
 
-	if ( ! empty( $answer['withheld'] ) ) {
+	if ( is_string( $answer['data'] ) && '' !== $answer['data'] ) {
+		// A bare value has no field name to tell Claude whether it is a credential.
+		$out['data']     = null;
+		$out['withheld'] = true;
+		$out['note']     = 'The route answered with a plain value, which cannot be checked for a key, token or password, so it is left out. The request itself went through.';
+	} elseif ( ! empty( $answer['withheld'] ) ) {
 		$out['data']     = null;
 		$out['withheld'] = true;
 		$out['note']     = 'A filter on the site stopped the answer from being shown, so it is left out. The request itself went through; read the record to check it.';
