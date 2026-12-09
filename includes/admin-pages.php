@@ -20,6 +20,29 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+if ( ! function_exists( 'blueworx_local_date' ) ) {
+	/**
+	 * Formats a saved time as a date in the site's own time zone.
+	 *
+	 * Not date_i18n() alone: it expects a time already shifted to the site's zone,
+	 * and wp_date(), which does the shifting, does not exist before WordPress 5.3.
+	 * The Claude changelog screen uses it for its dates.
+	 *
+	 * @param int    $timestamp Unix time.
+	 * @param string $format    PHP date format. Default: the site's date format.
+	 * @return string Date.
+	 */
+	function blueworx_local_date( $timestamp, $format = '' ) {
+		$format = '' === $format ? (string) get_option( 'date_format', 'j F Y' ) : $format;
+
+		if ( function_exists( 'wp_date' ) ) {
+			return (string) wp_date( $format, (int) $timestamp );
+		}
+
+		return (string) date_i18n( $format, (int) $timestamp + (int) round( (float) get_option( 'gmt_offset', 0 ) * HOUR_IN_SECONDS ) );
+	}
+}
+
 /**
  * Opens a BlueWorx screen with its header, and dies for anyone without access.
  *

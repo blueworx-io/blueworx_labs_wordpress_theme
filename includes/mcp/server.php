@@ -11,12 +11,12 @@
  * WordPress's own REST controllers (rest_do_request()). So the permission
  * checks, validation, sanitising and every other plugin's hooks are exactly the
  * ones the block editor goes through — the tools add no way into the site that
- * the administrator did not already have. Only an administrator is let in, on
- * every call (blueworx_mcp_call_tool()). The named tools here cover posts, pages,
- * other content types and terms; Forge's projects and tasks are in
- * includes/mcp/forge.php; includes/mcp/site.php gives an administrator the rest
- * of the site and the SureCart shop through WordPress's own routes. There is no
- * tool that uploads or deletes files, installs plugins or themes, or touches users.
+ * the administrator did not already have, and the "content, not files" limit is
+ * kept by which routes the content tools call: posts, pages, other content types
+ * and terms, plus Forge's projects and tasks where Forge runs (includes/mcp/forge.php).
+ * The rest of the site (its settings, SureCart, other plugins' settings) is reached
+ * with site_request (includes/mcp/site.php), for administrators only. No tool
+ * uploads files, and none installs plugins or themes or changes users.
  *
  * @package BlueWorxLabs
  */
@@ -66,7 +66,10 @@ function blueworx_mcp_handle_mcp_request( $method ) {
 		);
 	}
 
-	list( , $grant ) = $verified;
+	list( $grant_id, $grant ) = $verified;
+
+	// A grant is one session: the changelog records which one made each change.
+	$grant['grant_id'] = (string) $grant_id;
 
 	// From here on, every check WordPress makes is made against this person.
 	// Cookies on the request are deliberately ignored: only the token counts.
@@ -169,8 +172,8 @@ function blueworx_mcp_handle_message( $message, $grant ) {
 						'title'   => get_bloginfo( 'name' ),
 						'version' => defined( 'BLUEWORX_LABS_VERSION' ) ? BLUEWORX_LABS_VERSION : '0',
 					),
-					'instructions'    => 'Tools for reading and editing the content of the WordPress site at ' . home_url() . '. New content is created as a draft unless you are asked to publish it. Files cannot be uploaded or deleted, plugins and themes cannot be installed, switched or deleted, and users cannot be changed. site_request changes anything else on the site (its settings, and other plugins\' own settings routes), update_site_setting changes an option a plugin\'s settings screen registered, and list_site_routes and list_site_settings show what there is. Pages marked built_with_elementor keep their layout outside the content field, so editing content will not change what visitors see on them.'
-						. ( blueworx_mcp_surecart_active() ? ' The site also runs SureCart, its shop: get_store_settings, list_store_records, get_store_record and get_store_sales read products, prices, orders, subscriptions, customers, settings, the store\'s look and sales. These tools cannot change the shop, and SureCart\'s own checkout, shop and account pages are locked against changes too; when asked for a change, say which SureCart screen to open (most records have an admin_link) and what to change there.' : '' )
+					'instructions'    => 'Tools for reading and editing the content of the WordPress site at ' . home_url() . '. New content is created as a draft unless you are asked to publish it. Files cannot be uploaded.' . ( blueworx_mcp_grant_site_access( $grant ) ? ' Everything else the site can do (its settings, SureCart, and the settings other plugins keep) is reached with site_request, which calls any route of the site as the administrator who connected Claude; list_site_routes shows them. Plugins, themes and users cannot be installed, switched or changed.' : '' ) . ' Pages marked built_with_elementor keep their layout outside the content field, so editing content will not change what visitors see on them.'
+						. ( blueworx_mcp_surecart_active() ? ' The site also runs SureCart, its shop: get_store_settings, list_store_records, get_store_record and get_store_sales read products, prices, orders, subscriptions, customers, settings, the store\'s look and sales. These four only read.' . ( blueworx_mcp_grant_site_access( $grant ) ? ' To change the shop (products, prices, coupons, settings and the rest), use site_request on SureCart\'s own routes under /surecart/v1 (list_site_routes with the namespace "surecart/v1" shows them), and read a record first. The content tools will not change SureCart\'s own product, collection and form records or its checkout, shop and account pages; use site_request for those.' : ' This connection cannot change the shop: say which SureCart screen to open (most records have an admin_link) and what to change there, or ask an administrator to disconnect and connect Claude again to allow it.' ) : '' )
 						. ( blueworx_mcp_forge_active() ? ' The site also runs Forge, a project tracker: the *_project and *_task tools read and change its projects and tasks, get_team_capacity shows who has room week by week, and get_site_info lists its sites, people and statuses. Everything else in Forge is reached with forge_request, which calls any Forge route as the administrator who connected Claude; list_forge_routes shows them.' : '' ),
 				)
 			);
@@ -179,7 +182,7 @@ function blueworx_mcp_handle_message( $message, $grant ) {
 			return blueworx_mcp_rpc_result( $id, new stdClass() );
 
 		case 'tools/list':
-			return blueworx_mcp_rpc_result( $id, array( 'tools' => blueworx_mcp_tool_definitions() ) );
+			return blueworx_mcp_rpc_result( $id, array( 'tools' => blueworx_mcp_site_tools_for_grant( blueworx_mcp_tool_definitions(), $grant ) ) );
 
 		case 'tools/call':
 			$name = isset( $params['name'] ) ? (string) $params['name'] : '';
@@ -544,14 +547,43 @@ function blueworx_mcp_tool_handlers() {
  * @return array tools/call result.
  */
 function blueworx_mcp_call_tool( $name, $args, $grant ) {
-	// Only an administrator may use any tool, checked on every call as well as when the connection is made.
-	$result = blueworx_mcp_site_admin_error();
+	$not_approved = blueworx_mcp_site_grant_refusal( $name, $grant );
 
-	if ( ! is_wp_error( $result ) ) {
-		$result = call_user_func( blueworx_mcp_tool_handlers()[ $name ], $args );
+	if ( $not_approved ) {
+		return array(
+			'content' => array(
+				array(
+					'type' => 'text',
+					'text' => $not_approved->get_error_message(),
+				),
+			),
+			'isError' => true,
+		);
 	}
 
+	$tracked = blueworx_mcp_changelog_tracks( $name, $args );
+	$before  = $tracked ? blueworx_mcp_changelog_snapshot( $name, $args ) : null;
+	$result  = call_user_func( blueworx_mcp_tool_handlers()[ $name ], $args );
+
 	if ( is_wp_error( $result ) ) {
+		if ( $tracked ) {
+			blueworx_mcp_changelog_record(
+				array(
+					'grant'   => $grant,
+					'tool'    => $name,
+					'args'    => $args,
+					'outcome' => 'failed',
+					'message' => $result->get_error_message(),
+					'action'  => blueworx_mcp_changelog_tools()[ $name ][1],
+					'target'  => blueworx_mcp_changelog_target_from_args( $name, $args ),
+					'before'  => $before,
+					// A task update can save some fields and then be refused on
+					// the next, so what it holds now is written down too.
+					'after'   => in_array( $name, array( 'update_task', 'site_request' ), true ) ? blueworx_mcp_changelog_snapshot( $name, $args, null, true ) : null,
+				)
+			);
+		}
+
 		return array(
 			'content' => array(
 				array(
@@ -560,6 +592,23 @@ function blueworx_mcp_call_tool( $name, $args, $grant ) {
 				),
 			),
 			'isError' => true,
+		);
+	}
+
+	if ( $tracked ) {
+		blueworx_mcp_changelog_record(
+			array(
+				'grant'   => $grant,
+				'tool'    => $name,
+				'args'    => $args,
+				'outcome' => 'worked',
+				'message' => '',
+				'action'  => isset( $result['_log'] ) ? (string) $result['_log'][0] : blueworx_mcp_changelog_tools()[ $name ][1],
+				'target'  => isset( $result['_log'] ) ? (string) $result['_log'][1] : blueworx_mcp_changelog_target_from_args( $name, $args ),
+				'kind'    => isset( $result['_log'][2] ) ? (string) $result['_log'][2] : '',
+				'before'  => $before,
+				'after'   => blueworx_mcp_changelog_snapshot( $name, $args, $result ),
+			)
 		);
 	}
 

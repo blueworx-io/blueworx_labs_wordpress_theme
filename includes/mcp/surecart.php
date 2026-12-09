@@ -4,8 +4,7 @@
  *
  * SureCart is the shop on a site. The four tools built on these helpers only
  * look: they read SureCart's own REST routes inside this request and never
- * write. Changes go through surecart_request (includes/mcp/site.php), which
- * reuses the scrub below on every answer.
+ * write. Changing the shop is site_request's job (includes/mcp/site.php).
  * This file is the shared layer under them: which record types exist, which of
  * them hold customers' personal details, how a record is cleaned and shaped
  * before Claude sees it, and where its screen is in the WordPress admin.
@@ -481,7 +480,7 @@ function blueworx_mcp_surecart_tool_definitions() {
 		array(
 			'name'        => 'get_store_settings',
 			'title'       => 'Get the store settings',
-			'description' => 'Reads the SureCart shop\'s settings: the brand (colours, dark colour, theme, logo), the account (name, currency, connection, plan), the store settings, the setup for tax, shipping, orders, subscriptions, customer emails, the customer portal, abandoned checkouts, affiliates, reviews and automatic fees (a part the store cannot read says unavailable), and links to those screens. This is where the store\'s look lives. Read only; surecart_request changes it.',
+			'description' => 'Reads the SureCart shop\'s settings: the brand (colours, dark colour, theme, logo), the account (name, currency, connection, plan), the store settings, the setup for tax, shipping, orders, subscriptions, customer emails, the customer portal, abandoned checkouts, affiliates, reviews and automatic fees (a part the store cannot read says unavailable), and links to those screens. This is where the store\'s look lives. Read only.',
 			'inputSchema' => array(
 				'type'       => 'object',
 				'properties' => new stdClass(),
@@ -621,9 +620,9 @@ function blueworx_mcp_surecart_locked_error( $name, $label ) {
 		'sc_collection' => blueworx_mcp_surecart_admin_link( 'product_collections' ),
 		'sc_form'       => admin_url( 'admin.php?page=sc-forms' ),
 	);
-	$message = $label . ' belongs to SureCart, which keeps it in step with its own records, so it is not changed as content. Change it with surecart_request, or in SureCart.';
+	$message = $label . ' belongs to SureCart, and the content tools do not change it. Change it with site_request on SureCart\'s own routes (/surecart/v1), or in SureCart.';
 	if ( ! empty( $screens[ $name ] ) ) {
-		$message = $label . ' belongs to SureCart, which keeps it in step with its own records, so it is not changed as content. Change it with surecart_request, or in SureCart: ' . $screens[ $name ];
+		$message = $label . ' belongs to SureCart, and the content tools do not change it. Change it with site_request on SureCart\'s own routes (/surecart/v1), or in SureCart: ' . $screens[ $name ];
 	}
 	return new WP_Error( 'surecart_read_only', $message );
 }
@@ -653,7 +652,7 @@ function blueworx_mcp_surecart_page_locked_error( $id ) {
 	);
 	foreach ( $pages as $name => $label ) {
 		if ( (int) get_option( 'surecart_' . $name . '_page_id' ) === $id ) {
-			return new WP_Error( 'surecart_read_only', 'This is ' . $label . ', which Claude does not change, because changing it could break the live shop. Change it in SureCart: ' . admin_url( 'admin.php?page=sc-settings' ) );
+			return new WP_Error( 'surecart_read_only', 'This is ' . $label . ', which the content tools do not change, because changing it could break the live shop. Change it in SureCart: ' . admin_url( 'admin.php?page=sc-settings' ) );
 		}
 	}
 	return null;
@@ -698,7 +697,7 @@ function blueworx_mcp_surecart_resolve_type( $args ) {
  * @param array $args Arguments.
  * @return array|WP_Error Result.
  */
-function blueworx_mcp_tool_surecart_get_settings( $args ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- Every tool is called with its arguments; this one takes none.
+function blueworx_mcp_tool_surecart_get_settings( $args ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- Every tool callback is passed its arguments; this one takes none.
 	$off = blueworx_mcp_surecart_unavailable();
 	if ( null !== $off ) {
 		return $off;

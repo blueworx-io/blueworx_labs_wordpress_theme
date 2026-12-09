@@ -10,17 +10,24 @@ history is in the plugin's own repository,
 
 ## [2.33.0] - 2026-12-09
 
+Brings across the Connect Claude changes from the plugin's 1.108.0 to 1.110.0, as they are there.
+
 ### Added
-- **Connect Claude: an administrator can now change the whole site, not only its content.** Four new tools sit beside the content tools:
-  - `surecart_request` (and `list_surecart_routes`) calls any SureCart route as the administrator who connected, so products, prices, variants, collections, coupons, shipping, tax, orders, customers, subscriptions, the store's settings and its look can be changed. SureCart's own permission checks still apply.
-  - `site_request` (and `list_site_routes`) calls any other route of the site or its plugins: WordPress settings, content of any type, comments, menus, templates and styles, and the settings routes other plugins provide.
-  - `list_site_settings` and `update_site_setting` change the options a plugin registers for its settings screen, for plugins with no route of their own. The plugin's own sanitiser runs on the value, a key, token or password is never shown, and the site address, active plugins, new-user role, admin email, theme and this connection's own records cannot be set.
-- Only an administrator is let in, and every tool call now checks that again, so a person demoted after connecting is refused at once.
-- Every change made through these tools is added to **Recent changes by Claude** on the Connect Claude screen (a read is not). Keys, tokens and passwords are scrubbed out of every answer.
+- **Claude changelog** (BlueWorx > Claude changelog, under Connect Claude). Every add, edit and delete made through the Claude connection is recorded for good: who made it (the administrator who approved the connection), which session (each approval is its own session), when, what it changed (the record before and after), and whether it worked. A change that was refused or failed is recorded too, with the reason.
+  - The screen lists records newest first, 25 to a page, and can be filtered by person, by session and by worked or failed. "Before and after" on a row shows only the fields that changed.
+  - Covers pages, posts and other content, categories and tags, Forge tasks and any other change made through Forge's own routes, and every site-wide change below. Reading is not recorded.
+  - Passwords, keys and tokens inside a record are hidden, and a very large record is shortened.
+  - The short "Recent changes by Claude" list on the Connect Claude screen stays as it was. The record is kept in its own database table.
+- **Connect Claude can now change the whole site, for administrators only.** Two new tools, `list_site_routes` and `site_request`, let Claude find and call any route the site answers, as the administrator who approved the connection: SureCart's products, prices, coupons, store settings and other store records, the site's own settings, content of any kind, and the settings other plugins keep on their own screens.
+  - The site's own permission checks and validation apply to every call. Anyone who is not an administrator is refused on every call, not only when connecting.
+  - It needs fresh consent: the approval screen says site-wide changes are part of it, and only that form can grant it. A connection approved before this update stays content only (and the Connect Claude screen marks it) until it is disconnected and connected again.
+  - Closed for good: installing, switching on or deleting plugins and themes, creating or changing users, application passwords, the batch route and the block directory. Forge keeps its own tools. Nothing can be added to or deleted from the media library; a media item's details can still be edited.
+  - A plugin's own error wording is not passed on (it could hold a key): Claude gets the code, the status and the names of the fields refused. Anything that looks like a key, token or password is left out of what Claude sees.
+  - A refused change is always reported and recorded as refused, and a change that was made is reported as made.
+- The Connect Claude screen, the Enhancements description, the Claude instructions and `docs/mcp-setup-guide.md` now say what Claude can and cannot do.
 
 ### Changed
-- Still out of reach, whatever the route: uploading or deleting files, installing, switching on or deleting plugins and themes, and anything to do with users or their passwords. SureCart's checkout, shop and account pages, and its own post records, stay locked: change those with `surecart_request` or in SureCart.
-- The Connect Claude screen, the approval screen, the setup guide and what Claude is told about the site now say what it can change.
+- The content and category tools still leave SureCart's own product, collection and form records and its checkout, shop and account pages alone, but their refusal now points to `site_request` instead of saying SureCart can only be read.
 
 ## [2.32.0] - 2026-12-08
 
