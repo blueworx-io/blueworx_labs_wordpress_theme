@@ -1484,8 +1484,10 @@ function blueworx_mcp_render_consent( $client, $params ) {
 		<li><?php esc_html_e( 'Read your pages, posts and other content, including drafts', 'blueworx-labs-wordpress' ); ?></li>
 		<li><?php esc_html_e( 'Create and edit content, and move it to the bin', 'blueworx-labs-wordpress' ); ?></li>
 		<li><?php esc_html_e( 'Create categories and tags', 'blueworx-labs-wordpress' ); ?></li>
+		<li><?php esc_html_e( 'Change the site\'s settings, and the settings of its plugins', 'blueworx-labs-wordpress' ); ?></li>
+		<li><?php esc_html_e( 'Change the shop (products, prices, coupons, shipping, tax and the shop\'s settings), when SureCart runs here', 'blueworx-labs-wordpress' ); ?></li>
 	</ul>
-	<p><?php esc_html_e( 'It cannot upload or delete files, change plugins, themes or settings, or manage users.', 'blueworx-labs-wordpress' ); ?></p>
+	<p><?php esc_html_e( 'It cannot upload or delete files, install or remove plugins or themes, or manage users. Every change it makes is listed on the Connect Claude screen. Only administrators can connect it.', 'blueworx-labs-wordpress' ); ?></p>
 	<p>
 		<?php
 		printf(

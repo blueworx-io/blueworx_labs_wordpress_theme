@@ -8,6 +8,20 @@ Versions 1.x were the BlueWorx Labs | WordPress Enhancements plugin. Their
 history is in the plugin's own repository,
 [blueworx-io/blueworx_labs_wordpress](https://github.com/blueworx-io/blueworx_labs_wordpress/blob/main/CHANGELOG.md).
 
+## [2.33.0] - 2026-12-09
+
+### Added
+- **Connect Claude: an administrator can now change the whole site, not only its content.** Four new tools sit beside the content tools:
+  - `surecart_request` (and `list_surecart_routes`) calls any SureCart route as the administrator who connected, so products, prices, variants, collections, coupons, shipping, tax, orders, customers, subscriptions, the store's settings and its look can be changed. SureCart's own permission checks still apply.
+  - `site_request` (and `list_site_routes`) calls any other route of the site or its plugins: WordPress settings, content of any type, comments, menus, templates and styles, and the settings routes other plugins provide.
+  - `list_site_settings` and `update_site_setting` change the options a plugin registers for its settings screen, for plugins with no route of their own. The plugin's own sanitiser runs on the value, a key, token or password is never shown, and the site address, active plugins, new-user role, admin email, theme and this connection's own records cannot be set.
+- Only an administrator is let in, and every tool call now checks that again, so a person demoted after connecting is refused at once.
+- Every change made through these tools is added to **Recent changes by Claude** on the Connect Claude screen (a read is not). Keys, tokens and passwords are scrubbed out of every answer.
+
+### Changed
+- Still out of reach, whatever the route: uploading or deleting files, installing, switching on or deleting plugins and themes, and anything to do with users or their passwords. SureCart's checkout, shop and account pages, and its own post records, stay locked: change those with `surecart_request` or in SureCart.
+- The Connect Claude screen, the approval screen, the setup guide and what Claude is told about the site now say what it can change.
+
 ## [2.32.0] - 2026-12-08
 
 ### Added

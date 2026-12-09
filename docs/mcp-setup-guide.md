@@ -1,15 +1,16 @@
 # Connect Claude to a site
 
-Lets Claude read and edit a site's pages, posts and other content. An
-administrator approves it on the site, and can disconnect it at any time.
+Lets Claude read and change a site. An administrator approves it on the
+site, and can disconnect it at any time. Only administrators can connect it.
 
-Claude **can**: read content (including drafts), create content (as drafts
-unless told to publish), edit content, move content to the bin, and add
-categories and tags. Where Forge is installed, it can also work with Forge
-projects and tasks (see below).
+It **can**: read content (including drafts), create content (as drafts
+unless told to publish), edit content, move content to the bin, add
+categories and tags, change the site's settings and the settings of its
+plugins, and change the SureCart shop (see below). Where Forge is installed,
+it can also work with Forge projects and tasks (see below).
 
-Claude **cannot**: upload or delete files, delete anything permanently, or
-change plugins, themes, settings or users.
+It **cannot**: upload or delete files, delete anything permanently,
+install, switch on or delete plugins and themes, or manage users.
 
 ---
 
@@ -84,7 +85,11 @@ On a site without Forge, none of this is offered.
 
 ## SureCart shop
 
-On a site running SureCart, Claude can read products, prices, orders, subscriptions, customers, coupons, store settings, the store's look and sales totals over time. Most records link to the SureCart screen where they can be changed, so Claude can tell you where to go. Lists can't be filtered by date, but sales totals can. Claude cannot change anything in the shop, including SureCart's product pages, checkout forms, collections, and its checkout, shop and account pages. Accounts without access to customer details still can't see them.
+On a site running SureCart, Claude can read products, prices, orders, subscriptions, customers, coupons, store settings, the store's look and sales totals over time. Most records link to the SureCart screen where they can be changed, so Claude can tell you where to go. Lists can't be filtered by date, but sales totals can. It can also change the shop as the administrator who connected it: products, prices, collections, coupons, shipping, tax, orders, customers, subscriptions and the store's settings and look. SureCart's own checks apply, and a refusal comes back in SureCart's words. SureCart's checkout, shop and account pages stay locked, because changing one breaks the live shop; you are told which SureCart screen to use for those. Every change is listed under **Recent changes by Claude**. Accounts without access to customer details still can't see them.
+
+## The rest of the site
+
+Anything else an administrator can change through WordPress's own routes can be changed this way: the site's settings (title, tagline, time zone, reading settings), content of any type, comments, menus, templates and styles, and the settings routes other plugins provide. Where a plugin's settings screen has no route of its own, the options the plugin registered for it can be set, and the plugin's own checks run on what is set. A key, token or password is never shown. The site address, the active plugins, the role new users get and the admin email cannot be changed this way.
 
 ## Good to know
 

@@ -32,6 +32,7 @@ const SCRIPTS = [
   'disable-comments-test.php',
   'mcp-oauth-test.php',
   'mcp-forge-test.php',
+  'mcp-site-test.php',
   'tracking-codes-test.php',
   'topbar-sites-test.php',
   'login-security-multisite-test.php',

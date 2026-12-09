@@ -11,11 +11,12 @@
  * WordPress's own REST controllers (rest_do_request()). So the permission
  * checks, validation, sanitising and every other plugin's hooks are exactly the
  * ones the block editor goes through — the tools add no way into the site that
- * the administrator did not already have, and the "content, not files" limit is
- * kept by which routes the tools call: posts, pages, other content types and
- * terms, plus Forge's projects and tasks where Forge runs (includes/mcp/forge.php).
- * There is no tool that uploads, deletes permanently, or touches users,
- * plugins, themes or settings.
+ * the administrator did not already have. Only an administrator is let in, on
+ * every call (blueworx_mcp_call_tool()). The named tools here cover posts, pages,
+ * other content types and terms; Forge's projects and tasks are in
+ * includes/mcp/forge.php; includes/mcp/site.php gives an administrator the rest
+ * of the site and the SureCart shop through WordPress's own routes. There is no
+ * tool that uploads or deletes files, installs plugins or themes, or touches users.
  *
  * @package BlueWorxLabs
  */
@@ -168,7 +169,7 @@ function blueworx_mcp_handle_message( $message, $grant ) {
 						'title'   => get_bloginfo( 'name' ),
 						'version' => defined( 'BLUEWORX_LABS_VERSION' ) ? BLUEWORX_LABS_VERSION : '0',
 					),
-					'instructions'    => 'Tools for reading and editing the content of the WordPress site at ' . home_url() . '. New content is created as a draft unless you are asked to publish it. Files cannot be uploaded or deleted. Pages marked built_with_elementor keep their layout outside the content field, so editing content will not change what visitors see on them.'
+					'instructions'    => 'Tools for reading and editing the content of the WordPress site at ' . home_url() . '. New content is created as a draft unless you are asked to publish it. Files cannot be uploaded or deleted, plugins and themes cannot be installed, switched or deleted, and users cannot be changed. site_request changes anything else on the site (its settings, and other plugins\' own settings routes), update_site_setting changes an option a plugin\'s settings screen registered, and list_site_routes and list_site_settings show what there is. Pages marked built_with_elementor keep their layout outside the content field, so editing content will not change what visitors see on them.'
 						. ( blueworx_mcp_surecart_active() ? ' The site also runs SureCart, its shop: get_store_settings, list_store_records, get_store_record and get_store_sales read products, prices, orders, subscriptions, customers, settings, the store\'s look and sales. These tools cannot change the shop, and SureCart\'s own checkout, shop and account pages are locked against changes too; when asked for a change, say which SureCart screen to open (most records have an admin_link) and what to change there.' : '' )
 						. ( blueworx_mcp_forge_active() ? ' The site also runs Forge, a project tracker: the *_project and *_task tools read and change its projects and tasks, get_team_capacity shows who has room week by week, and get_site_info lists its sites, people and statuses. Everything else in Forge is reached with forge_request, which calls any Forge route as the administrator who connected Claude; list_forge_routes shows them.' : '' ),
 				)
@@ -505,7 +506,7 @@ function blueworx_mcp_tool_definitions() {
 	);
 
 	// Forge's project and task tools, listed only while Forge is running.
-	return array_merge( $tools, blueworx_mcp_forge_tool_definitions(), blueworx_mcp_surecart_tool_definitions() );
+	return array_merge( $tools, blueworx_mcp_forge_tool_definitions(), blueworx_mcp_surecart_tool_definitions(), blueworx_mcp_site_tool_definitions() );
 }
 
 /**
@@ -526,7 +527,8 @@ function blueworx_mcp_tool_handlers() {
 			'create_term'    => 'blueworx_mcp_tool_create_term',
 		),
 		blueworx_mcp_forge_tool_handlers(),
-		blueworx_mcp_surecart_tool_handlers()
+		blueworx_mcp_surecart_tool_handlers(),
+		blueworx_mcp_site_tool_handlers()
 	);
 }
 
@@ -542,7 +544,12 @@ function blueworx_mcp_tool_handlers() {
  * @return array tools/call result.
  */
 function blueworx_mcp_call_tool( $name, $args, $grant ) {
-	$result = call_user_func( blueworx_mcp_tool_handlers()[ $name ], $args );
+	// Only an administrator may use any tool, checked on every call as well as when the connection is made.
+	$result = blueworx_mcp_site_admin_error();
+
+	if ( ! is_wp_error( $result ) ) {
+		$result = call_user_func( blueworx_mcp_tool_handlers()[ $name ], $args );
+	}
 
 	if ( is_wp_error( $result ) ) {
 		return array(
