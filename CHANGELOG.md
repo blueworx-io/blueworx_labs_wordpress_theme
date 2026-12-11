@@ -8,6 +8,16 @@ Versions 1.x were the BlueWorx Labs | WordPress Enhancements plugin. Their
 history is in the plugin's own repository,
 [blueworx-io/blueworx_labs_wordpress](https://github.com/blueworx-io/blueworx_labs_wordpress/blob/main/CHANGELOG.md).
 
+## [2.34.0] - 2026-12-11
+
+### Changed
+- The cookie banner now uses the site's own colours and fonts from the Design screen, instead of SureCookie's green.
+- Accept All and Decline sit side by side and look the same, so saying no is as easy as saying yes. The extra "Only Essential" button is gone.
+- The banner's message ends with a link to the cookies page (or the privacy policy if there is no cookies page).
+- A "Cookie settings" link in the footer lets visitors change their answer at any time.
+- The Cookie consent screen's "small button for changing cookie choices" did nothing, because only the paid SureCookie has that button. It is replaced by a choice of menu to add a Cookie settings link to, for sites that do not show the theme's footer.
+- Sites that already have cookie consent on get these changes on their own after the update. Banner wording they have set is kept.
+
 ## [2.33.0] - 2026-12-09
 
 ### Added

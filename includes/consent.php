@@ -37,7 +37,10 @@ const BLUEWORX_CONSENT_STATE = 'blueworx_consent_install';
 const BLUEWORX_CONSENT_DEFAULTS_DONE = 'blueworx_consent_defaults_version';
 
 /** Bump when the house defaults change, so existing sites get the new ones once. */
-const BLUEWORX_CONSENT_DEFAULTS_VERSION = 1;
+const BLUEWORX_CONSENT_DEFAULTS_VERSION = 2;
+
+/** The id of the banner palette made from the site's own colours. */
+const BLUEWORX_CONSENT_PALETTE = 'blueworx';
 
 /**
  * Whether SureCookie's files are on the site.
@@ -104,6 +107,10 @@ function blueworx_consent_plan( $present, $active, $can_install ) {
  * the theme removes it itself; the banner links to the theme's cookies and
  * privacy pages.
  *
+ * The banner wears the site's own colours and fonts, and offers Accept All and
+ * Decline side by side in the same colour, so saying no is as easy as saying
+ * yes; Preferences sits after them for choosing by category.
+ *
  * @param int $cookies_page_id The site's cookies page, or 0.
  * @param int $privacy_page_id The site's privacy policy page, or 0.
  * @return array<string,mixed> SureCookie settings keyed by SureCookie's own names.
@@ -118,7 +125,50 @@ function blueworx_consent_house_defaults( $cookies_page_id, $privacy_page_id ) {
 		'top_level_menu_enabled'  => true,
 		'cookie_policy_page_id'   => (int) $cookies_page_id,
 		'privacy_policy_page_id'  => (int) $privacy_page_id,
+		'color_palette'           => BLUEWORX_CONSENT_PALETTE,
+		'use_site_fonts'          => true,
+		'button_order'            => 'accept_all,decline,preferences',
 	);
+}
+
+/**
+ * Which house defaults each version brought in.
+ *
+ * A site is only ever given the defaults it has not had, so a later version
+ * never undoes a choice made on SureCookie's own screens about an older one.
+ *
+ * @return array<int,string[]> Setting names keyed by the version that added them.
+ */
+function blueworx_consent_defaults_added() {
+	return array(
+		1 => array( 'banner_enabled', 'consent_model', 'blocking_enabled', 'consent_logging_enabled', 'auto_scan_enabled', 'top_level_menu_enabled', 'cookie_policy_page_id', 'privacy_policy_page_id' ),
+		2 => array( 'color_palette', 'use_site_fonts', 'button_order' ),
+	);
+}
+
+/**
+ * The house defaults a site has not had yet. Pure.
+ *
+ * @param int                 $done     The version of the defaults the site last had, 0 for none.
+ * @param array<string,mixed> $defaults Every house default, from blueworx_consent_house_defaults().
+ * @return array<string,mixed>
+ */
+function blueworx_consent_defaults_due( $done, $defaults ) {
+	$due = array();
+
+	foreach ( blueworx_consent_defaults_added() as $version => $keys ) {
+		if ( $version <= (int) $done ) {
+			continue;
+		}
+
+		foreach ( $keys as $key ) {
+			if ( array_key_exists( $key, $defaults ) ) {
+				$due[ $key ] = $defaults[ $key ];
+			}
+		}
+	}
+
+	return $due;
 }
 
 /**
@@ -163,28 +213,49 @@ function blueworx_consent_read_setting( $key, $fallback = '' ) {
 }
 
 /**
- * Applies the house defaults, once per version of them.
+ * Applies the house defaults the site has not had yet.
  *
  * Also stops SureCookie bouncing the next admin page load into its own
  * onboarding, which asks the questions these defaults have answered.
  *
- * @param bool $force Apply again even if this version has been applied.
+ * @param bool $force Apply every default again, even ones the site has had.
  * @return void
  */
 function blueworx_consent_apply_defaults( $force = false ) {
-	if ( ! $force && (int) get_option( BLUEWORX_CONSENT_DEFAULTS_DONE, 0 ) >= BLUEWORX_CONSENT_DEFAULTS_VERSION ) {
+	$done = $force ? 0 : (int) get_option( BLUEWORX_CONSENT_DEFAULTS_DONE, 0 );
+
+	if ( $done >= BLUEWORX_CONSENT_DEFAULTS_VERSION ) {
 		return;
 	}
 
 	$cookies = function_exists( 'blueworx_legal_page_id' ) ? blueworx_legal_page_id( 'cookies' ) : 0;
 	$privacy = (int) get_option( 'wp_page_for_privacy_policy', 0 );
 
-	blueworx_consent_write_settings( blueworx_consent_house_defaults( $cookies, $privacy ) );
+	blueworx_consent_write_settings( blueworx_consent_defaults_due( $done, blueworx_consent_house_defaults( $cookies, $privacy ) ) );
 
 	delete_option( 'surecookie_do_activation_redirect' );
 	update_option( 'surecookie_onboarding_completed', true );
 	update_option( BLUEWORX_CONSENT_DEFAULTS_DONE, BLUEWORX_CONSENT_DEFAULTS_VERSION );
 }
+
+/**
+ * Gives a site already running consent the house defaults added since.
+ *
+ * Runs on every request but costs one stored number to check; the work is done
+ * once, the first time a site runs a theme with newer defaults.
+ *
+ * @return void
+ */
+function blueworx_consent_upgrade_defaults() {
+	if ( (int) get_option( BLUEWORX_CONSENT_DEFAULTS_DONE, 0 ) >= BLUEWORX_CONSENT_DEFAULTS_VERSION || ! blueworx_consent_active() ) {
+		return;
+	}
+
+	blueworx_consent_apply_defaults();
+	blueworx_consent_refresh_cache();
+}
+// After SureCookie's own init work, so its settings writer is ready.
+add_action( 'init', 'blueworx_consent_upgrade_defaults', 20 );
 
 /**
  * Installs SureCookie from wordpress.org and switches it on.
@@ -457,6 +528,167 @@ function blueworx_consent_filter_tracking_noscript( $allowed ) {
 add_filter( 'blueworx_tracking_noscript', 'blueworx_consent_filter_tracking_noscript' );
 
 /**
+ * The site's colours as a SureCookie banner palette. Pure.
+ *
+ * The shape is SureCookie's own (Get::color_palette_codes()), the same one its
+ * Astra palette uses. Decline is the same colour as Accept, so neither answer
+ * is easier to give than the other.
+ *
+ * @param array<string,string> $tokens The site's named styles, from blueworx_design_tokens().
+ * @return array<string,string> The palette, or an empty array without a main colour.
+ */
+function blueworx_consent_site_palette( $tokens ) {
+	$hex = static function ( $value ) {
+		$value = is_string( $value ) ? trim( $value ) : '';
+
+		return preg_match( '/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/', $value ) ? $value : '';
+	};
+
+	$primary = $hex( $tokens['--color-primary'] ?? '' );
+
+	if ( '' === $primary ) {
+		return array();
+	}
+
+	$hover = $hex( $tokens['--color-primary-hover'] ?? '' );
+	$bg    = $hex( $tokens['--color-bg'] ?? '' );
+	$text  = $hex( $tokens['--color-text'] ?? '' );
+
+	return array(
+		'id'                => BLUEWORX_CONSENT_PALETTE,
+		'name'              => __( 'Site colours (Design)', 'blueworx-labs-wordpress' ),
+		'acceptButton'      => $primary,
+		'acceptButtonHover' => '' !== $hover ? $hover : $primary,
+		'declineButton'     => $primary,
+		'bgColor'           => '' !== $bg ? $bg : '#FFFFFF',
+		'textColor'         => '' !== $text ? $text : '#374151',
+	);
+}
+
+/**
+ * Adds a palette to SureCookie's list. Pure.
+ *
+ * @param mixed                $palettes SureCookie's palettes keyed by id.
+ * @param array<string,string> $palette  The site palette, or an empty array.
+ * @return array
+ */
+function blueworx_consent_with_site_palette( $palettes, $palette ) {
+	$palettes = is_array( $palettes ) ? $palettes : array();
+
+	if ( ! empty( $palette['id'] ) ) {
+		$palettes[ $palette['id'] ] = $palette;
+	}
+
+	return $palettes;
+}
+
+/**
+ * Offers the site's colours to SureCookie, read fresh on every request, so a
+ * change on the Design screen reaches the banner at once.
+ *
+ * @param mixed $palettes SureCookie's palettes keyed by id.
+ * @return array
+ */
+function blueworx_consent_register_palette( $palettes ) {
+	$tokens = function_exists( 'blueworx_design_tokens' ) ? blueworx_design_tokens() : array();
+
+	return blueworx_consent_with_site_palette( $palettes, blueworx_consent_site_palette( $tokens ) );
+}
+add_filter( 'surecookie_color_palette_codes', 'blueworx_consent_register_palette' );
+
+/**
+ * Adds a Cookie settings link after the legal pages. Pure.
+ *
+ * SureCookie opens its preferences from any element carrying
+ * data-surecookie-reconsent, so a visitor can change their answer at any
+ * time from the foot of any page.
+ *
+ * @param array $links  The footer's legal links.
+ * @param bool  $active Whether consent is in force.
+ * @return array
+ */
+function blueworx_consent_add_settings_link( $links, $active ) {
+	$links = is_array( $links ) ? $links : array();
+
+	if ( ! $active ) {
+		return $links;
+	}
+
+	$links[] = array(
+		'label' => __( 'Cookie settings', 'blueworx-labs-wordpress' ),
+		'href'  => '#',
+		'attrs' => array(
+			'role'                      => 'button',
+			'data-surecookie-reconsent' => 'true',
+		),
+	);
+
+	return $links;
+}
+
+/**
+ * Puts the Cookie settings link in the theme's footer while consent is on.
+ *
+ * @param array $links The footer's legal links.
+ * @return array
+ */
+function blueworx_consent_footer_link( $links ) {
+	return blueworx_consent_add_settings_link( $links, blueworx_consent_active() );
+}
+// After the cookies page and the terms have joined the list.
+add_filter( 'blueworx_footer_legal_links', 'blueworx_consent_footer_link', 20 );
+
+/**
+ * Puts a link to the policy after the banner's message. Pure.
+ *
+ * SureCookie links the policy pages from its Preferences window only; the
+ * first thing a visitor sees should say where to read more too. A message
+ * that already carries a link of its own is left as it is.
+ *
+ * @param string $message The banner's message, as SureCookie holds it (it may hold simple HTML).
+ * @param string $url     The policy page's address, '' for none.
+ * @param string $label   The link's words.
+ * @return string
+ */
+function blueworx_consent_message_with_policy( $message, $url, $label ) {
+	$message = (string) $message;
+
+	if ( '' === (string) $url || false !== stripos( $message, '<a ' ) ) {
+		return $message;
+	}
+
+	return trim( $message . ' <a href="' . esc_url( $url ) . '">' . esc_html( $label ) . '</a>' );
+}
+
+/**
+ * Adds the cookies page, or failing that the privacy policy, to the banner's
+ * message, as SureCookie hands its settings to the page.
+ *
+ * @param mixed $settings SureCookie's public settings.
+ * @return mixed
+ */
+function blueworx_consent_banner_policy_link( $settings ) {
+	if ( ! is_array( $settings ) || ! isset( $settings['message_description'] ) || ! blueworx_consent_active() ) {
+		return $settings;
+	}
+
+	$page = function_exists( 'blueworx_legal_page_id' ) ? blueworx_legal_page_id( 'cookies' ) : 0;
+
+	if ( $page <= 0 || 'publish' !== get_post_status( $page ) ) {
+		$page = (int) get_option( 'wp_page_for_privacy_policy', 0 );
+	}
+
+	if ( $page <= 0 || 'publish' !== get_post_status( $page ) ) {
+		return $settings;
+	}
+
+	$settings['message_description'] = blueworx_consent_message_with_policy( (string) $settings['message_description'], (string) get_permalink( $page ), (string) get_the_title( $page ) );
+
+	return $settings;
+}
+add_filter( 'surecookie_public_settings', 'blueworx_consent_banner_policy_link' );
+
+/**
  * Lists SureCookie's own cookie on the cookies page.
  *
  * @param array $cookies Declarations so far.
@@ -557,17 +789,17 @@ add_filter( 'surecookie_show_rating_notice', 'blueworx_consent_no_rating_notice'
  */
 function blueworx_consent_fields() {
 	return array(
-		'message_heading'         => array(
+		'message_heading'     => array(
 			'label' => __( 'Banner heading', 'blueworx-labs-wordpress' ),
 			'help'  => __( 'A short line at the top of the banner. Leave it empty for none.', 'blueworx-labs-wordpress' ),
 			'type'  => 'text',
 		),
-		'message_description'     => array(
+		'message_description' => array(
 			'label' => __( 'Banner message', 'blueworx-labs-wordpress' ),
 			'help'  => __( 'What the banner says. Keep it to a sentence or two.', 'blueworx-labs-wordpress' ),
 			'type'  => 'textarea',
 		),
-		'banner_position'         => array(
+		'banner_position'     => array(
 			'label'   => __( 'Where the banner sits', 'blueworx-labs-wordpress' ),
 			'help'    => '',
 			'type'    => 'select',
@@ -576,12 +808,38 @@ function blueworx_consent_fields() {
 				'top'    => __( 'Top of the screen', 'blueworx-labs-wordpress' ),
 			),
 		),
-		'floating_widget_enabled' => array(
-			'label' => __( 'Show a small button for changing cookie choices later', 'blueworx-labs-wordpress' ),
-			'help'  => __( 'A visitor who has answered the banner can change their mind from it.', 'blueworx-labs-wordpress' ),
-			'type'  => 'checkbox',
+		'reconsent_menu_id'   => array(
+			'label'   => __( 'Add a Cookie settings link to a menu', 'blueworx-labs-wordpress' ),
+			'help'    => __( 'Lets a visitor change their cookie choices later. The theme\'s own footer always has this link, so pick a menu only on a site that does not show that footer.', 'blueworx-labs-wordpress' ),
+			'type'    => 'select',
+			'options' => blueworx_consent_menu_options(),
 		),
 	);
+}
+
+/**
+ * The menus a Cookie settings link can go in, keyed by menu id as text.
+ *
+ * SureCookie adds the link to the chosen menu itself (its reconsent_menu_id
+ * setting). Free SureCookie has no floating button for this; the theme's
+ * footer link and this are the ways back to the choices.
+ *
+ * @return array<string,string>
+ */
+function blueworx_consent_menu_options() {
+	$options = array( '' => __( 'No menu', 'blueworx-labs-wordpress' ) );
+
+	if ( ! function_exists( 'wp_get_nav_menus' ) ) {
+		return $options;
+	}
+
+	foreach ( (array) wp_get_nav_menus() as $menu ) {
+		if ( isset( $menu->term_id, $menu->name ) ) {
+			$options[ (string) (int) $menu->term_id ] = (string) $menu->name;
+		}
+	}
+
+	return $options;
 }
 
 /**
@@ -918,7 +1176,7 @@ function blueworx_render_consent_page() {
 		. blueworx_ds_card(
 			array(
 				'title'  => __( 'How it is set up', 'blueworx-labs-wordpress' ),
-				'body'   => '<p>' . esc_html__( 'Visitors are asked first, and nothing that tracks them runs until they agree: Google Tag Manager and Analytics wait for analytics consent, the Meta pixel and Klaviyo for marketing consent, and each starts the moment the visitor agrees, with no reload. Their choice is kept for a year. SureCookie\'s cookie scanner is off, because it sends the site\'s page addresses to SureCookie\'s own service.', 'blueworx-labs-wordpress' ) . '</p>',
+				'body'   => '<p>' . esc_html__( 'Visitors are asked first, and nothing that tracks them runs until they agree: Google Tag Manager and Analytics wait for analytics consent, the Meta pixel and Klaviyo for marketing consent, and each starts the moment the visitor agrees, with no reload. Accept All and Decline sit side by side in the same colour, so saying no is as easy as saying yes. Their choice is kept for a year, and the Cookie settings link in the footer lets them change it. The banner uses the colours and fonts from the Design screen. SureCookie\'s cookie scanner is off, because it sends the site\'s page addresses to SureCookie\'s own service.', 'blueworx-labs-wordpress' ) . '</p>',
 				'footer' => $links,
 			)
 		),
