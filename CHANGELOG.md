@@ -8,6 +8,11 @@ Versions 1.x were the BlueWorx Labs | WordPress Enhancements plugin. Their
 history is in the plugin's own repository,
 [blueworx-io/blueworx_labs_wordpress](https://github.com/blueworx-io/blueworx_labs_wordpress/blob/main/CHANGELOG.md).
 
+## [2.33.0] - 2026-12-09
+
+### Added
+- New switch under Enhancements > Notifications & Cleanup: "Password reset admin emails stopped". When it is on, the site admin no longer gets a "Password Changed" email each time someone resets their password. The reset link email the person needs is not touched. On by default.
+
 ## [2.32.2] - 2026-12-09
 
 ### Fixed
