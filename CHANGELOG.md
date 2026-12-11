@@ -8,7 +8,7 @@ Versions 1.x were the BlueWorx Labs | WordPress Enhancements plugin. Their
 history is in the plugin's own repository,
 [blueworx-io/blueworx_labs_wordpress](https://github.com/blueworx-io/blueworx_labs_wordpress/blob/main/CHANGELOG.md).
 
-## [2.33.0] - 2026-12-09
+## [2.34.0] - 2026-12-11
 
 ### Added
 - **The theme's Performance tab now has the same speed switches as the Labs plugin.** blueworx.io runs the theme, so it had only the two cache switches until now. Twelve switches are added, each with the same default as the plugin and its own settings where it has any: turn away scanner bots, slow down visitors asking for missing pages, keep crawlers off cart, checkout and filtered shop pages, let the server keep pages for signed-out visitors, no cart checks for visitors who cannot buy, pause SureRank broken-link checks, ask heavy crawlers to slow down, weekly clear-out of old store jobs, slow-page log, weekly speed report, Google speed checks, and collect speed checks from other sites.
@@ -33,9 +33,14 @@ history is in the plugin's own repository,
 - The weekly clear-out of old jobs now removes only the jobs WooCommerce names for itself (its analytics imports, database updates, webhook deliveries, order sync, order and session clean-ups, and the batch jobs for its own processors), never another plugin's job history or failure logs, such as WooCommerce Subscriptions renewals or a plugin's own batch processor. A site can add to or empty the list with the `blueworx_cleanup_hook_prefixes` and `blueworx_cleanup_groups` filters; emptied, nothing is removed.
 - Pages are never kept for signed-out visitors on a site that is showing WooCommerce's "Recently Viewed Products" widget, whose content comes from a cookie the server's cache is not told about. A leftover widget entry from a plugin that is switched off does not count.
 - A collector key is only ever sent to the address it was typed with. A key saved by the Labs plugin has no such record, and which address it was meant for cannot be known, so it is not sent until it is typed again; the Performance tab says so. A key in wp-config.php with an address only on the settings screen says the file needs an address too, and the address box keeps showing the saved address so saving the tab never wipes it.
-- The feature-list check reads past block comments of any length, and stops, naming the entry, on a name it cannot read (double quotes, a line comment before the arrow). It asks GitHub up to three times before giving up.
+- The feature-list check reads the list the way PHP does, so no comment, quote style or comment mark inside a feature's text can hide a feature, and an entry whose name is not plain text stops it, named. It asks GitHub up to three times before giving up.
 - A Google check cancelled while Google was answering is now reliably thrown away even when the server had kept an older copy of the settings.
 - The page-keeping setting now says it needs a page cache that passes visitors with a sign-in or cart cookie straight through, as Cloudways does.
+
+## [2.33.0] - 2026-12-09
+
+### Added
+- New switch under Enhancements > Notifications & Cleanup: "Password reset admin emails stopped". When it is on, the site admin no longer gets a "Password Changed" email each time someone resets their password. The reset link email the person needs is not touched. On by default.
 
 ## [2.32.2] - 2026-12-09
 

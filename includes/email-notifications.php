@@ -85,6 +85,17 @@ if ( blueworx_feature_enabled( 'emails' ) ) {
 }
 
 /**
+ * Stops the "Password Changed" email the admin gets when somebody resets a password.
+ *
+ * Core sends it to the site's admin address every time a person finishes a
+ * password reset. Only that copy goes: the email with the reset link, which the
+ * person needs to get back in, is never touched.
+ */
+if ( blueworx_feature_enabled( 'password_reset_emails' ) ) {
+	remove_action( 'after_password_reset', 'wp_password_change_notification' );
+}
+
+/**
  * Names the sender after the site rather than "WordPress".
  *
  * Only the default name is replaced. A plugin or a form that sets a sender

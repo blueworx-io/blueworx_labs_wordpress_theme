@@ -265,6 +265,13 @@ function blueworx_get_feature_definitions() {
 			'detail'      => null,
 			'guide'       => false,
 		),
+		'password_reset_emails' => array(
+			'label'       => __( 'Password reset admin emails stopped', 'blueworx-labs-wordpress' ),
+			'description' => __( 'Stops the "Password Changed" email the site admin gets each time someone resets their password. The email with the reset link, which the person needs, still goes to them.', 'blueworx-labs-wordpress' ),
+			'section'     => 'notifications',
+			'detail'      => null,
+			'guide'       => false,
+		),
 		'email_sender'          => array(
 			'label'       => __( 'Emails named after the site', 'blueworx-labs-wordpress' ),
 			'description' => __( 'Emails the site sends show the site title as the sender instead of "WordPress". A plugin that sets its own sender name is left alone.', 'blueworx-labs-wordpress' ),
