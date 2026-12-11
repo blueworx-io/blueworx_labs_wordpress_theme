@@ -8,12 +8,17 @@ Versions 1.x were the BlueWorx Labs | WordPress Enhancements plugin. Their
 history is in the plugin's own repository,
 [blueworx-io/blueworx_labs_wordpress](https://github.com/blueworx-io/blueworx_labs_wordpress/blob/main/CHANGELOG.md).
 
-## [2.33.0] - 2026-12-11
+## [2.34.0] - 2026-12-11
 
 ### Added
 - BlueWorx > Plugin check now lists the approved plugins a site doesn't have. Tick the ones it needs and press Install selected to install and switch them on. Paid plugins and our own are marked "Install by hand".
 - Hello Dolly, the sample plugin that comes with WordPress, is now removed automatically unless it is switched on.
 - Plugin check now approves every plugin of ours (named blueworx-...), as the approved list says. Clubhouse V1 is still flagged.
+
+## [2.33.0] - 2026-12-09
+
+### Added
+- New switch under Enhancements > Notifications & Cleanup: "Password reset admin emails stopped". When it is on, the site admin no longer gets a "Password Changed" email each time someone resets their password. The reset link email the person needs is not touched. On by default.
 
 ## [2.32.2] - 2026-12-09
 
