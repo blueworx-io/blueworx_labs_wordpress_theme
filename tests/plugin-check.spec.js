@@ -73,5 +73,56 @@ test.describe('Plugin check', () => {
     const row = page.locator('[data-testid="plugin-row"][data-slug="bw-test-unapproved"]');
     await expect(row).toContainText('Approved');
     await expect(row).not.toContainText('Not approved');
+    await expect(page.locator('[data-testid="missing-row"]')).toHaveCount(0);
+  });
+
+  test('a plugin approved by its name prefix is not flagged', async ({ page }) => {
+    fixture('prefix');
+    await login(page);
+    await page.goto(SCREEN);
+
+    const row = page.locator('[data-testid="plugin-row"][data-slug="bw-test-unapproved"]');
+    await expect(row).toContainText('Approved');
+    await expect(row).not.toContainText('Not approved');
+  });
+
+  test('approved plugins that are missing can be ticked and installed, and the rest say install by hand', async ({ page }) => {
+    fixture('missing');
+    await login(page);
+    await page.goto(SCREEN);
+
+    const card = page.locator('[data-testid="plugin-check-missing"]');
+    await expect(card).toContainText('BW Test Installable');
+    const byHand = card.locator('[data-testid="missing-row"][data-slug="bw-test-by-hand"]');
+    await expect(byHand).toContainText('Install by hand');
+    await expect(byHand.getByRole('checkbox')).toHaveCount(0);
+
+    await card.getByRole('checkbox', { name: 'BW Test Installable' }).check();
+    await card.getByRole('button', { name: 'Install selected' }).click();
+
+    await expect(page.getByText('Installed and switched on: BW Test Installable.')).toBeVisible();
+    const row = page.locator('[data-testid="plugin-row"][data-slug="bw-test-installable"]');
+    await expect(row).toContainText('4.5.6');
+    await expect(row).toContainText('Active');
+    await expect(card.locator('[data-slug="bw-test-installable"]')).toHaveCount(0);
+  });
+
+  test('pressing install with nothing ticked installs nothing', async ({ page }) => {
+    fixture('missing');
+    await login(page);
+    await page.goto(SCREEN);
+
+    await page.getByRole('button', { name: 'Install selected' }).click();
+    await expect(page.getByText('Nothing was ticked, so nothing was installed.')).toBeVisible();
+    await expect(page.locator('[data-testid="plugin-row"][data-slug="bw-test-installable"]')).toHaveCount(0);
+  });
+
+  test('Hello Dolly is removed when it is switched off', async ({ page }) => {
+    fixture('hello');
+    await login(page);
+    await page.goto('/wp-admin/index.php');
+
+    await page.goto(SCREEN);
+    await expect(page.locator('[data-testid="plugin-row"][data-slug="hello"]')).toHaveCount(0);
   });
 });
