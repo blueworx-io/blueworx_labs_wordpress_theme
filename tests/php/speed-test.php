@@ -1674,8 +1674,9 @@ check(
 );
 check( 'WooCommerce\'s recurring order sync is one of its own jobs', substr_count( $all, "hook LIKE 'woocommerce\_custom\_orders\_table\_background\_sync" ), $selects );
 
-$wpdb                                                 = new Fake_Wpdb();
-$wpdb->batches                                        = array( array( 1, 2, 3 ) );
+$wpdb          = new Fake_Wpdb();
+$wpdb->batches = array( array( 1, 2, 3 ) );
+
 $GLOBALS['filters']['blueworx_cleanup_hook_prefixes'] = function () {
 	return array();
 };
