@@ -13,15 +13,21 @@ default. The plugin's list is read from its `main` branch on GitHub.
 It fails, naming each feature, when:
 
 - a feature is in the plugin and not in the theme;
-- a feature is in the theme and not in the plugin;
 - a feature is on by default in one and off in the other.
+
+Work goes one way. Everything in the plugin must also be in the theme, but a
+feature only in the theme is fine and never has to go back to the plugin.
+
+The list is read the way PHP reads it, so comments and quotes of any kind,
+and comment marks inside a feature's text, cannot hide a feature. An entry
+it cannot read (a name that is not plain text) stops the check and is named.
 
 ## Deliberate differences
 
-Write them in `feature-sync-allowed.json`, under `theme_only`, `plugin_only` or
+Write them in `feature-sync-allowed.json`, under `plugin_only` or
 `different_default`, each with a plain reason. An entry that is no longer a
 difference fails the check, so the list cannot go stale: take it out when the
-other side catches up.
+theme catches up.
 
 ## Running it
 

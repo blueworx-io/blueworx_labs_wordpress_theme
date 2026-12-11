@@ -1,19 +1,22 @@
 #!/usr/bin/env node
 /**
- * Fails when this theme's feature list differs from the Labs plugin's.
+ * Fails when the Labs plugin has a feature this theme is missing.
  *
- * The theme and the plugin are the same code under the same names, so a feature
- * in one and not the other is a site that behaves differently depending on which
- * of the two it runs. blueworx.io runs the theme and a speed feature went into
- * the plugin only; this check is what stops that happening twice.
+ * The theme and the plugin are the same code under the same names. Work goes one
+ * way: everything in the plugin must also be in the theme, but the theme may have
+ * features of its own that never go back to the plugin. blueworx.io runs the theme
+ * and a speed feature went into the plugin only; this check is what stops that
+ * happening twice.
  *
  * "Feature list" is the registry in includes/features.php: every key in
  * blueworx_get_feature_definitions(), and whether the key is on or off by
  * default. The plugin's copy is read from its main branch on GitHub.
  *
- * Deliberate differences are written down, with the reason, in
- * feature-sync-allowed.json. An entry that is no longer a difference fails too,
- * so the list cannot go stale.
+ * A feature in both must also be on or off by default in both. Deliberate
+ * differences (a plugin feature the theme leaves out, a different default) are
+ * written down, with the reason, in feature-sync-allowed.json. An entry that is
+ * no longer a difference fails too, so the list cannot go stale. Features only in
+ * the theme need no entry.
  *
  * Usage:
  *   node scripts/check-feature-sync.mjs
@@ -67,45 +70,243 @@ function defaultAsWordPressReadsIt(key, raw) {
 }
 
 /**
+ * Splits PHP source into the pieces the registry is read from.
+ *
+ * Strings are kept whole and comments are dropped, the way PHP reads them, so a
+ * comment mark inside a string (a description that mentions /docs/*) is just
+ * text, and a comment of any length, anywhere, hides nothing.
+ *
+ * @param {string} php PHP source.
+ * @returns {Array<{type: string, value: string, raw?: string, plain?: boolean}>} Strings, the marks ( ) [ ] { } , => and everything else as words.
+ */
+function tokenize(php) {
+  const tokens = [];
+  const stop = /[\s()[\]{},'"#]/;
+  let i = 0;
+
+  while (i < php.length) {
+    const c = php[i];
+
+    if (/\s/.test(c)) {
+      i += 1;
+    } else if (php.startsWith('/*', i)) {
+      const close = php.indexOf('*/', i + 2);
+
+      if (close < 0) {
+        throw new Error('a block comment in features.php is never closed');
+      }
+
+      i = close + 2;
+    } else if (php.startsWith('//', i) || c === '#') {
+      const close = php.indexOf('\n', i);
+
+      i = close < 0 ? php.length : close + 1;
+    } else if (c === "'" || c === '"') {
+      let j = i + 1;
+      let value = '';
+      // A double-quoted string with a $ in it is filled in when PHP runs.
+      let plain = true;
+
+      while (j < php.length && php[j] !== c) {
+        if (php[j] === '\\' && j + 1 < php.length) {
+          const next = php[j + 1];
+          const kept = c === "'" ? next === "'" || next === '\\' : next === '"' || next === '\\' || next === '$';
+
+          value += kept ? next : `\\${next}`;
+          j += 2;
+        } else {
+          plain = plain && !(c === '"' && php[j] === '$');
+          value += php[j];
+          j += 1;
+        }
+      }
+
+      if (j >= php.length) {
+        throw new Error('a string in features.php is never closed');
+      }
+
+      tokens.push({ type: 'string', value, plain, raw: php.slice(i, j + 1) });
+      i = j + 1;
+    } else if (php.startsWith('=>', i)) {
+      tokens.push({ type: 'mark', value: '=>' });
+      i += 2;
+    } else if ('()[]{},'.includes(c)) {
+      tokens.push({ type: 'mark', value: c });
+      i += 1;
+    } else {
+      if (php.startsWith('<<<', i)) {
+        throw new Error('features.php has a heredoc, which this check cannot read');
+      }
+
+      let j = i + 1;
+
+      while (j < php.length && !stop.test(php[j]) && !php.startsWith('=>', j) && !php.startsWith('/*', j) && !php.startsWith('//', j)) {
+        j += 1;
+      }
+
+      tokens.push({ type: 'word', value: php.slice(i, j) });
+      i = j;
+    }
+  }
+
+  return tokens;
+}
+
+const CLOSER = { '(': ')', '[': ']', '{': '}' };
+
+/**
+ * Finds where a bracket's partner is.
+ *
+ * @param {Array} tokens Tokens.
+ * @param {number} at Index of an opening ( [ or {.
+ * @returns {number} Index of the matching closer.
+ */
+function closing(tokens, at) {
+  let depth = 0;
+
+  for (let i = at; i < tokens.length; i += 1) {
+    if (tokens[i].type === 'mark' && CLOSER[tokens[i].value]) {
+      depth += 1;
+    } else if (tokens[i].type === 'mark' && Object.values(CLOSER).includes(tokens[i].value)) {
+      depth -= 1;
+
+      if (depth === 0) {
+        return i;
+      }
+    }
+  }
+
+  throw new Error('a bracket in features.php is never closed');
+}
+
+/**
+ * Where an array starts at a token: array( or [.
+ *
+ * @param {Array} tokens Tokens.
+ * @param {number} at Index.
+ * @returns {number} Index of its opening bracket, or -1 when no array starts there.
+ */
+function arrayOpener(tokens, at) {
+  const token = tokens[at];
+
+  if (token && token.type === 'word' && token.value.toLowerCase() === 'array' && tokens[at + 1] && tokens[at + 1].value === '(') {
+    return at + 1;
+  }
+
+  return token && token.type === 'mark' && token.value === '[' ? at : -1;
+}
+
+/**
+ * Splits an array's contents into its entries, at the commas of its own level.
+ *
+ * @param {Array} tokens Tokens.
+ * @param {number} open Index of the array's opening bracket.
+ * @returns {Array<Array>} Each entry's tokens; an empty trailing entry is left out.
+ */
+function entries(tokens, open) {
+  const end = closing(tokens, open);
+  const list = [];
+  let current = [];
+
+  for (let i = open + 1; i < end; i += 1) {
+    const token = tokens[i];
+
+    if (token.type === 'mark' && CLOSER[token.value]) {
+      const close = closing(tokens, i);
+
+      current.push(...tokens.slice(i, close + 1));
+      i = close;
+    } else if (token.type === 'mark' && token.value === ',') {
+      list.push(current);
+      current = [];
+    } else {
+      current.push(token);
+    }
+  }
+
+  if (current.length > 0) {
+    list.push(current);
+  }
+
+  return list;
+}
+
+/**
+ * Text of some tokens, for a message or for reading a default.
+ *
+ * @param {Array} tokens Tokens.
+ * @returns {string} Their PHP text, one space apart.
+ */
+function text(tokens) {
+  return tokens.map((token) => token.raw || token.value).join(' ');
+}
+
+/**
  * Reads the feature registry out of a features.php file.
+ *
+ * Reads the array blueworx_get_feature_definitions() returns the way PHP would:
+ * every entry of it is a feature, whatever its layout, quotes or comments. An
+ * entry that is not a plain 'name' => array( ... ) stops the check, naming it,
+ * rather than being skipped: a skipped feature is a difference the check cannot see.
  *
  * @param {string} source PHP source of includes/features.php.
  * @returns {Map<string, {label: string, def: string}>} Feature key to its label and default ('1' or '0').
  */
 export function parseFeatures(source) {
-  const start = source.indexOf('function blueworx_get_feature_definitions');
-  const end = source.indexOf('function blueworx_get_feature_default');
-  // Block comments are taken out first, however many lines they run over and wherever
-  // they sit (in front of a name, between it and the arrow), so what is left is what PHP runs.
-  const body = (start >= 0 ? source.slice(start, end > start ? end : undefined) : '').replace(/\/\*[\s\S]*?\*\//g, '');
+  const tokens = tokenize(source);
   const features = new Map();
-  // Each feature opens on a line of exactly two tabs: 'key' => array(  (a comment may follow).
-  const opener = /^\t\t *'([a-z0-9_]+)'\s*=>\s*array\([ \t]*(?:(?:\/\/|#)[^\n]*|\/\*[^\n]*\*\/[ \t]*)?$/gm;
-  const found = [...body.matchAll(opener)];
+  const named = tokens.findIndex(
+    (token, i) => token.type === 'word' && token.value === 'function' && tokens[i + 1] && tokens[i + 1].value === 'blueworx_get_feature_definitions'
+  );
 
-  // Anything at that level that starts a key but was not read above is a feature this
-  // check would silently skip, and a skipped feature is a difference it cannot see.
-  // So it stops and names it, rather than pass.
-  // Not tied to what follows the name: a comment between it and => is still an entry.
-  // A name may be in either kind of quotes.
-  const keyed = [...body.matchAll(/^(?:\t\t| {8}) *(?:'([^']+)'|"([^"]+)")/gm)].map((match) => match[1] || match[2]);
-  const read = new Set(found.map((match) => match[1]));
-  const unread = keyed.filter((key) => !read.has(key));
-
-  if (unread.length > 0) {
-    throw new Error(`the feature list has an entry this check cannot read: ${unread.join(', ')}. Write each one as '<key>' => array( on a line of its own (two tabs in), as the others are, or fix scripts/check-feature-sync.mjs.`);
+  if (named < 0) {
+    return features;
   }
 
-  found.forEach((match, i) => {
-    const block = body.slice(match.index, i + 1 < found.length ? found[i + 1].index : undefined);
-    const def = /^\t\t\t'default'\s*=>\s*(.+?)\s*,?\s*$/m.exec(block);
-    const label = /'label'\s*=>\s*__\(\s*'((?:[^'\\]|\\.)*)'/.exec(block);
+  const body = tokens.findIndex((token, i) => i > named && token.value === '{');
+  const bodyEnd = body < 0 ? -1 : closing(tokens, body);
+  let open = -1;
 
-    features.set(match[1], {
-      label: label ? label[1].replace(/\\'/g, "'") : match[1],
-      def: def ? defaultAsWordPressReadsIt(match[1], def[1]) : '1',
-    });
-  });
+  for (let i = body + 1; body >= 0 && i < bodyEnd && open < 0; i += 1) {
+    open = arrayOpener(tokens, i);
+  }
+
+  if (open < 0) {
+    return features;
+  }
+
+  for (const entry of entries(tokens, open)) {
+    const [key, arrow] = entry;
+    const valueOpen = arrayOpener(entry, 2);
+    const readable = key && key.type === 'string' && key.plain && /^[a-z0-9_]+$/.test(key.value) && arrow && arrow.value === '=>' && valueOpen >= 0 && closing(entry, valueOpen) === entry.length - 1;
+
+    if (!readable) {
+      throw new Error(`the feature list has an entry this check cannot read: ${text(entry.slice(0, 4))}. Write each one as '<key>' => array( ... ), as the others are, or fix scripts/check-feature-sync.mjs.`);
+    }
+
+    let label = key.value;
+    let def = '1';
+
+    for (const field of entries(entry, valueOpen)) {
+      if (field[0] && field[0].type === 'string' && field[1] && field[1].value === '=>') {
+        const value = field.slice(2);
+
+        if (field[0].value === 'default') {
+          def = defaultAsWordPressReadsIt(key.value, text(value));
+        } else if (field[0].value === 'label') {
+          const string = value.find((token) => token.type === 'string');
+
+          label = string ? string.value : label;
+        }
+      }
+    }
+
+    if (features.has(key.value)) {
+      throw new Error(`the feature list has ${key.value} twice.`);
+    }
+
+    features.set(key.value, { label, def });
+  }
 
   return features;
 }
@@ -113,19 +314,20 @@ export function parseFeatures(source) {
 /**
  * Compares the two lists against the written list of deliberate differences.
  *
+ * One way only: a feature the theme has and the plugin does not is fine.
+ *
  * @param {Map} theme   The theme's features.
  * @param {Map} plugin  The plugin's features.
- * @param {object} allowed Deliberate differences: theme_only, plugin_only, different_default, each key to a reason.
+ * @param {object} allowed Deliberate differences: plugin_only, different_default, each key to a reason.
  * @returns {string[]} One plain sentence per problem; empty when the two are in sync.
  */
 export function compareFeatures(theme, plugin, allowed = {}) {
   const problems = [];
-  const themeOnly = allowed.theme_only || {};
   const pluginOnly = allowed.plugin_only || {};
   const differentDefault = allowed.different_default || {};
   const name = (map, key) => `${key} ("${map.get(key).label}")`;
 
-  const actual = { theme_only: new Set(), plugin_only: new Set(), different_default: new Set() };
+  const actual = { plugin_only: new Set(), different_default: new Set() };
 
   for (const key of plugin.keys()) {
     if (!theme.has(key)) {
@@ -135,21 +337,9 @@ export function compareFeatures(theme, plugin, allowed = {}) {
     }
   }
 
-  for (const key of theme.keys()) {
-    if (!plugin.has(key)) {
-      actual.theme_only.add(key);
-    }
-  }
-
   for (const key of actual.plugin_only) {
     if (!pluginOnly[key]) {
       problems.push(`In the plugin but missing from the theme: ${name(plugin, key)}. Copy it across, or list it under "plugin_only" in feature-sync-allowed.json with the reason.`);
-    }
-  }
-
-  for (const key of actual.theme_only) {
-    if (!themeOnly[key]) {
-      problems.push(`In the theme but missing from the plugin: ${name(theme, key)}. Add it to the plugin, or list it under "theme_only" in feature-sync-allowed.json with the reason.`);
     }
   }
 
@@ -163,7 +353,7 @@ export function compareFeatures(theme, plugin, allowed = {}) {
 
   // An entry that no longer describes a real difference is clutter that hides the
   // next real one, so it fails until it is taken out.
-  const lists = { theme_only: themeOnly, plugin_only: pluginOnly, different_default: differentDefault };
+  const lists = { plugin_only: pluginOnly, different_default: differentDefault };
 
   for (const [list, entries] of Object.entries(lists)) {
     for (const [key, reason] of Object.entries(entries)) {
@@ -241,12 +431,12 @@ async function main() {
   const problems = compareFeatures(theme, plugin, allowed);
 
   if (problems.length > 0) {
-    console.error(`feature-sync FAILED — the theme and the plugin do not have the same features (${problems.length}):`);
+    console.error(`feature-sync FAILED — the theme is behind the plugin (${problems.length}):`);
     problems.forEach((problem) => console.error(`  - ${problem}`));
     process.exit(1);
   }
 
-  console.log(`feature-sync passed — the theme and the plugin have the same ${plugin.size} features (plus the deliberate differences written down).`);
+  console.log(`feature-sync passed — the theme has all ${plugin.size} of the plugin's features (plus the deliberate differences written down).`);
 }
 
 if (process.argv[1] && resolve(fileURLToPath(import.meta.url)) === resolve(process.argv[1])) {

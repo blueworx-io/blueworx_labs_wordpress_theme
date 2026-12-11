@@ -1,11 +1,5 @@
 {
-  "_about": "Differences between the theme's feature list and the Labs plugin's that are deliberate. Each one needs a reason. An entry that is no longer a difference fails the check, so take it out when the other side catches up. Read by scripts/check-feature-sync.mjs.",
-  "theme_only": {
-    "user_export": "In the theme only for now. Luke to decide whether the plugin gets it.",
-    "seo": "In the theme only for now. Luke to decide whether the plugin gets it.",
-    "cookie_consent": "In the theme only for now. Luke to decide whether the plugin gets it.",
-    "site_styles": "The theme's own look on public pages. A plugin has no public pages to style."
-  },
+  "_about": "Plugin features the theme deliberately leaves out, or gives a different default. Each one needs a reason. An entry that is no longer a difference fails the check, so take it out when the theme catches up. Features only in the theme need no entry: theme-only work never has to go back to the plugin. Read by scripts/check-feature-sync.mjs.",
   "plugin_only": {},
   "different_default": {}
 }

@@ -54,6 +54,11 @@ function blueworx_weekly_schedule( $schedules ) {
  * and their history and failure logs are what a store owner reads when something
  * goes wrong.
  *
+ * wc_run_batch_process is WooCommerce's shared batch runner, which other plugins
+ * use too: it is only ever matched for WooCommerce's own processors (see
+ * blueworx_cleanup_action_scheduler()). Take it out of the list to leave every
+ * batch job alone.
+ *
  * @return string[] Hook name starts.
  */
 function blueworx_cleanup_hook_prefixes() {
@@ -62,9 +67,11 @@ function blueworx_cleanup_hook_prefixes() {
 		array(
 			'wc-admin_',
 			'wc_schedule_pending_batch_processes',
+			'wc_run_batch_process',
 			'woocommerce_run_update_callback',
 			'woocommerce_deliver_webhook_async',
 			'woocommerce_cancel_unpaid_orders',
+			'woocommerce_custom_orders_table_background_sync',
 			'woocommerce_cleanup_',
 			'woocommerce_scheduled_sales',
 			'woocommerce_tracker_send_event',
@@ -160,16 +167,21 @@ function blueworx_cleanup_action_scheduler( $deadline ) {
 		$mine_sql = array();
 
 		foreach ( blueworx_cleanup_hook_prefixes() as $prefix ) {
+			// WooCommerce's batch runner is shared: other plugins hand it their own
+			// processors, and the job's arguments are the processor's class name, saved
+			// as JSON. Only a job for a class in WooCommerce's own namespace is this
+			// clear-out's: Automattic\WooCommerce\ exactly, so neither
+			// Automattic\WooCommerce_Subscriptions nor Acme\Automattic\WooCommerce is.
+			if ( 'wc_run_batch_process' === $prefix ) {
+				$mine_sql[] = '( hook = %s AND args LIKE %s )';
+				$mine[]     = $prefix;
+				$mine[]     = $wpdb->esc_like( substr( (string) wp_json_encode( array( 'Automattic\\WooCommerce\\' ) ), 0, -2 ) ) . '%';
+				continue;
+			}
+
 			$mine[]     = $wpdb->esc_like( $prefix ) . '%';
 			$mine_sql[] = 'hook LIKE %s';
 		}
-
-		// WooCommerce's batch runner (wc_run_batch_process) is shared: other plugins hand
-		// it their own processors, and the job carries the processor's name. Only a job
-		// for one of WooCommerce's own processors is this clear-out's.
-		$mine_sql[] = '( hook = %s AND args LIKE %s )';
-		$mine[]     = 'wc_run_batch_process';
-		$mine[]     = '%' . $wpdb->esc_like( 'Automattic' ) . '%' . $wpdb->esc_like( 'WooCommerce' ) . '%';
 
 		$own_groups = $has_groups ? blueworx_cleanup_groups() : array();
 

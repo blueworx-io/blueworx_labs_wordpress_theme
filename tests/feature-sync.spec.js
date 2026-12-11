@@ -91,15 +91,23 @@ test.describe('Theme and plugin feature lists', () => {
     expect(output).toContain('Slow-page log');
   });
 
-  test('fail, naming the feature, when the plugin loses one', ({}, testInfo) => {
+  test('pass when the theme has a feature the plugin does not: theme-only work never has to go back', ({}, testInfo) => {
     const broken = testInfo.outputPath('plugin-without-pagespeed.php');
+    const allowed = testInfo.outputPath('no-theme-only-list.json');
+    const base = JSON.parse(readFileSync('feature-sync-allowed.json', 'utf8'));
 
+    delete base.theme_only;
+    writeFileSync(allowed, JSON.stringify(base));
     writeFileSync(broken, withoutFeature(readFileSync(PLUGIN_COPY, 'utf8'), 'pagespeed'));
 
-    const { status, output } = runCheck(['--plugin-file', broken]);
+    const { status, output } = runCheck(['--plugin-file', broken, '--allowed', allowed]);
 
-    expect(status, output).toBe(1);
-    expect(output).toContain('In the theme but missing from the plugin: pagespeed');
+    expect(output, output).toContain('feature-sync passed');
+    expect(status, output).toBe(0);
+  });
+
+  test('the theme-only features need no list of their own', () => {
+    expect(JSON.parse(readFileSync('feature-sync-allowed.json', 'utf8'))).not.toHaveProperty('theme_only');
   });
 
   test('fail when one is on by default in the theme and off in the plugin', ({}, testInfo) => {
@@ -154,7 +162,7 @@ test.describe('Theme and plugin feature lists', () => {
     expect(output).toContain('missing from the theme');
   });
 
-  test('an entry the check cannot read stops it, and is named, instead of being skipped', ({}, testInfo) => {
+  test('a feature written on one line is still read, and found missing', ({}, testInfo) => {
     const changed = testInfo.outputPath('plugin-with-an-odd-feature.php');
     const source = readFileSync(PLUGIN_COPY, 'utf8');
     const at = source.indexOf("\t\t'probe_block'");
@@ -164,8 +172,23 @@ test.describe('Theme and plugin feature lists', () => {
 
     const { status, output } = runCheck(['--plugin-file', changed]);
 
-    expect(status, output).toBe(2);
+    expect(status, output).toBe(1);
     expect(output).toContain('odd_one');
+    expect(output).toContain('missing from the theme');
+  });
+
+  test('an entry whose name is not plain text stops the check, and is named, instead of being skipped', ({}, testInfo) => {
+    const changed = testInfo.outputPath('plugin-with-a-constant-name.php');
+    const source = readFileSync(PLUGIN_COPY, 'utf8');
+    const at = source.indexOf("\t\t'probe_block'");
+    const added = "\t\tBLUEWORX_ODD_KEY => array(\n\t\t\t'label' => __( 'Odd', 'blueworx-labs-wordpress' ),\n\t\t),\n";
+
+    writeFileSync(changed, source.slice(0, at) + added + source.slice(at));
+
+    const { status, output } = runCheck(['--plugin-file', changed]);
+
+    expect(status, output).toBe(2);
+    expect(output).toContain('BLUEWORX_ODD_KEY');
     expect(output).toContain('cannot read');
   });
 
@@ -194,6 +217,8 @@ test.describe('Theme and plugin feature lists', () => {
       ['in-front-of-the-name', "\t\t/* note */ 'sneaky_one' => array("],
       ['two-lines-in-front', "\t\t/* a note\n\t\t that runs on */ 'sneaky_one' => array("],
       ['own-doc-block', "\t\t/**\n\t\t * A note.\n\t\t */\n\t\t'sneaky_one' => array("],
+      ['two-lines-then-a-tab', "\t\t/* a note\n\t\t that runs on */\t'sneaky_one' => array("],
+      ['two-lines-then-a-new-line', "\t\t/* a note\n\t\t that runs on */\n\t\t\t'sneaky_one' => array("],
     ];
 
     for (const [file, opening] of openings) {
@@ -205,18 +230,52 @@ test.describe('Theme and plugin feature lists', () => {
     }
   });
 
-  test('a name the check cannot read stops it, and is named, instead of being skipped', ({}, testInfo) => {
+  test('a name in double quotes, or with a line comment before the arrow, is still read, and found missing', ({}, testInfo) => {
     const openings = [
       ['double-quotes', "\t\t\"sneaky_two\" => array("],
       ['line-comment-before-the-arrow', "\t\t'sneaky_two' // note\n\t\t\t=> array("],
+      ['hash-comment-before-the-arrow', "\t\t'sneaky_two' # note\n\t\t\t=> ["],
     ];
 
     for (const [file, opening] of openings) {
       const { status, output } = withAddedFeature(file, opening, testInfo);
 
-      expect(status, `${file}: ${output}`).toBe(2);
+      expect(status, `${file}: ${output}`).toBe(1);
       expect(output, file).toContain('sneaky_two');
+      expect(output, file).toContain('missing from the theme');
     }
+  });
+
+  test('comment markers inside a feature\'s text are text, and hide nothing', ({}, testInfo) => {
+    const changed = testInfo.outputPath('plugin-with-comment-marks-in-text.php');
+    const source = readFileSync(PLUGIN_COPY, 'utf8');
+    const at = source.indexOf("\t\t'probe_block'");
+    const added = [
+      "\t\t'first_marked' => array(",
+      "\t\t\t'label'       => __( 'Marked one', 'blueworx-labs-wordpress' ),",
+      "\t\t\t'description' => __( 'See /docs/* for the pages // and # are fine here too.', 'blueworx-labs-wordpress' ),",
+      '\t\t),',
+      "\t\t'hidden_between' => array(",
+      "\t\t\t'label'   => __( 'Hidden between', 'blueworx-labs-wordpress' ),",
+      "\t\t\t'default' => '1',",
+      '\t\t),',
+      "\t\t'second_marked' => array(",
+      "\t\t\t'label'       => __( \"Marked two, it's */checkout\", 'blueworx-labs-wordpress' ),",
+      '\t\t),',
+      '',
+    ].join('\n');
+
+    writeFileSync(changed, source.slice(0, at) + added + source.slice(at));
+
+    const { status, output } = runCheck(['--plugin-file', changed]);
+
+    expect(status, output).toBe(1);
+
+    for (const key of ['first_marked', 'hidden_between', 'second_marked']) {
+      expect(output, key).toContain(key);
+    }
+
+    expect(output).toContain("Marked two, it's */checkout");
   });
 
   test('a default written as a bare 0 counts as off, as WordPress reads it', ({}, testInfo) => {
@@ -256,7 +315,7 @@ test.describe('Theme and plugin feature lists', () => {
     const allowed = testInfo.outputPath('stale.json');
     const base = JSON.parse(readFileSync('feature-sync-allowed.json', 'utf8'));
 
-    writeFileSync(allowed, JSON.stringify({ ...base, theme_only: { ...base.theme_only, login: 'Not a difference at all.' } }));
+    writeFileSync(allowed, JSON.stringify({ ...base, plugin_only: { ...base.plugin_only, login: 'Not a difference at all.' } }));
 
     const { status, output } = runCheck(['--plugin-file', PLUGIN_COPY, '--allowed', allowed]);
 

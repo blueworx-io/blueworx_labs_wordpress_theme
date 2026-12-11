@@ -1596,7 +1596,9 @@ class Fake_Wpdb {
 		}
 		$query = str_replace( array( '%s', '%d' ), '?', $query );
 		foreach ( $args as $arg ) {
-			$query = preg_replace( '/\?/', is_int( $arg ) ? (string) $arg : "'" . $arg . "'", $query, 1 );
+			$value = is_int( $arg ) ? (string) $arg : "'" . $arg . "'";
+			$at    = strpos( $query, '?' );
+			$query = false === $at ? $query : substr_replace( $query, $value, $at, 1 ); // Not preg_replace: it would halve the backslashes in the value.
 		}
 		return $query;
 	}
@@ -1631,7 +1633,66 @@ check( 'the count is of jobs', $result['jobs'], 6 );
 check( 'expired sessions are removed', false !== strpos( $all, 'DELETE FROM wp_woocommerce_sessions WHERE session_expiry <' ), true );
 $selects = substr_count( $all, 'SELECT action_id' );
 check( 'every selection is limited to the jobs WooCommerce names for itself, by hook or group', array( $selects > 0, substr_count( $all, "hook LIKE 'wc-admin" ), substr_count( $all, "hook LIKE 'woocommerce\_cancel\_unpaid\_orders" ), substr_count( $all, "slug IN ('woocommerce-db-updates','wc-admin-data','woocommerce-webhooks')" ) ), array( true, $selects, $selects, $selects ) );
-check( 'the shared batch runner is taken only for WooCommerce processors, not another plugin processor', array( substr_count( $all, "hook = 'wc_run_batch_process' AND args LIKE '%Automattic%WooCommerce%'" ), false !== strpos( $all, "LIKE 'wc\_run\_batch\_process" ), false !== strpos( $all, "'wc_batch_processes'" ) ), array( $selects, false, false ) );
+check( 'the shared batch runner is taken only for WooCommerce processors, not another plugin processor', array( substr_count( $all, "( hook = 'wc_run_batch_process' AND args LIKE " ), false !== strpos( $all, "LIKE 'wc\_run\_batch\_process" ), false !== strpos( $all, "'wc_batch_processes'" ) ), array( $selects, false, false ) );
+
+/**
+ * Whether a LIKE pattern, as MySQL reads it, matches a value.
+ *
+ * @param string $pattern LIKE pattern, backslash as the escape.
+ * @param string $value   Column value.
+ * @return bool True on a match.
+ */
+function like_matches( $pattern, $value ) {
+	$regex = '';
+	$count = strlen( $pattern );
+	for ( $i = 0; $i < $count; $i++ ) {
+		$char = $pattern[ $i ];
+		if ( '\\' === $char && $i + 1 < $count ) {
+			$regex .= preg_quote( $pattern[ ++$i ], '/' );
+		} elseif ( '%' === $char ) {
+			$regex .= '.*';
+		} elseif ( '_' === $char ) {
+			$regex .= '.';
+		} else {
+			$regex .= preg_quote( $char, '/' );
+		}
+	}
+	return 1 === preg_match( '/^' . $regex . '$/s', $value );
+}
+
+preg_match( "/hook = 'wc_run_batch_process' AND args LIKE '([^']*)'/", $all, $batch );
+$batch_pattern = isset( $batch[1] ) ? $batch[1] : '';
+check(
+	'a batch job is taken for WooCommerce\'s own processors only, not for another plugin whose name merely contains Automattic and WooCommerce',
+	array(
+		like_matches( $batch_pattern, wp_json_encode( array( 'Automattic\\WooCommerce\\Internal\\DataStores\\Orders\\DataSynchronizer' ) ) ),
+		like_matches( $batch_pattern, wp_json_encode( array( 'Automattic\\WooCommerce_Subscriptions\\Internal\\Renewals' ) ) ),
+		like_matches( $batch_pattern, wp_json_encode( array( 'Acme\\Automattic\\WooCommerce\\Feed' ) ) ),
+		like_matches( $batch_pattern, wp_json_encode( array( 'Automattic_Partner\\WooCommerce\\Feed' ) ) ),
+	),
+	array( true, false, false, false )
+);
+check( 'WooCommerce\'s recurring order sync is one of its own jobs', substr_count( $all, "hook LIKE 'woocommerce\_custom\_orders\_table\_background\_sync" ), $selects );
+
+$wpdb                                                 = new Fake_Wpdb();
+$wpdb->batches                                        = array( array( 1, 2, 3 ) );
+$GLOBALS['filters']['blueworx_cleanup_hook_prefixes'] = function () {
+	return array();
+};
+$GLOBALS['filters']['blueworx_cleanup_groups']        = function () {
+	return array();
+};
+$result = blueworx_cleanup_action_scheduler( microtime( true ) + 20 );
+check( 'with both lists emptied by their filters, no job at all is selected or removed, batch jobs included', array( implode( "\n", $wpdb->queries ), $result['deleted'] ), array( '', 0 ) );
+unset( $GLOBALS['filters']['blueworx_cleanup_hook_prefixes'], $GLOBALS['filters']['blueworx_cleanup_groups'] );
+$GLOBALS['filters']['blueworx_cleanup_hook_prefixes'] = function ( $prefixes ) {
+	return array_values( array_diff( $prefixes, array( 'wc_run_batch_process' ) ) );
+};
+$wpdb = new Fake_Wpdb();
+blueworx_cleanup_action_scheduler( microtime( true ) + 20 );
+check( 'and taking the batch runner out of the list leaves batch jobs alone', strpos( implode( "\n", $wpdb->queries ), 'wc_run_batch_process' ), false );
+unset( $GLOBALS['filters']['blueworx_cleanup_hook_prefixes'] );
+
 check( 'a start that other plugins share (woocommerce_, wc_) is not enough: Subscriptions and product feeds keep their history', array( false !== strpos( $all, "LIKE 'woocommerce\_%'" ), false !== strpos( $all, "LIKE 'wc\_%'" ), false !== strpos( $all, "LIKE 'woocommerce_%'" ), false !== strpos( $all, "LIKE 'wc_%'" ) ), array( false, false, false, false ) );
 check( 'a site can add the start of its own jobs', in_array( 'my_jobs_', blueworx_cleanup_hook_prefixes(), true ), false );
 $GLOBALS['filters']['blueworx_cleanup_hook_prefixes'] = function ( $prefixes ) {
