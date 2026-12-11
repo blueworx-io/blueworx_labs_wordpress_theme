@@ -233,10 +233,12 @@ function blueworx_cache_setup_rows() {
 	$state    = $messages[ blueworx_object_cache_pro_site_state() ];
 	$ocp      = blueworx_ds_badge( $state[0], $state[1], true ) . '<p class="bw-field__help">' . esc_html( $state[2] ) . '</p>';
 
-	return array(
-		__( 'Breeze', 'blueworx-labs-wordpress' )           => $breeze,
-		__( 'Object Cache Pro', 'blueworx-labs-wordpress' ) => $ocp,
-	);
+	$rows = array();
+
+	$rows[ __( 'Breeze', 'blueworx-labs-wordpress' ) ]           = $breeze;
+	$rows[ __( 'Object Cache Pro', 'blueworx-labs-wordpress' ) ] = $ocp;
+
+	return $rows;
 }
 
 if ( blueworx_feature_enabled( 'cache_setup' ) ) {
