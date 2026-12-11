@@ -198,6 +198,7 @@ const FEATURE_SECTIONS = {
   sso: 'security',
   support_access: 'security',
   mcp: 'security',
+  plugin_mcp: 'security',
   user_roles: 'security',
   user_export: 'security',
   view_as_role: 'security',
@@ -226,12 +227,15 @@ const FEATURE_SECTIONS = {
   profile_cleanup: 'notifications',
   cache_auto: 'performance',
   cache_manual: 'performance',
+  cache_setup: 'performance',
   menu_editor: 'admin_menu',
   admin_theme: 'appearance',
   admin_bar: 'appearance',
   display_names: 'appearance',
   dashboard_widgets: 'appearance',
   site_styles: 'appearance',
+  plugin_marketing: 'appearance',
+  editor_menu: 'appearance',
   store_pages: 'store',
 };
 

@@ -99,6 +99,13 @@ function blueworx_get_feature_definitions() {
 			'default'     => '0',
 			'guide'       => false,
 		),
+		'plugin_mcp'            => array(
+			'label'       => __( 'AI access to plugins', 'blueworx-labs-wordpress' ),
+			'description' => __( 'Keeps the MCP settings of SureCart, SureForms, SureRank, SureCookie and LatePoint switched on, so an AI agent can work in those parts of the site too. Administrators only: everyone else is turned away, whatever the plugin allows.', 'blueworx-labs-wordpress' ),
+			'section'     => 'security',
+			'detail'      => null,
+			'guide'       => false,
+		),
 		'user_roles'            => array(
 			'label'       => __( 'Flexible user roles', 'blueworx-labs-wordpress' ),
 			'description' => __( 'Lists roles alphabetically on the add-user and edit-user screens, and lets one user hold more than one role at a time.', 'blueworx-labs-wordpress' ),
@@ -308,6 +315,13 @@ function blueworx_get_feature_definitions() {
 			'section'     => 'performance',
 			'detail'      => 'cache_manual',
 		),
+		'cache_setup'           => array(
+			'label'       => __( 'Cache setup', 'blueworx-labs-wordpress' ),
+			'description' => __( 'Sets Breeze to the BlueWorx standard the first time an administrator opens the dashboard, so no site needs setting up by hand. The Cache page also says what Object Cache Pro still needs.', 'blueworx-labs-wordpress' ),
+			'section'     => 'performance',
+			'detail'      => null,
+			'guide'       => false,
+		),
 		'menu_editor'           => array(
 			'label'       => __( 'Menu editor', 'blueworx-labs-wordpress' ),
 			'description' => __( 'Lets you reorder menu items, hide them, or move them into More.', 'blueworx-labs-wordpress' ),
@@ -347,6 +361,20 @@ function blueworx_get_feature_definitions() {
 			'description' => __( 'Removes the dashboard panels you never use, rather than just hiding them behind Screen Options where they come back.', 'blueworx-labs-wordpress' ),
 			'section'     => 'appearance',
 			'detail'      => 'dashboard_widgets',
+			'guide'       => false,
+		),
+		'plugin_marketing'      => array(
+			'label'       => __( 'Hide plugin sales notices', 'blueworx-labs-wordpress' ),
+			'description' => __( 'Takes review requests, sale banners and Upgrade to Pro links from the approved plugins off the dashboard and the Plugins page. Errors and update warnings still show.', 'blueworx-labs-wordpress' ),
+			'section'     => 'appearance',
+			'detail'      => null,
+			'guide'       => false,
+		),
+		'editor_menu'           => array(
+			'label'       => __( 'Admin menu while editing', 'blueworx-labs-wordpress' ),
+			'description' => __( 'Keeps the admin menu on screen while a page or post is being edited, instead of the editor going full-screen.', 'blueworx-labs-wordpress' ),
+			'section'     => 'appearance',
+			'detail'      => null,
 			'guide'       => false,
 		),
 		'store_pages'           => array(

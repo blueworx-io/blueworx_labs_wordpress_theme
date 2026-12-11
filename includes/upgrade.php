@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * @return int Current migration version.
  */
 function blueworx_get_labs_db_version() {
-	return 16;
+	return 17;
 }
 
 /**
@@ -370,6 +370,28 @@ function blueworx_migrate_admin_menu_groups() {
 		if ( $cleaned !== $order ) {
 			update_option( 'blueworx_admin_menu_order', $cleaned );
 		}
+	}
+}
+
+/**
+ * Moves plugin menus saved in Custom Content or Overview into Features.
+ *
+ * Only touches a site that has saved sections at all. See
+ * blueworx_admin_menu_groups_move_plugins_to_features().
+ *
+ * @return void
+ */
+function blueworx_migrate_admin_menu_features_group() {
+	$saved = get_option( 'blueworx_admin_menu_groups', null );
+
+	if ( ! is_array( $saved ) || empty( $saved ) || ! function_exists( 'blueworx_admin_menu_groups_move_plugins_to_features' ) ) {
+		return;
+	}
+
+	$moved = blueworx_admin_menu_groups_move_plugins_to_features( $saved );
+
+	if ( $moved !== $saved ) {
+		update_option( 'blueworx_admin_menu_groups', $moved );
 	}
 }
 
@@ -796,6 +818,10 @@ function blueworx_run_pending_labs_migrations() {
 	// pages, a site that ran before gets drafts.
 	if ( $stored_version < 16 ) {
 		blueworx_migrate_legal_pages();
+	}
+
+	if ( $stored_version < 17 ) {
+		blueworx_migrate_admin_menu_features_group();
 	}
 
 	update_option( 'blueworx_labs_db_version', $current_version );

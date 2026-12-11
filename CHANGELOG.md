@@ -8,6 +8,18 @@ Versions 1.x were the BlueWorx Labs | WordPress Enhancements plugin. Their
 history is in the plugin's own repository,
 [blueworx-io/blueworx_labs_wordpress](https://github.com/blueworx-io/blueworx_labs_wordpress/blob/main/CHANGELOG.md).
 
+## [2.34.0] - 2026-12-11
+
+### Added
+- The admin menu has a new Features section, between Content and Site, holding every plugin's own screens: Commerce, Bookings, Forms Builder, SureRank, Clubhouse and the rest.
+- Review requests, sale banners and "Upgrade to Pro" links from the approved plugins no longer show in the dashboard or on the Plugins page. Errors and update warnings still do. Switch: Enhancements > Appearance, "Hide plugin sales notices".
+- Breeze is set to the BlueWorx standard the first time an administrator opens the dashboard: page cache on, nothing cached for anyone signed in, Varnish cleared along with it. The Cache page shows this, and what Object Cache Pro still needs (a licence token and Redis).
+- The page and post editor no longer goes full-screen, so the admin menu stays on screen while editing.
+- AI agents connected over MCP can use SureCart, SureForms, SureRank, SureCookie and LatePoint: their own MCP settings stay switched on. Administrators only.
+
+### Fixed
+- The Custom Content heading could disappear: core's hidden Links menu was taking it.
+
 ## [2.33.0] - 2026-12-09
 
 ### Added

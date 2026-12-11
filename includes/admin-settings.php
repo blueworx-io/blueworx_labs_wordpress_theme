@@ -1488,6 +1488,14 @@ function blueworx_render_cache_page() {
 					'footer' => $footer,
 				)
 			)
+			. ( blueworx_feature_enabled( 'cache_setup' ) && function_exists( 'blueworx_cache_setup_rows' )
+				? blueworx_ds_card(
+					array(
+						'title' => __( 'Cache setup', 'blueworx-labs-wordpress' ),
+						'body'  => '<div data-testid="bw-cache-setup">' . blueworx_ds_description_list( blueworx_cache_setup_rows() ) . '</div>',
+					)
+				)
+				: '' )
 			. blueworx_ds_notice(
 				array(
 					'tone' => 'info',

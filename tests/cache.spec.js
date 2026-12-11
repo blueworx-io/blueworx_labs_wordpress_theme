@@ -93,7 +93,8 @@ test.describe('BlueWorx cache screen', () => {
     await login(page);
     await page.goto(CACHE_PATH);
 
-    await expect(page.locator('.bw-admin .bw-card')).toHaveCount(1);
+    // Status, and Cache setup (Breeze and Object Cache Pro).
+    await expect(page.locator('.bw-admin .bw-card')).toHaveCount(2);
     // The screen this replaced was a .form-table of read-only rows.
     await expect(page.locator('.bw-admin table.form-table')).toHaveCount(0);
   });

@@ -1,0 +1,96 @@
+<?php
+/**
+ * The approved plugins' own MCP switches are on, and only administrators get through.
+ *
+ * Run with: php tests/php/plugin-mcp-test.php
+ *
+ * @package BlueWorxLabs
+ */
+
+// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals
+// phpcs:disable Squiz.Commenting.FunctionComment.Missing -- Test stubs mirror core signatures.
+// phpcs:disable Generic.CodeAnalysis.UnusedFunctionParameter
+
+require __DIR__ . '/stubs.php';
+
+function blueworx_feature_enabled( $key ) {
+	return true;
+}
+function add_filter( $hook, $callback, $priority = 10, $args = 1 ) {}
+function add_action( $hook, $callback, $priority = 10, $args = 1 ) {}
+$GLOBALS['is_admin'] = false;
+function current_user_can( $cap ) {
+	return $GLOBALS['is_admin'] && 'manage_options' === $cap;
+}
+
+require __DIR__ . '/../../includes/plugin-mcp.php';
+
+echo "Switches kept in WordPress options\n";
+$options = blueworx_plugin_mcp_option_switches();
+check( 'SureCart abilities', in_array( 'surecart_mcp_abilities_enabled', $options, true ), true );
+check( 'SureCart edit abilities', in_array( 'surecart_mcp_edit_abilities_enabled', $options, true ), true );
+check( 'SureForms abilities', in_array( 'srfm_abilities_api', $options, true ), true );
+check( 'SureForms edit abilities', in_array( 'srfm_abilities_api_edit', $options, true ), true );
+check( 'SureForms MCP server', in_array( 'srfm_mcp_server', $options, true ), true );
+
+echo "\nSwitches the plugins ask through a filter\n";
+$filters = blueworx_plugin_mcp_filter_switches();
+check( 'SureRank abilities', in_array( 'surerank_abilities_api_enabled', $filters, true ), true );
+check( 'SureRank MCP server', in_array( 'surerank_mcp_server_enabled', $filters, true ), true );
+check( 'SureCookie abilities', in_array( 'surecookie_abilities_api_enabled', $filters, true ), true );
+
+echo "\nLatePoint keeps its own settings table\n";
+check(
+	'abilities, edit, delete and MCP server',
+	blueworx_plugin_mcp_latepoint_settings(),
+	array( 'latepoint_abilities_api', 'latepoint_abilities_api_edit', 'latepoint_abilities_api_delete', 'latepoint_mcp_server' )
+);
+
+echo "\nSureForms' settings screen shows them on too\n";
+$grouped = blueworx_plugin_mcp_sureforms_grouped(
+	array(
+		'srfm_abilities_api' => false,
+		'other'              => 'x',
+	)
+);
+check( 'all four on', $grouped['srfm_abilities_api'] && $grouped['srfm_abilities_api_edit'] && $grouped['srfm_abilities_api_delete'] && $grouped['srfm_mcp_server'], true );
+check( 'anything else kept', $grouped['other'], 'x' );
+check( 'nothing saved yet', blueworx_plugin_mcp_sureforms_grouped( false )['srfm_mcp_server'], true );
+
+echo "\nWhose abilities are fenced to administrators\n";
+check( 'SureCart', blueworx_is_plugin_ability( 'surecart/create-product' ), true );
+check( 'SureForms', blueworx_is_plugin_ability( 'sureforms/create-form' ), true );
+check( 'SureRank', blueworx_is_plugin_ability( 'surerank/get-robots-txt' ), true );
+check( 'SureCookie', blueworx_is_plugin_ability( 'surecookie/site-health' ), true );
+check( 'LatePoint', blueworx_is_plugin_ability( 'latepoint/list-bookings' ), true );
+check( 'WordPress core is not ours to fence', blueworx_is_plugin_ability( 'core/get-site-info' ), false );
+
+echo "\nOnly administrators get through\n";
+$args                = blueworx_admin_only_plugin_ability_args(
+	array(
+		'label'               => 'x',
+		'permission_callback' => static function () {
+			return true;
+		},
+	),
+	'surecart/create-product'
+);
+$GLOBALS['is_admin'] = false;
+check( 'someone else is turned away', call_user_func( $args['permission_callback'] ), false );
+$GLOBALS['is_admin'] = true;
+check( 'an administrator gets through', call_user_func( $args['permission_callback'] ), true );
+
+$own = blueworx_admin_only_plugin_ability_args(
+	array(
+		'permission_callback' => static function () {
+			return false;
+		},
+	),
+	'surecart/delete-product'
+);
+check( "the plugin's own check still applies to administrators", call_user_func( $own['permission_callback'] ), false );
+
+$core = array( 'permission_callback' => '__return_true' );
+check( 'a core ability is left alone', blueworx_admin_only_plugin_ability_args( $core, 'core/get-site-info' ), $core );
+
+finish();

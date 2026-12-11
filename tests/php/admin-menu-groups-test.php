@@ -1,0 +1,61 @@
+<?php
+/**
+ * Plugin screens get their own Features section in the sidebar.
+ *
+ * Run with: php tests/php/admin-menu-groups-test.php
+ *
+ * @package BlueWorxLabs
+ */
+
+// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals
+// phpcs:disable Squiz.Commenting.FunctionComment.Missing -- Test stubs mirror core signatures.
+// phpcs:disable Generic.CodeAnalysis.UnusedFunctionParameter
+
+require __DIR__ . '/stubs.php';
+
+function sanitize_key( $key ) {
+	return strtolower( preg_replace( '/[^a-z0-9_\-]/i', '', $key ) );
+}
+function blueworx_feature_enabled( $key ) {
+	return true;
+}
+
+require __DIR__ . '/../../includes/admin-menu-groups.php';
+
+echo "The sections, in order\n";
+check( 'Features sits between Content and Site', array_keys( blueworx_get_admin_menu_groups() ), array( 'overview', 'custom', 'content', 'features', 'site' ) );
+check( 'it is called Features', blueworx_get_admin_menu_groups()['features'], 'Features' );
+
+echo "\nWhere a menu lands\n";
+check( 'Commerce (SureCart)', blueworx_get_default_admin_menu_group( 'sc-dashboard' ), 'features' );
+check( 'Forms Builder (SureForms)', blueworx_get_default_admin_menu_group( 'sureforms_menu' ), 'features' );
+check( 'SureRank', blueworx_get_default_admin_menu_group( 'surerank' ), 'features' );
+check( 'Bookings (LatePoint)', blueworx_get_default_admin_menu_group( 'latepoint' ), 'features' );
+check( 'Sports (Clubhouse)', blueworx_get_default_admin_menu_group( 'blueworx-clubhouse-setup' ), 'features' );
+check( 'an unknown plugin', blueworx_get_default_admin_menu_group( 'some-plugin' ), 'features' );
+check( 'a custom post type stays in Custom Content', blueworx_get_default_admin_menu_group( 'edit.php?post_type=event' ), 'custom' );
+check( 'Dashboard stays in Overview', blueworx_get_default_admin_menu_group( 'index.php' ), 'overview' );
+check( 'BlueWorx stays in Overview', blueworx_get_default_admin_menu_group( 'blueworx-labs-wordpress' ), 'overview' );
+check( 'Pages stay in Content', blueworx_get_default_admin_menu_group( 'edit.php?post_type=page' ), 'content' );
+check( 'Settings stay in Site', blueworx_get_default_admin_menu_group( 'options-general.php' ), 'site' );
+check( "core's hidden Links menu is Content, so it never takes the Features heading", blueworx_get_default_admin_menu_group( 'edit-tags.php?taxonomy=link_category' ), 'content' );
+check( 'Profile (non-admins) is Site, not a feature', blueworx_get_default_admin_menu_group( 'profile.php' ), 'site' );
+
+echo "\nMoving a saved arrangement across\n";
+$saved = array(
+	'index.php'                => 'overview',
+	'sc-dashboard'             => 'custom',
+	'latepoint'                => 'overview',
+	'surerank'                 => 'site',
+	'edit.php?post_type=event' => 'custom',
+	'edit.php'                 => 'content',
+);
+$moved = blueworx_admin_menu_groups_move_plugins_to_features( $saved );
+check( 'a plugin left in Custom Content moves to Features', $moved['sc-dashboard'], 'features' );
+check( 'a plugin left in Overview moves to Features', $moved['latepoint'], 'features' );
+check( 'a plugin someone put in Site stays there', $moved['surerank'], 'site' );
+check( 'a custom post type stays put', $moved['edit.php?post_type=event'], 'custom' );
+check( 'core menus stay put', $moved['index.php'] . ',' . $moved['edit.php'], 'overview,content' );
+check( 'nothing saved, nothing to move', blueworx_admin_menu_groups_move_plugins_to_features( array() ), array() );
+
+finish();
