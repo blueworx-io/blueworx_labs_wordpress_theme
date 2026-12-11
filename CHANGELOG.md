@@ -8,7 +8,7 @@ Versions 1.x were the BlueWorx Labs | WordPress Enhancements plugin. Their
 history is in the plugin's own repository,
 [blueworx-io/blueworx_labs_wordpress](https://github.com/blueworx-io/blueworx_labs_wordpress/blob/main/CHANGELOG.md).
 
-## [2.33.0] - 2026-12-09
+## [2.34.0] - 2026-12-11
 
 Brings across the Connect Claude changes from the plugin's 1.108.0 to 1.110.0, as they are there.
 
@@ -36,10 +36,16 @@ Brings across the Connect Claude changes from the plugin's 1.108.0 to 1.110.0, a
 - Connect Claude: a field named like a signature is hidden too (a payment gateway's API signature). A change whose reply was left out still names the record it made or changed in the changelog. A file address is refused in the query as well as the body, but an image that names a library attachment by id is let through. A template called "members" or "customers" can be edited. On a network, shop orders are not written to, since an order can give an existing user a role on the site.
 - Connect Claude: an image is reused without its address being checked only when it names a library attachment inside an image or gallery field, not when any record has an id. When a reply is left out the record's id is kept for the changelog only and is no longer given to Claude (nor on a read). A shop order note can still be added on a network.
 - Connect Claude: an image id only excuses its address when it really is a library attachment. The saved record's id is kept for the changelog even when a site filter empties the reply or takes the id out of it. On a network only adding a shop order note is open; changing or deleting a note is not.
+- Connect Claude: an image named by its library id may only carry that image's own address; any other address is refused, in case a plugin downloads it. The changelog always names the record by the id that was saved, and after an autosave it reads the saved autosave again, so a reply that was left out or cut short no longer shows its content as removed.
 - Listing a plugin's routes works on WordPress 5.0 to 5.3, which ignore the namespace.
 
 ### Changed
 - The content and category tools still leave SureCart's own product, collection and form records and its checkout, shop and account pages alone, but their refusal now points to `site_request` instead of saying SureCart can only be read.
+
+## [2.33.0] - 2026-12-09
+
+### Added
+- New switch under Enhancements > Notifications & Cleanup: "Password reset admin emails stopped". When it is on, the site admin no longer gets a "Password Changed" email each time someone resets their password. The reset link email the person needs is not touched. On by default.
 
 ## [2.32.2] - 2026-12-09
 

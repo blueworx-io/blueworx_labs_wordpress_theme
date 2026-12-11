@@ -30,6 +30,7 @@ const SCRIPTS = [
   'readonly-access-test.php',
   'external-access-test.php',
   'disable-comments-test.php',
+  'password-reset-emails-test.php',
   'mcp-oauth-test.php',
   'mcp-forge-test.php',
   'mcp-site-test.php',
