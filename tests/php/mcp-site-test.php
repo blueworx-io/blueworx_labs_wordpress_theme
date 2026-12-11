@@ -109,6 +109,10 @@ function get_post_type( $id ) {
 	return 12 === (int) $id ? 'attachment' : ( $id ? 'product' : false );
 }
 
+function wp_get_attachment_url( $id ) {
+	return 12 === (int) $id ? 'https://site.test/wp-content/uploads/hat.jpg' : false;
+}
+
 function is_multisite() {
 	return ! empty( $GLOBALS['multisite'] );
 }
@@ -1520,13 +1524,13 @@ $by_query = blueworx_mcp_tool_site_request(
 );
 check( 'an image address in the query is refused too', error_of( $by_query ), 'blocked_route' );
 check(
-	'an image that names an attachment is reused, whatever address sits beside it',
+	'an image that names an attachment, with that attachment\'s own address, is reused',
 	blueworx_mcp_site_body_fetches_file(
 		array(
 			'images' => array(
 				array(
 					'id'  => 12,
-					'src' => 'https://example.test/a.jpg',
+					'src' => 'https://site.test/wp-content/uploads/hat.jpg',
 				),
 			),
 		)
@@ -1589,7 +1593,7 @@ check(
 			'images' => array(
 				array(
 					'id'  => 12,
-					'src' => 'https://example.test/a.jpg',
+					'src' => 'https://site.test/wp-content/uploads/hat.jpg',
 				),
 			),
 		)
@@ -1707,5 +1711,116 @@ check( 'a note can be added', blueworx_mcp_site_blocked_reason( 'POST', '/wc/v3/
 check( 'a note cannot be deleted', '' !== blueworx_mcp_site_blocked_reason( 'DELETE', '/wc/v3/orders/9/notes/4' ), true );
 check( 'nor changed', '' !== blueworx_mcp_site_blocked_reason( 'POST', '/wc/v3/orders/9/notes/4' ), true );
 $GLOBALS['multisite'] = false;
+
+// An attachment's id excuses only that attachment's own file address: a plugin
+// that downloads the address instead of using the id then fetches nothing new.
+check(
+	'an attachment id does not excuse an address from elsewhere',
+	blueworx_mcp_site_body_fetches_file(
+		array(
+			'images' => array(
+				array(
+					'id'  => 12,
+					'src' => 'https://example.test/a.jpg',
+				),
+			),
+		)
+	),
+	true
+);
+check(
+	'nor a media address from elsewhere',
+	blueworx_mcp_site_body_fetches_file(
+		array(
+			'image' => array(
+				'id'         => 12,
+				'source_url' => 'https://example.test/a.jpg',
+			),
+		)
+	),
+	true
+);
+
+// The id the route saved names the record, even when a filter changed the reply's.
+check(
+	'the saved id wins over the reply\'s',
+	blueworx_mcp_changelog_snapshot(
+		'site_request',
+		array(
+			'method' => 'POST',
+			'path'   => '/wp/v2/pages',
+		),
+		array(
+			'_saved_id' => 61,
+			'data'      => array(
+				'id'    => 99,
+				'title' => 'x',
+			),
+		)
+	)['id'] ?? null,
+	61
+);
+
+// After an autosave the saved record is read again, so a reply that was left out
+// or cut short does not show the autosave's content as removed.
+$GLOBALS['answers']['GET /wp/v2/posts/12']               = new Fake_Response(
+	array(
+		'id'      => 12,
+		'title'   => array( 'raw' => 'Draft' ),
+		'content' => array( 'raw' => 'Draft body' ),
+	),
+	200
+);
+$GLOBALS['answers']['GET /wp/v2/posts/12/autosaves/101'] = new Fake_Response(
+	array(
+		'id'      => 101,
+		'title'   => array( 'raw' => 'Newer autosave' ),
+		'content' => array( 'raw' => 'Autosave body' ),
+	),
+	200
+);
+$autosaved = array(
+	'method' => 'POST',
+	'path'   => '/wp/v2/posts/12/autosaves',
+);
+check(
+	'a withheld autosave reply is read again for the after',
+	blueworx_mcp_changelog_snapshot(
+		'site_request',
+		$autosaved,
+		array(
+			'_saved_id' => 101,
+			'data'      => null,
+			'withheld'  => true,
+		)
+	)['content']['raw'] ?? null,
+	'Autosave body'
+);
+check(
+	'and one cut short',
+	blueworx_mcp_changelog_snapshot(
+		'site_request',
+		$autosaved,
+		array(
+			'_saved_id' => 101,
+			'data'      => array( 'id' => 101 ),
+			'truncated' => true,
+		)
+	)['content']['raw'] ?? null,
+	'Autosave body'
+);
+check(
+	'an autosave saved into the draft itself reads the draft',
+	blueworx_mcp_changelog_snapshot(
+		'site_request',
+		$autosaved,
+		array(
+			'_saved_id' => 12,
+			'data'      => null,
+			'withheld'  => true,
+		)
+	)['content']['raw'] ?? null,
+	'Draft body'
+);
 
 finish();

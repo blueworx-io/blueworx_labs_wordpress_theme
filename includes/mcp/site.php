@@ -750,14 +750,20 @@ function blueworx_mcp_site_read( $path ) {
  * @return bool
  */
 function blueworx_mcp_site_body_fetches_file( $body, $under = '' ) {
-	// An image that names an attachment already in the library is used as it is:
-	// the shop downloads nothing, whatever address sits beside the id. Only an
-	// entry of a field that holds attachments counts: an id on any other record
-	// (the one being edited, say) says nothing about the address beside it.
-	$existing = in_array( strtolower( $under ), array( 'images', 'image', 'gallery', 'galleries', 'attachments', 'media' ), true ) && isset( $body['id'] ) && is_numeric( $body['id'] ) && (int) $body['id'] > 0 && function_exists( 'get_post_type' ) && 'attachment' === get_post_type( (int) $body['id'] );
+	// An image that names an attachment already in the library may carry that
+	// attachment's own address (a record read and sent back does). Only that
+	// address is let through: a plugin that downloads it instead of using the id
+	// fetches nothing from outside. Only an entry of a field that holds
+	// attachments counts: an id on any other record (the one being edited, say)
+	// says nothing about the address beside it.
+	$own = '';
+
+	if ( in_array( strtolower( $under ), array( 'images', 'image', 'gallery', 'galleries', 'attachments', 'media' ), true ) && isset( $body['id'] ) && is_numeric( $body['id'] ) && (int) $body['id'] > 0 && function_exists( 'get_post_type' ) && 'attachment' === get_post_type( (int) $body['id'] ) && function_exists( 'wp_get_attachment_url' ) ) {
+		$own = (string) wp_get_attachment_url( (int) $body['id'] );
+	}
 
 	foreach ( $body as $key => $value ) {
-		if ( ! $existing && is_string( $key ) && in_array( strtolower( $key ), array( 'src', 'source_url' ), true ) && is_string( $value ) && '' !== $value ) {
+		if ( is_string( $key ) && in_array( strtolower( $key ), array( 'src', 'source_url' ), true ) && is_string( $value ) && '' !== $value && ( '' === $own || $value !== $own ) ) {
 			return true;
 		}
 

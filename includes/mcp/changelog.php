@@ -466,6 +466,16 @@ function blueworx_mcp_changelog_site_snapshot( $args, $result, $after ) {
 		return blueworx_mcp_changelog_autosave_candidates( $path );
 	}
 
+	// The autosave just saved is read again, the same way as before it, so a
+	// reply that was left out or cut short does not show its content as removed.
+	if ( $after && 'POST' === $method && is_array( $result ) && isset( $result['_saved_id'] ) && is_scalar( $result['_saved_id'] ) && 1 === preg_match( '#/autosaves/?$#i', $path ) ) {
+		$saved = blueworx_mcp_changelog_autosave_saved( $path, $result['_saved_id'] );
+
+		if ( null !== $saved ) {
+			return $saved;
+		}
+	}
+
 	$record = blueworx_mcp_site_read( $path );
 
 	if ( ! $after || null !== $record ) {
@@ -474,8 +484,8 @@ function blueworx_mcp_changelog_site_snapshot( $args, $result, $after ) {
 
 	// The record is gone or was never a single record: what the route said.
 	if ( null !== $result && isset( $result['data'] ) && is_array( $result['data'] ) ) {
-		// A filter may have taken the id out of the reply; the id kept aside is put back.
-		if ( ! isset( $result['data']['id'] ) && isset( $result['_saved_id'] ) ) {
+		// A filter may have taken the id out of the reply, or changed it; the id kept aside is what was saved.
+		if ( isset( $result['_saved_id'] ) ) {
 			$result['data']['id'] = $result['_saved_id'];
 		}
 
@@ -521,6 +531,24 @@ function blueworx_mcp_changelog_autosave_candidates( $path ) {
 	}
 
 	return empty( $candidates ) ? null : array( '_candidates' => $candidates );
+}
+
+/**
+ * Reads the record an autosave was saved into: the record itself (a draft's own
+ * author saves straight into it) or the autosave.
+ *
+ * @param string $path The record's autosaves route, e.g. "/wp/v2/posts/12/autosaves".
+ * @param mixed  $id   The id the route saved.
+ * @return array|null The record, or null when it cannot be read.
+ */
+function blueworx_mcp_changelog_autosave_saved( $path, $id ) {
+	$parent = (string) preg_replace( '#/autosaves/?$#i', '', $path );
+
+	if ( 'edit' === blueworx_mcp_site_autosave_kind( $path, array(), array( 'id' => $id ) ) ) {
+		return blueworx_mcp_site_read( $parent );
+	}
+
+	return blueworx_mcp_site_read( $parent . '/autosaves/' . rawurlencode( (string) $id ) );
 }
 
 /**

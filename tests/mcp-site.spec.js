@@ -1,6 +1,9 @@
 // `test` comes from helpers.js, not '@playwright/test': it carries the fixture
 // that opts out of core's wp-admin view transitions.
+import { execFileSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { test, expect, isPlaceholder, ADMIN_USER, ADMIN_PASS, baseURL, login } from './helpers.js';
 
@@ -16,6 +19,23 @@ const CONNECT = '/wp-admin/admin.php?page=blueworx-mcp';
 const SCREEN = '/wp-admin/admin.php?page=blueworx-mcp-changelog';
 const MCP = `${baseURL}/blueworx-mcp`;
 const REDIRECT = 'https://mcp-client.invalid/callback';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+/**
+ * Creates or removes a real image in the media library, via tests/fixtures/make-attachment.php.
+ *
+ * @param {'create'|'delete'} command Fixture command.
+ * @param {number} id Attachment to delete.
+ * @return {string} The new attachment's id, for "create".
+ */
+function attachmentFixture(command, id) {
+  const args = [path.join(__dirname, 'fixtures', 'make-attachment.php'), path.join(__dirname, '..', '.wp-test', 'wp', 'wp-load.php'), command];
+  if (id) {
+    args.push(String(id));
+  }
+  return execFileSync('php', args, { encoding: 'utf8' }).trim();
+}
 
 const b64url = (buf) => buf.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
@@ -228,6 +248,53 @@ test.describe('Connect Claude: full access to the site', () => {
       // Put the site's name back, whatever happened.
       if (token && originalTitle !== null) {
         await callTool(request, token, 'site_request', { method: 'POST', path: '/wp/v2/settings', body: { title: originalTitle } });
+      }
+      await setSwitch(page, false);
+    }
+  });
+
+  test('an autosave shows what it saved, and an image in the library cannot bring an outside address', async ({ page, request }) => {
+    const stamp = Date.now();
+    const rows = page.locator('[data-testid="bw-mcp-changelog-row"]');
+
+    await login(page);
+    await setSwitch(page, true);
+
+    let token = '';
+    let id = 0;
+    let attachment = 0;
+
+    try {
+      token = await connect(page, request, `Autosave session ${stamp}`);
+      const made = await callTool(request, token, 'site_request', { method: 'POST', path: '/wp/v2/posts', body: { title: `Autosave post ${stamp}`, content: 'Published body', status: 'publish' } });
+      expect(made.isError, made.content[0].text).toBeFalsy();
+      id = made.structuredContent.data.id;
+
+      // A published post's autosave is kept beside it; the second overwrites the first.
+      const first = await callTool(request, token, 'site_request', { method: 'POST', path: `/wp/v2/posts/${id}/autosaves`, body: { title: `Autosave post ${stamp}`, content: `First autosave ${stamp}` } });
+      expect(first.isError, first.content[0].text).toBeFalsy();
+      const second = await callTool(request, token, 'site_request', { method: 'POST', path: `/wp/v2/posts/${id}/autosaves`, body: { title: `Autosave post ${stamp}`, content: `Second autosave ${stamp}` } });
+      expect(second.isError, second.content[0].text).toBeFalsy();
+
+      await page.goto(SCREEN);
+      const row = rows.filter({ hasText: `Site POST /wp/v2/posts/${id}/autosaves` }).first();
+      await expect(row).toHaveAttribute('data-kind', 'edit');
+      await row.locator('summary').click();
+      await expect(row.locator('[data-testid="bw-mcp-changelog-before"]')).toContainText(`First autosave ${stamp}`);
+      await expect(row.locator('[data-testid="bw-mcp-changelog-after"]')).toContainText(`Second autosave ${stamp}`);
+
+      // An image named by its id may carry its own address, but not one from elsewhere.
+      attachment = Number(attachmentFixture('create'));
+      expect(attachment).toBeGreaterThan(0);
+      const outside = await callTool(request, token, 'site_request', { method: 'POST', path: `/wp/v2/posts/${id}`, body: { images: [{ id: attachment, src: 'https://example.test/a.jpg' }] } });
+      expect(outside.isError).toBe(true);
+      expect(outside.content[0].text).toContain('media library');
+    } finally {
+      if (token && id) {
+        await callTool(request, token, 'site_request', { method: 'DELETE', path: `/wp/v2/posts/${id}`, query: { force: true } });
+      }
+      if (attachment) {
+        attachmentFixture('delete', attachment);
       }
       await setSwitch(page, false);
     }
