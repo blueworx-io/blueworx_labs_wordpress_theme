@@ -138,8 +138,19 @@ add_filter( 'blueworx_approved_plugins', static function ( $list ) {
 	foreach ( array_keys( get_plugins() ) as $file ) {
 		$all[ false !== strpos( $file, '/' ) ? strtok( $file, '/' ) : basename( $file, '.php' ) ] = array();
 	}
+	// 'missing' adds two approved plugins that are not installed: one the
+	// screen can install, and one that has to be installed by hand.
+	if ( 'missing' === $mode ) {
+		$all['bw-test-installable'] = array( 'name' => 'BW Test Installable', 'install' => 'wordpress.org' );
+		$all['bw-test-by-hand']     = array( 'name' => 'BW Test By Hand' );
+	}
 	return $all;
 } );
+
+// Installs the stand-in from a zip in the theme's fixtures, never wordpress.org.
+add_filter( 'blueworx_plugin_check_package', static function ( $url, $slug ) {
+	return 'bw-test-installable' === $slug ? get_template_directory() . '/tests/fixtures/bw-test-installable.zip' : $url;
+}, 10, 2 );
 
 // Claims the dashboard address only when the request asks it to, so the same
 // site can prove both "dressed here" and "redirected there".

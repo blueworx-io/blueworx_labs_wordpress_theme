@@ -99,6 +99,46 @@ $GLOBALS['filters']['blueworx_approved_plugins'] = static function () {
 $supplied                                        = blueworx_plugin_check_list();
 check( 'the filter can supply the list', array_keys( $supplied['plugins'] ), array( 'hello' ) );
 
+// Approved plugins that are not installed yet.
+$approved_full = array(
+	'surecart'         => array(
+		'name'    => 'SureCart',
+		'install' => 'wordpress.org',
+	),
+	'breeze'           => array(
+		'name'    => 'Breeze',
+		'install' => 'wordpress.org',
+	),
+	'object-cache-pro' => array( 'name' => 'Object Cache Pro' ),
+);
+check(
+	'approved plugins not installed are missing, installed ones are not',
+	array_keys( blueworx_plugin_check_missing( $installed, $approved_full ) ),
+	array( 'breeze', 'object-cache-pro' )
+);
+check( 'a single-file plugin counts as installed', blueworx_plugin_check_missing( array( 'hello.php' => array() ), array( 'hello' => array() ) ), array() );
+
+check( 'a wordpress.org plugin can be installed from here', blueworx_plugin_check_installable( $approved_full['breeze'] ), true );
+check( 'a plugin with no source cannot', blueworx_plugin_check_installable( $approved_full['object-cache-pro'] ), false );
+check( 'a plugin from elsewhere cannot', blueworx_plugin_check_installable( array( 'install' => 'github' ) ), false );
+
+$missing = blueworx_plugin_check_missing( $installed, $approved_full );
+check(
+	'only ticked plugins that are missing and installable are installed',
+	blueworx_plugin_check_install_request( array( 'breeze', 'object-cache-pro', 'surecart', 'evil-plugin', '../x' ), $missing ),
+	array( 'breeze' )
+);
+check( 'a request that is not a list installs nothing', blueworx_plugin_check_install_request( 'breeze', $missing ), array() );
+check( 'nothing ticked installs nothing', blueworx_plugin_check_install_request( null, $missing ), array() );
+
+check( 'the package comes from wordpress.org', blueworx_plugin_check_package( 'breeze' ), 'https://downloads.wordpress.org/plugin/breeze.latest-stable.zip' );
+
+// Hello Dolly.
+check( 'Hello Dolly is removed when nothing uses it', blueworx_plugin_check_hello_files( array( 'hello.php' => array(), 'surecart/surecart.php' => array() ), array( 'surecart/surecart.php' ) ), array( 'hello.php' ) );
+check( 'the wordpress.org copy of Hello Dolly is removed too', blueworx_plugin_check_hello_files( array( 'hello-dolly/hello.php' => array() ), array() ), array( 'hello-dolly/hello.php' ) );
+check( 'Hello Dolly is kept while it is switched on', blueworx_plugin_check_hello_files( array( 'hello.php' => array() ), array( 'hello.php' ) ), array() );
+check( 'nothing to remove when it is gone', blueworx_plugin_check_hello_files( array( 'surecart/surecart.php' => array() ), array() ), array() );
+
 // The notice.
 check( 'no notice when nothing is flagged', blueworx_plugin_check_notice_html( 0, 'u' ), '' );
 check( 'one plugin reads singular', false !== strpos( blueworx_plugin_check_notice_html( 1, 'u' ), '1 plugin not on' ), true );

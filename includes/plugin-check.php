@@ -3,9 +3,13 @@
  * Plugin check: flags installed plugins that are not on the BlueWorx approved list.
  *
  * The list lives in the foundation repo (approved-plugins.json) so it is edited
- * in one place, and each site fetches it once a day. This only ever reports:
- * nothing is deactivated, removed or blocked, because an unexpected plugin is
+ * in one place, and each site fetches it once a day. An unapproved plugin is
+ * only reported: nothing is deactivated, removed or blocked, because it is
  * something for a person to look at, not something to break a site over.
+ *
+ * Two things do act. Approved plugins the site lacks can be ticked and
+ * installed from the screen, and Hello Dolly, WordPress's sample plugin, is
+ * removed while it is switched off everywhere.
  *
  * Clubhouse V1 is deliberately absent from the list, so a V1 install on a site
  * running this theme is flagged and never ends up there by mistake.
@@ -89,6 +93,91 @@ function blueworx_plugin_check_flagged( $installed, $approved ) {
 }
 
 /**
+ * The approved plugins that are not installed, so the screen can offer them.
+ *
+ * @param array $installed As get_plugins() returns it.
+ * @param array $approved  Approved list keyed by slug.
+ * @return array Slug => entry, the approved list's own order.
+ */
+function blueworx_plugin_check_missing( $installed, $approved ) {
+	$have = array();
+
+	foreach ( array_keys( (array) $installed ) as $file ) {
+		$have[ blueworx_plugin_check_slug( $file ) ] = true;
+	}
+
+	return array_diff_key( (array) $approved, $have );
+}
+
+/**
+ * Whether a list entry can be installed from this screen. Only plugins the list
+ * marks as coming from wordpress.org: a paid plugin, or one of ours, comes from
+ * somewhere a site cannot fetch on its own.
+ *
+ * @param array $entry One entry of the approved list.
+ * @return bool
+ */
+function blueworx_plugin_check_installable( $entry ) {
+	return is_array( $entry ) && isset( $entry['install'] ) && 'wordpress.org' === $entry['install'];
+}
+
+/**
+ * Narrows what was ticked to plugins that are missing and installable, so a
+ * forged request can never install anything that is not on the list.
+ *
+ * @param mixed $requested Ticked slugs, as posted.
+ * @param array $missing   From blueworx_plugin_check_missing().
+ * @return string[]
+ */
+function blueworx_plugin_check_install_request( $requested, $missing ) {
+	if ( ! is_array( $requested ) ) {
+		return array();
+	}
+
+	$slugs = array();
+
+	foreach ( $requested as $slug ) {
+		$slug = (string) $slug;
+
+		if ( isset( $missing[ $slug ] ) && blueworx_plugin_check_installable( $missing[ $slug ] ) ) {
+			$slugs[] = $slug;
+		}
+	}
+
+	return array_values( array_unique( $slugs ) );
+}
+
+/**
+ * Where a plugin's zip is downloaded from. A test can point it at a local file.
+ *
+ * @param string $slug Plugin slug.
+ * @return string
+ */
+function blueworx_plugin_check_package( $slug ) {
+	return (string) apply_filters( 'blueworx_plugin_check_package', 'https://downloads.wordpress.org/plugin/' . rawurlencode( $slug ) . '.latest-stable.zip', $slug );
+}
+
+/**
+ * The Hello Dolly files to remove: WordPress's bundled copy and the
+ * wordpress.org one, unless it is switched on somewhere.
+ *
+ * @param array    $installed As get_plugins() returns it.
+ * @param string[] $active    Plugin files switched on anywhere on the install.
+ * @return string[]
+ */
+function blueworx_plugin_check_hello_files( $installed, $active ) {
+	$remove = array();
+
+	foreach ( array( 'hello.php', 'hello-dolly/hello.php' ) as $file ) {
+		if ( isset( $installed[ $file ] ) && ! in_array( $file, (array) $active, true ) ) {
+			$remove[] = $file;
+		}
+	}
+
+	return $remove;
+}
+
+/**
  * Fetches the list from GitHub.
  *
  * @return array|null Slug => entry, or null when it could not be fetched.
@@ -159,6 +248,7 @@ function blueworx_plugin_check_list( $force = false ) {
  * @return array|null {
  *     @type array $installed get_plugins().
  *     @type array $flagged   Subset of installed.
+ *     @type array $missing   Approved but not installed, slug => entry.
  *     @type int   $fetched   When the list was last fetched.
  * }
  */
@@ -174,6 +264,7 @@ function blueworx_plugin_check_result( $force = false ) {
 		return array(
 			'installed' => $installed,
 			'flagged'   => null,
+			'missing'   => array(),
 			'fetched'   => $list['fetched'],
 		);
 	}
@@ -181,6 +272,7 @@ function blueworx_plugin_check_result( $force = false ) {
 	return array(
 		'installed' => $installed,
 		'flagged'   => blueworx_plugin_check_flagged( $installed, $list['plugins'] ),
+		'missing'   => blueworx_plugin_check_missing( $installed, $list['plugins'] ),
 		'fetched'   => $list['fetched'],
 	);
 }
@@ -273,6 +365,257 @@ function blueworx_plugin_check_handle_refresh() {
 add_action( 'admin_post_blueworx_plugin_check_refresh', 'blueworx_plugin_check_handle_refresh' );
 
 /**
+ * Installs and switches on the ticked approved plugins when "Install selected"
+ * is pressed.
+ *
+ * Only plugins on the list, missing from the site and marked as coming from
+ * wordpress.org can be installed, whatever the request says. Each one is
+ * switched on for this site only, never across a network.
+ *
+ * @return void
+ */
+function blueworx_plugin_check_handle_install() {
+	blueworx_require_post_request();
+
+	if ( ! current_user_can( 'install_plugins' ) || ! current_user_can( 'activate_plugins' ) ) {
+		wp_die( esc_html__( 'You do not have sufficient permissions to perform this action.', 'blueworx-labs-wordpress' ) );
+	}
+
+	check_admin_referer( 'blueworx_plugin_check_install', '_bw_install_nonce' );
+
+	require_once ABSPATH . 'wp-admin/includes/plugin.php';
+	require_once ABSPATH . 'wp-admin/includes/file.php';
+	require_once ABSPATH . 'wp-admin/includes/misc.php';
+	require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
+
+	$list    = blueworx_plugin_check_list();
+	$missing = is_array( $list['plugins'] ) ? blueworx_plugin_check_missing( get_plugins(), $list['plugins'] ) : array();
+	// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Narrowed to slugs on the list by blueworx_plugin_check_install_request().
+	$requested = isset( $_POST['bw_install'] ) ? wp_unslash( $_POST['bw_install'] ) : null;
+	$slugs     = blueworx_plugin_check_install_request( $requested, $missing );
+
+	$installed = array();
+	$failed    = array();
+
+	foreach ( $slugs as $slug ) {
+		$upgrader = new Plugin_Upgrader( new WP_Ajax_Upgrader_Skin() );
+		$result   = $upgrader->install( blueworx_plugin_check_package( $slug ) );
+		$file     = true === $result ? $upgrader->plugin_info() : false;
+
+		if ( ! $file || is_wp_error( activate_plugin( $file ) ) ) {
+			$failed[] = $slug;
+			continue;
+		}
+
+		$installed[] = $slug;
+	}
+
+	wp_safe_redirect(
+		add_query_arg(
+			array(
+				'page'      => 'blueworx-plugin-check',
+				'installed' => implode( ',', $installed ),
+				'failed'    => implode( ',', $failed ),
+			),
+			admin_url( 'admin.php' )
+		)
+	);
+	exit;
+}
+add_action( 'admin_post_blueworx_plugin_check_install', 'blueworx_plugin_check_handle_install' );
+
+/**
+ * Removes Hello Dolly, the sample plugin WordPress installs on every new site,
+ * unless it is switched on somewhere. WordPress updates do not put it back once
+ * it is gone. Looks once a day, on an admin screen, for someone who could have
+ * deleted it by hand.
+ *
+ * @return void
+ */
+function blueworx_plugin_check_remove_hello_dolly() {
+	if ( wp_doing_ajax() || ! current_user_can( 'delete_plugins' ) || get_site_transient( 'blueworx_hello_dolly_checked' ) ) {
+		return;
+	}
+
+	set_site_transient( 'blueworx_hello_dolly_checked', 1, DAY_IN_SECONDS );
+
+	require_once ABSPATH . 'wp-admin/includes/plugin.php';
+	require_once ABSPATH . 'wp-admin/includes/file.php';
+
+	$active = (array) get_option( 'active_plugins', array() );
+
+	if ( is_multisite() ) {
+		$active = array_merge( $active, array_keys( (array) get_site_option( 'active_sitewide_plugins', array() ) ) );
+
+		foreach ( get_sites(
+			array(
+				'fields' => 'ids',
+				'number' => 0,
+			)
+		) as $site_id ) {
+			$active = array_merge( $active, (array) get_blog_option( $site_id, 'active_plugins', array() ) );
+		}
+	}
+
+	$remove = blueworx_plugin_check_hello_files( get_plugins(), $active );
+
+	// Only where files can be written directly: otherwise WordPress would ask
+	// for FTP details in the middle of whatever screen was being opened.
+	if ( $remove && 'direct' === get_filesystem_method() ) {
+		delete_plugins( $remove );
+	}
+}
+add_action( 'admin_init', 'blueworx_plugin_check_remove_hello_dolly' );
+
+/**
+ * The names of the plugins in a comma list of slugs, as the install handler
+ * sends them back, taken from the approved list.
+ *
+ * @param string $slugs Comma-separated slugs.
+ * @return string Names joined with commas, or '' when there are none.
+ */
+function blueworx_plugin_check_names( $slugs ) {
+	$list  = blueworx_plugin_check_list();
+	$names = array();
+
+	foreach ( array_filter( explode( ',', (string) $slugs ) ) as $slug ) {
+		$names[] = isset( $list['plugins'][ $slug ]['name'] ) ? (string) $list['plugins'][ $slug ]['name'] : $slug;
+	}
+
+	return implode( ', ', $names );
+}
+
+/**
+ * What happened after "Install selected" was pressed.
+ *
+ * @return string HTML.
+ */
+function blueworx_plugin_check_install_notices() {
+	// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Only reads what the install handler reported back.
+	if ( ! isset( $_GET['installed'], $_GET['failed'] ) ) {
+		return '';
+	}
+
+	$installed = blueworx_plugin_check_names( sanitize_text_field( wp_unslash( $_GET['installed'] ) ) );
+	$failed    = blueworx_plugin_check_names( sanitize_text_field( wp_unslash( $_GET['failed'] ) ) );
+	// phpcs:enable WordPress.Security.NonceVerification.Recommended
+
+	$html = '';
+
+	if ( '' !== $installed ) {
+		$html .= blueworx_ds_notice(
+			array(
+				'tone' => 'success',
+				/* translators: %s: plugin names. */
+				'text' => sprintf( __( 'Installed and switched on: %s.', 'blueworx-labs-wordpress' ), $installed ),
+			)
+		);
+	}
+
+	if ( '' !== $failed ) {
+		$html .= blueworx_ds_notice(
+			array(
+				'tone'  => 'danger',
+				/* translators: %s: plugin names. */
+				'title' => sprintf( __( 'Could not install: %s', 'blueworx-labs-wordpress' ), $failed ),
+				'text'  => __( 'Try again, or install it from Plugins > Add New.', 'blueworx-labs-wordpress' ),
+			)
+		);
+	}
+
+	if ( '' === $installed && '' === $failed ) {
+		$html .= blueworx_ds_notice(
+			array(
+				'tone' => 'info',
+				'text' => __( 'Nothing was ticked, so nothing was installed.', 'blueworx-labs-wordpress' ),
+			)
+		);
+	}
+
+	return $html;
+}
+
+/**
+ * The card listing approved plugins this site does not have, with a tick box
+ * for each one the screen can install.
+ *
+ * @param array $missing Slug => entry, from blueworx_plugin_check_missing().
+ * @return string HTML.
+ */
+function blueworx_plugin_check_missing_card( $missing ) {
+	$can_install = current_user_can( 'install_plugins' ) && current_user_can( 'activate_plugins' );
+	$any         = false;
+	$rows        = '';
+
+	foreach ( $missing as $slug => $entry ) {
+		$name = isset( $entry['name'] ) ? (string) $entry['name'] : (string) $slug;
+		$note = isset( $entry['note'] ) ? (string) $entry['note'] : '';
+
+		if ( $can_install && blueworx_plugin_check_installable( $entry ) ) {
+			$any     = true;
+			$control = blueworx_ds_checkbox(
+				array(
+					'name'  => 'bw_install[]',
+					'label' => $name,
+					'value' => $slug,
+					'help'  => $note,
+				)
+			);
+			$how     = blueworx_ds_badge( __( 'wordpress.org', 'blueworx-labs-wordpress' ), 'neutral' );
+		} else {
+			$control = '<span class="bw-table__primary">' . esc_html( $name ) . '</span>' . ( '' !== $note ? '<span class="bw-table__sub">' . esc_html( $note ) . '</span>' : '' );
+			$how     = blueworx_ds_badge( __( 'Install by hand', 'blueworx-labs-wordpress' ), 'neutral' );
+		}
+
+		$rows .= sprintf(
+			'<tr data-testid="missing-row" data-slug="%1$s"><td>%2$s</td><td>%3$s</td></tr>',
+			esc_attr( $slug ),
+			$control,
+			$how
+		);
+	}
+
+	$table = sprintf(
+		'<div class="bw-tablescroll"><table class="bw-table"><thead><tr><th scope="col">%1$s</th><th scope="col">%2$s</th></tr></thead><tbody>%3$s</tbody></table></div>',
+		esc_html__( 'Plugin', 'blueworx-labs-wordpress' ),
+		esc_html__( 'Installs from', 'blueworx-labs-wordpress' ),
+		$rows
+	);
+
+	$footer = '';
+
+	if ( $any ) {
+		$footer = blueworx_ds_button(
+			array(
+				'label' => __( 'Install selected', 'blueworx-labs-wordpress' ),
+				'icon'  => 'download',
+				'type'  => 'submit',
+				'attrs' => array(
+					'name'  => 'action',
+					'value' => 'blueworx_plugin_check_install',
+				),
+			)
+		);
+	}
+
+	if ( $can_install ) {
+		$note = __( 'Tick the ones this site needs. Each is installed and switched on for this site only. Paid plugins and our own have to be installed by hand.', 'blueworx-labs-wordpress' );
+	} else {
+		$note = __( 'Only an administrator who can install plugins can add these.', 'blueworx-labs-wordpress' );
+	}
+
+	return blueworx_ds_card(
+		array(
+			'title'  => __( 'Approved but not installed', 'blueworx-labs-wordpress' ),
+			'note'   => $note,
+			'body'   => $table,
+			'footer' => $footer,
+			'attrs'  => array( 'data-testid' => 'plugin-check-missing' ),
+		)
+	);
+}
+
+/**
  * Renders the Plugin check screen.
  *
  * @return void
@@ -286,10 +629,13 @@ function blueworx_render_plugin_check_page() {
 		$active = array_merge( $active, array_keys( (array) get_site_option( 'active_sitewide_plugins', array() ) ) );
 	}
 
+	// One form for the screen, so each button names its own action: "Check
+	// again" in the save bar and "Install selected" on the missing card.
 	$form = sprintf(
-		'<form method="post" action="%1$s"><input type="hidden" name="action" value="blueworx_plugin_check_refresh" />%2$s',
+		'<form method="post" action="%1$s">%2$s%3$s',
 		esc_url( admin_url( 'admin-post.php' ) ),
-		wp_nonce_field( 'blueworx_plugin_check_refresh', '_wpnonce', true, false )
+		wp_nonce_field( 'blueworx_plugin_check_refresh', '_wpnonce', true, false ),
+		wp_nonce_field( 'blueworx_plugin_check_install', '_bw_install_nonce', false, false )
 	);
 
 	if ( null === $flagged ) {
@@ -303,7 +649,7 @@ function blueworx_render_plugin_check_page() {
 	blueworx_open_admin_page(
 		array(
 			'title'   => __( 'Plugin check', 'blueworx-labs-wordpress' ),
-			'lede'    => __( 'Compares the plugins installed on this site with the BlueWorx approved list. Nothing is ever deactivated or removed from here.', 'blueworx-labs-wordpress' ),
+			'lede'    => __( 'Compares the plugins installed on this site with the BlueWorx approved list, and installs the approved ones you tick. Nothing is ever deactivated from here.', 'blueworx-labs-wordpress' ),
 			'actions' => $badge,
 			'form'    => $form,
 		)
@@ -321,6 +667,8 @@ function blueworx_render_plugin_check_page() {
 			blueworx_ds_allowed_html()
 		);
 	}
+
+	echo wp_kses( blueworx_plugin_check_install_notices(), blueworx_ds_allowed_html() );
 
 	if ( null === $flagged ) {
 		echo wp_kses(
@@ -407,6 +755,10 @@ function blueworx_render_plugin_check_page() {
 		blueworx_ds_allowed_html()
 	);
 
+	if ( ! empty( $result['missing'] ) ) {
+		echo wp_kses( blueworx_plugin_check_missing_card( $result['missing'] ), blueworx_ds_allowed_html() );
+	}
+
 	if ( $result['fetched'] ) {
 		$fetched = sprintf(
 			/* translators: %s: date and time. */
@@ -426,6 +778,10 @@ function blueworx_render_plugin_check_page() {
 				'variant' => 'primary',
 				'icon'    => 'refresh-cw',
 				'type'    => 'submit',
+				'attrs'   => array(
+					'name'  => 'action',
+					'value' => 'blueworx_plugin_check_refresh',
+				),
 			)
 		)
 		. '</div></form>';

@@ -9,8 +9,12 @@
  * Usage: php plugin-check.php /absolute/path/to/wp-load.php <mode>
  *
  *   none   Nothing is approved, so every installed plugin is flagged.
- *   all    Every installed plugin is approved.
- *   off    Removes the stand-in plugin and the mode, back to everything approved.
+ *   all     Every installed plugin is approved.
+ *   missing Everything installed is approved, plus two approved plugins that
+ *           are not installed (see tests/global-setup.js).
+ *   hello   Puts WordPress's bundled Hello Dolly back, switched off, and clears
+ *           the daily wait so the next admin screen removes it.
+ *   off     Removes the stand-ins and the mode, back to everything approved.
  *
  * @package BlueWorxLabsTests
  */
@@ -27,8 +31,8 @@ if ( ! $wp_load || ! is_file( $wp_load ) ) {
 	exit( 1 );
 }
 
-if ( ! in_array( $mode, array( 'none', 'all', 'off' ), true ) ) {
-	fwrite( STDERR, "Mode must be none, all or off.\n" );
+if ( ! in_array( $mode, array( 'none', 'all', 'missing', 'hello', 'off' ), true ) ) {
+	fwrite( STDERR, "Mode must be none, all, missing, hello or off.\n" );
 	exit( 1 );
 }
 
@@ -49,10 +53,24 @@ if ( 'off' === $mode ) {
 
 require $wp_load;
 
-if ( 'off' === $mode ) {
+if ( in_array( $mode, array( 'off', 'hello' ), true ) ) {
 	delete_option( 'bw_test_approved_mode' );
 } else {
 	update_option( 'bw_test_approved_mode', $mode );
+}
+
+// The plugin the install test puts in place, switched off and deleted again.
+$installed_dir = WP_PLUGIN_DIR . '/bw-test-installable';
+if ( in_array( $mode, array( 'off', 'missing' ), true ) && is_dir( $installed_dir ) ) {
+	require_once ABSPATH . 'wp-admin/includes/plugin.php';
+	deactivate_plugins( 'bw-test-installable/bw-test-installable.php', true );
+	unlink( $installed_dir . '/bw-test-installable.php' );
+	rmdir( $installed_dir );
+}
+
+if ( 'hello' === $mode ) {
+	file_put_contents( WP_PLUGIN_DIR . '/hello.php', "<?php\n/**\n * Plugin Name: Hello Dolly\n * Version: 1.7.2\n */\n" );
+	delete_site_transient( 'blueworx_hello_dolly_checked' );
 }
 
 echo wp_json_encode( array( 'mode' => $mode ) ) . "\n";
