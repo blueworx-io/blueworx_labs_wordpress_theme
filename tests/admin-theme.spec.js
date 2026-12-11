@@ -13,6 +13,8 @@ import {
   cacheBust,
   openSectionFor,
   setFeature,
+  featureIsOn,
+  saveEnhancements,
 } from './helpers.js';
 
 const SETTINGS_PATH = '/wp-admin/admin.php?page=blueworx-labs-wordpress';
@@ -864,6 +866,24 @@ test.describe('BlueWorx admin theme', () => {
 
   test('the BlueWorx top bar hides itself in fullscreen mode instead of covering the editor toolbar', async ({ page }) => {
     await login(page);
+
+    // "Admin menu while editing" keeps the editor out of fullscreen, so it is
+    // switched off for this test and put back after.
+    await page.goto('/wp-admin/admin.php?page=blueworx-labs-wordpress');
+    const keepMenuWasOn = await featureIsOn(page, 'editor_menu');
+    await setFeature(page, 'editor_menu', false);
+    await saveEnhancements(page);
+
+    try {
+      await assertFullscreenHidesTopBar(page);
+    } finally {
+      await page.goto('/wp-admin/admin.php?page=blueworx-labs-wordpress');
+      await setFeature(page, 'editor_menu', keepMenuWasOn);
+      await saveEnhancements(page);
+    }
+  });
+
+  async function assertFullscreenHidesTopBar(page) {
     await page.goto('/wp-admin/post-new.php');
 
     // Force fullscreen on — this test asserts the fullscreen-mode behaviour, so
@@ -888,7 +908,7 @@ test.describe('BlueWorx admin theme', () => {
     // skeleton in fullscreen — confirm nothing of ours still covers it.
     const editor = await skeleton.boundingBox();
     expect(editor.y).toBe(0);
-  });
+  }
 
   test('the block editor toolbar clears the folded-width sidebar in the 783-960px band', async ({ page }) => {
     // Below 961px the sidebar is always in its folded state, and folded's 36px
