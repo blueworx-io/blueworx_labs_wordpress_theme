@@ -134,7 +134,11 @@ check( 'nothing ticked installs nothing', blueworx_plugin_check_install_request(
 check( 'the package comes from wordpress.org', blueworx_plugin_check_package( 'breeze' ), 'https://downloads.wordpress.org/plugin/breeze.latest-stable.zip' );
 
 // Hello Dolly.
-check( 'Hello Dolly is removed when nothing uses it', blueworx_plugin_check_hello_files( array( 'hello.php' => array(), 'surecart/surecart.php' => array() ), array( 'surecart/surecart.php' ) ), array( 'hello.php' ) );
+$with_hello = array(
+	'hello.php'             => array(),
+	'surecart/surecart.php' => array(),
+);
+check( 'Hello Dolly is removed when nothing uses it', blueworx_plugin_check_hello_files( $with_hello, array( 'surecart/surecart.php' ) ), array( 'hello.php' ) );
 check( 'the wordpress.org copy of Hello Dolly is removed too', blueworx_plugin_check_hello_files( array( 'hello-dolly/hello.php' => array() ), array() ), array( 'hello-dolly/hello.php' ) );
 check( 'Hello Dolly is kept while it is switched on', blueworx_plugin_check_hello_files( array( 'hello.php' => array() ), array( 'hello.php' ) ), array() );
 check( 'nothing to remove when it is gone', blueworx_plugin_check_hello_files( array( 'surecart/surecart.php' => array() ), array() ), array() );
