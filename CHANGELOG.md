@@ -13,6 +13,7 @@ history is in the plugin's own repository,
 ### Added
 - BlueWorx > Plugin check now lists the approved plugins a site doesn't have. Tick the ones it needs and press Install selected to install and switch them on. Paid plugins and our own are marked "Install by hand".
 - Hello Dolly, the sample plugin that comes with WordPress, is now removed automatically unless it is switched on.
+- Plugin check now approves every plugin of ours (named blueworx-...), as the approved list says. Clubhouse V1 is still flagged.
 
 ## [2.32.2] - 2026-12-09
 

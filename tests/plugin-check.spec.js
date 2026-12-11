@@ -76,6 +76,16 @@ test.describe('Plugin check', () => {
     await expect(page.locator('[data-testid="missing-row"]')).toHaveCount(0);
   });
 
+  test('a plugin approved by its name prefix is not flagged', async ({ page }) => {
+    fixture('prefix');
+    await login(page);
+    await page.goto(SCREEN);
+
+    const row = page.locator('[data-testid="plugin-row"][data-slug="bw-test-unapproved"]');
+    await expect(row).toContainText('Approved');
+    await expect(row).not.toContainText('Not approved');
+  });
+
   test('approved plugins that are missing can be ticked and installed, and the rest say install by hand', async ({ page }) => {
     fixture('missing');
     await login(page);

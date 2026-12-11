@@ -128,7 +128,7 @@ add_filter( 'blueworx_page_source', static function ( $label, $post_id ) {
 // plugins it installs were flagged and the notice landed on every admin screen.
 add_filter( 'blueworx_approved_plugins', static function ( $list ) {
 	$mode = get_option( 'bw_test_approved_mode' );
-	if ( 'none' === $mode ) {
+	if ( 'none' === $mode || 'prefix' === $mode ) {
 		return array();
 	}
 	if ( ! function_exists( 'get_plugins' ) ) {
@@ -145,6 +145,13 @@ add_filter( 'blueworx_approved_plugins', static function ( $list ) {
 		$all['bw-test-by-hand']     = array( 'name' => 'BW Test By Hand' );
 	}
 	return $all;
+} );
+
+// The list's prefix rules: none, unless 'prefix' approves the bw-test- stand-ins
+// by their name alone. The real list's rules are never used here.
+add_filter( 'blueworx_approved_plugin_rules', static function () {
+	$prefix = 'prefix' === get_option( 'bw_test_approved_mode' );
+	return array( 'prefixes' => $prefix ? array( 'bw-test-' ) : array(), 'blocked' => array() );
 } );
 
 // Installs the stand-in from a zip in the theme's fixtures, never wordpress.org.

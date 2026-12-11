@@ -74,17 +74,81 @@ function blueworx_plugin_check_parse( $body ) {
 }
 
 /**
- * The installed plugins that are not on the approved list, active or not.
+ * Reads the list's rules beyond its named plugins: slug prefixes that approve a
+ * whole family (every plugin of ours starts with blueworx-), and plugins that
+ * stay unapproved whatever a prefix says (Clubhouse V1).
+ *
+ * @param string $body Response body.
+ * @return array {
+ *     @type string[] $prefixes Approving prefixes.
+ *     @type string[] $blocked  Slugs that are never approved.
+ * }
+ */
+function blueworx_plugin_check_parse_rules( $body ) {
+	$data  = json_decode( (string) $body, true );
+	$rules = array(
+		'prefixes' => array(),
+		'blocked'  => array(),
+	);
+
+	if ( ! is_array( $data ) ) {
+		return $rules;
+	}
+
+	foreach ( array(
+		'approved_prefixes' => 'prefixes',
+		'not_approved'      => 'blocked',
+	) as $key => $into ) {
+		if ( isset( $data[ $key ] ) && is_array( $data[ $key ] ) ) {
+			$rules[ $into ] = array_values( array_filter( array_map( 'strval', array_keys( $data[ $key ] ) ) ) );
+		}
+	}
+
+	return $rules;
+}
+
+/**
+ * Whether a plugin is approved: named on the list, or matching an approving
+ * prefix, and never when the list names it as not approved.
+ *
+ * @param string $slug     Plugin slug.
+ * @param array  $approved Approved list keyed by slug.
+ * @param array  $rules    From blueworx_plugin_check_parse_rules().
+ * @return bool
+ */
+function blueworx_plugin_check_is_approved( $slug, $approved, $rules = array() ) {
+	$slug = (string) $slug;
+
+	if ( ! empty( $rules['blocked'] ) && in_array( $slug, (array) $rules['blocked'], true ) ) {
+		return false;
+	}
+
+	if ( isset( $approved[ $slug ] ) ) {
+		return true;
+	}
+
+	foreach ( isset( $rules['prefixes'] ) ? (array) $rules['prefixes'] : array() as $prefix ) {
+		if ( '' !== $prefix && 0 === strpos( $slug, $prefix ) ) {
+			return true;
+		}
+	}
+
+	return false;
+}
+
+/**
+ * The installed plugins that are not approved, active or not.
  *
  * @param array $installed As get_plugins() returns it, keyed by "folder/file.php".
  * @param array $approved  Approved list keyed by slug.
+ * @param array $rules     From blueworx_plugin_check_parse_rules().
  * @return array The flagged entries of $installed, same keys.
  */
-function blueworx_plugin_check_flagged( $installed, $approved ) {
+function blueworx_plugin_check_flagged( $installed, $approved, $rules = array() ) {
 	$flagged = array();
 
 	foreach ( (array) $installed as $file => $data ) {
-		if ( ! isset( $approved[ blueworx_plugin_check_slug( $file ) ] ) ) {
+		if ( ! blueworx_plugin_check_is_approved( blueworx_plugin_check_slug( $file ), $approved, $rules ) ) {
 			$flagged[ $file ] = $data;
 		}
 	}
@@ -180,7 +244,10 @@ function blueworx_plugin_check_hello_files( $installed, $active ) {
 /**
  * Fetches the list from GitHub.
  *
- * @return array|null Slug => entry, or null when it could not be fetched.
+ * @return array|null {
+ *     @type array $plugins Slug => entry.
+ *     @type array $rules   From blueworx_plugin_check_parse_rules().
+ * } Or null when it could not be fetched.
  */
 function blueworx_plugin_check_fetch() {
 	$url = blueworx_plugin_check_url();
@@ -195,7 +262,13 @@ function blueworx_plugin_check_fetch() {
 		return null;
 	}
 
-	return blueworx_plugin_check_parse( wp_remote_retrieve_body( $response ) );
+	$body    = wp_remote_retrieve_body( $response );
+	$plugins = blueworx_plugin_check_parse( $body );
+
+	return null === $plugins ? null : array(
+		'plugins' => $plugins,
+		'rules'   => blueworx_plugin_check_parse_rules( $body ),
+	);
 }
 
 /**
@@ -207,6 +280,7 @@ function blueworx_plugin_check_fetch() {
  * @param bool $force Fetch now, ignoring the cache.
  * @return array {
  *     @type array|null $plugins Slug => entry, or null when no list is known.
+ *     @type array      $rules   Prefixes and never-approved slugs.
  *     @type int        $fetched When the list was last fetched, 0 if never.
  * }
  */
@@ -218,7 +292,8 @@ function blueworx_plugin_check_list( $force = false ) {
 
 		if ( null !== $fresh ) {
 			$cached = array(
-				'plugins' => $fresh,
+				'plugins' => $fresh['plugins'],
+				'rules'   => $fresh['rules'],
 				'fetched' => time(),
 			);
 			update_option( 'blueworx_approved_plugins_last_good', $cached, false );
@@ -227,6 +302,7 @@ function blueworx_plugin_check_list( $force = false ) {
 			$last   = get_option( 'blueworx_approved_plugins_last_good', array() );
 			$cached = array(
 				'plugins' => isset( $last['plugins'] ) && is_array( $last['plugins'] ) ? $last['plugins'] : null,
+				'rules'   => isset( $last['rules'] ) && is_array( $last['rules'] ) ? $last['rules'] : array(),
 				'fetched' => isset( $last['fetched'] ) ? (int) $last['fetched'] : 0,
 			);
 			set_transient( 'blueworx_approved_plugins_cache', $cached, HOUR_IN_SECONDS );
@@ -236,6 +312,8 @@ function blueworx_plugin_check_list( $force = false ) {
 	// Lets a test, or a site with a reason, supply its own list. Null in means
 	// no list is known; an array out means there is one.
 	$cached['plugins'] = apply_filters( 'blueworx_approved_plugins', $cached['plugins'] );
+	// A list cached by an older version of the theme has no rules.
+	$cached['rules'] = apply_filters( 'blueworx_approved_plugin_rules', isset( $cached['rules'] ) && is_array( $cached['rules'] ) ? $cached['rules'] : array() );
 
 	return $cached;
 }
@@ -271,7 +349,7 @@ function blueworx_plugin_check_result( $force = false ) {
 
 	return array(
 		'installed' => $installed,
-		'flagged'   => blueworx_plugin_check_flagged( $installed, $list['plugins'] ),
+		'flagged'   => blueworx_plugin_check_flagged( $installed, $list['plugins'], $list['rules'] ),
 		'missing'   => blueworx_plugin_check_missing( $installed, $list['plugins'] ),
 		'fetched'   => $list['fetched'],
 	);

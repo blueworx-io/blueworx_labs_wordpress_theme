@@ -63,13 +63,55 @@ check(
 check( 'an empty list flags everything', count( blueworx_plugin_check_flagged( $installed, array() ) ), 3 );
 check( 'nothing installed, nothing flagged', blueworx_plugin_check_flagged( array(), $approved ), array() );
 
+// Rules beyond the named plugins: a prefix that approves our own, and named
+// plugins that stay unapproved whatever the prefix says.
+$rules_json = '{"approved_prefixes":{"blueworx-":"Ours."},"not_approved":{"blueworx-labs-clubhouse":"Clubhouse V1."},"plugins":{}}';
+$rules      = blueworx_plugin_check_parse_rules( $rules_json );
+check( 'prefixes are read', $rules['prefixes'], array( 'blueworx-' ) );
+check( 'not approved plugins are read', $rules['blocked'], array( 'blueworx-labs-clubhouse' ) );
+check(
+	'a list with no rules has none',
+	blueworx_plugin_check_parse_rules( '{"plugins":{}}' ),
+	array(
+		'prefixes' => array(),
+		'blocked'  => array(),
+	)
+);
+check(
+	'garbage has no rules',
+	blueworx_plugin_check_parse_rules( 'nope' ),
+	array(
+		'prefixes' => array(),
+		'blocked'  => array(),
+	)
+);
+
+check( 'a named plugin is approved', blueworx_plugin_check_is_approved( 'surecart', $approved, $rules ), true );
+check( 'a plugin of ours is approved by its prefix', blueworx_plugin_check_is_approved( 'blueworx-forge-client', $approved, $rules ), true );
+check( 'Clubhouse V1 stays unapproved despite the prefix', blueworx_plugin_check_is_approved( 'blueworx-labs-clubhouse', $approved, $rules ), false );
+check( 'the prefix needs its dash', blueworx_plugin_check_is_approved( 'blueworxish', $approved, $rules ), false );
+check( 'with no rules only named plugins are approved', blueworx_plugin_check_is_approved( 'blueworx-forge-client', $approved, array() ), false );
+
+$ours = array(
+	'blueworx-forge-client/blueworx-forge-client.php'     => array(),
+	'blueworx-labs-clubhouse/blueworx-labs-clubhouse.php' => array(),
+	'hello.php'                                           => array(),
+);
+check(
+	'flagging follows the rules',
+	array_keys( blueworx_plugin_check_flagged( $ours, $approved, $rules ) ),
+	array( 'blueworx-labs-clubhouse/blueworx-labs-clubhouse.php', 'hello.php' )
+);
+
 // Fetching and keeping the list.
 $GLOBALS['http'][ $url ] = array(
-	'updated' => 'now',
-	'plugins' => array( 'surecart' => array( 'name' => 'SureCart' ) ),
+	'updated'           => 'now',
+	'approved_prefixes' => array( 'blueworx-' => 'Ours.' ),
+	'plugins'           => array( 'surecart' => array( 'name' => 'SureCart' ) ),
 );
 $list                    = blueworx_plugin_check_list();
 check( 'a fetch gives the list', array_keys( $list['plugins'] ), array( 'surecart' ) );
+check( 'a fetch gives the rules', $list['rules']['prefixes'], array( 'blueworx-' ) );
 check( 'a fetch is stamped', $list['fetched'] > 0, true );
 
 $last = get_option( 'blueworx_approved_plugins_last_good' );
@@ -85,6 +127,7 @@ unset( $GLOBALS['http'][ $url ] );
 $kept = blueworx_plugin_check_list( true );
 check( 'a failed fetch keeps the last good list', array_keys( $kept['plugins'] ), array( 'surecart' ) );
 check( 'a failed fetch keeps the old date', $kept['fetched'], $stamp );
+check( 'a failed fetch keeps the rules', $kept['rules']['prefixes'], array( 'blueworx-' ) );
 
 // No list ever: nothing to compare against.
 $GLOBALS['options']    = array();

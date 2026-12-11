@@ -8,8 +8,9 @@
  *
  * Usage: php plugin-check.php /absolute/path/to/wp-load.php <mode>
  *
- *   none   Nothing is approved, so every installed plugin is flagged.
+ *   none    Nothing is approved, so every installed plugin is flagged.
  *   all     Every installed plugin is approved.
+ *   prefix  Nothing is named, but a prefix approves the bw-test- stand-ins.
  *   missing Everything installed is approved, plus two approved plugins that
  *           are not installed (see tests/global-setup.js).
  *   hello   Puts WordPress's bundled Hello Dolly back, switched off, and clears
@@ -31,8 +32,8 @@ if ( ! $wp_load || ! is_file( $wp_load ) ) {
 	exit( 1 );
 }
 
-if ( ! in_array( $mode, array( 'none', 'all', 'missing', 'hello', 'off' ), true ) ) {
-	fwrite( STDERR, "Mode must be none, all, missing, hello or off.\n" );
+if ( ! in_array( $mode, array( 'none', 'all', 'prefix', 'missing', 'hello', 'off' ), true ) ) {
+	fwrite( STDERR, "Mode must be none, all, prefix, missing, hello or off.\n" );
 	exit( 1 );
 }
 
