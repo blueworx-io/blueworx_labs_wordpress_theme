@@ -44,6 +44,10 @@ const SCRIPTS = [
   'application-passwords-test.php',
   'feature-defaults-test.php',
   'theme-lifecycle-test.php',
+  'bot-control-test.php',
+  'speed-test.php',
+  'guest-page-cache-test.php',
+  'pagespeed-test.php',
 ];
 
 let phpAvailable = true;

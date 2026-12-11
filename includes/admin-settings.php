@@ -393,6 +393,9 @@ function blueworx_save_feature_settings() {
 	blueworx_save_media_tools_settings();
 	blueworx_save_content_tools_settings();
 	blueworx_save_revisions_settings();
+	blueworx_save_bot_control_settings();
+	blueworx_save_speed_settings();
+	blueworx_save_pagespeed_settings();
 
 	// Switches and translation settings change what visitors see (Site styles,
 	// the translate widget), so the cached pages go the moment this saves.
@@ -526,6 +529,27 @@ function blueworx_save_media_tools_settings() {
 function blueworx_save_content_tools_settings() {
 	update_option( 'blueworx_duplicate_enabled', isset( $_POST['blueworx_duplicate_enabled'] ) ? '1' : '0' ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Verified by the calling handler.
 	update_option( 'blueworx_external_permalinks_enabled', isset( $_POST['blueworx_external_permalinks_enabled'] ) ? '1' : '0' ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Verified by the calling handler.
+}
+
+/**
+ * Saves the scanner-bot settings.
+ *
+ * @return void
+ */
+function blueworx_save_bot_control_settings() {
+	if ( isset( $_POST['blueworx_probe_status'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Verified by the calling handler.
+		$status = sanitize_key( wp_unslash( $_POST['blueworx_probe_status'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Verified by the calling handler.
+
+		update_option( 'blueworx_probe_status', '403' === $status ? '403' : '404' );
+	}
+
+	if ( isset( $_POST['blueworx_missing_page_limit'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Verified by the calling handler.
+		update_option( 'blueworx_missing_page_limit', max( 5, min( 1000, absint( wp_unslash( $_POST['blueworx_missing_page_limit'] ) ) ) ) ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Verified by the calling handler.
+	}
+
+	if ( isset( $_POST['blueworx_missing_page_pause'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Verified by the calling handler.
+		update_option( 'blueworx_missing_page_pause', max( 1, min( 1440, absint( wp_unslash( $_POST['blueworx_missing_page_pause'] ) ) ) ) ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Verified by the calling handler.
+	}
 }
 
 /**
@@ -847,6 +871,18 @@ function blueworx_render_feature_detail( $key ) {
  * @return string HTML, or an empty string when the feature has no detail.
  */
 function blueworx_get_feature_detail_html( $key ) {
+	if ( in_array( $key, array( 'slow_log', 'speed_report', 'weekly_cleanup' ), true ) ) {
+		return blueworx_speed_detail_html( $key );
+	}
+
+	if ( 'pagespeed' === $key ) {
+		return blueworx_psi_detail_html();
+	}
+
+	if ( 'pagespeed_hub' === $key ) {
+		return blueworx_psi_hub_detail_html();
+	}
+
 	if ( 'login' === $key ) {
 		// The whole address, copyable. A slug on its own is not the thing anybody
 		// needs to keep — the address is, and typing it out from a slug is where
@@ -1266,6 +1302,73 @@ function blueworx_get_feature_detail_html( $key ) {
 		);
 
 		return blueworx_detail_stack( $fields );
+	}
+
+	if ( 'probe_block' === $key ) {
+		return blueworx_detail_stack(
+			blueworx_ds_field(
+				array(
+					'label'   => __( 'Answer a probe with', 'blueworx-labs-wordpress' ),
+					'for'     => 'blueworx_probe_status',
+					'control' => blueworx_ds_select(
+						array(
+							'name'     => 'blueworx_probe_status',
+							'id'       => 'blueworx_probe_status',
+							'options'  => array(
+								'404' => __( '404 Not found', 'blueworx-labs-wordpress' ),
+								'403' => __( '403 Forbidden', 'blueworx-labs-wordpress' ),
+							),
+							'selected' => (string) blueworx_probe_status(),
+						)
+					),
+					'help'    => __( 'Both are a short plain answer with no page built. 404 tells a bot nothing; 403 says the file is there but off limits. Covers hidden files (.env, .git), config and secret files, database dumps, backup archives, phpinfo and database admin tools.', 'blueworx-labs-wordpress' ),
+				)
+			)
+		);
+	}
+
+	if ( 'missing_page_limit' === $key ) {
+		return blueworx_detail_stack(
+			blueworx_ds_field(
+				array(
+					'label'   => __( 'Missing pages one visitor may ask for', 'blueworx-labs-wordpress' ),
+					'for'     => 'blueworx_missing_page_limit',
+					'control' => blueworx_ds_input(
+						array(
+							'type'  => 'number',
+							'name'  => 'blueworx_missing_page_limit',
+							'id'    => 'blueworx_missing_page_limit',
+							'value' => (string) blueworx_missing_page_allowance(),
+							'small' => true,
+							'attrs' => array(
+								'min' => '5',
+								'max' => '1000',
+							),
+						)
+					),
+					'help'    => __( 'Counted per visitor over ten minutes. Missing images, scripts and other files are not counted, and neither are signed-in people. Visitors are told apart by their address, which is read directly or from Cloudflare. Requests that come through any other proxy, CDN or load balancer are not counted until the host says how to tell visitors apart, with the blueworx_trusted_proxies, blueworx_visitor_ip or blueworx_visitor_address_is_shared filter.', 'blueworx-labs-wordpress' ),
+				)
+			) . blueworx_ds_field(
+				array(
+					'label'   => __( 'Then pause them for (minutes)', 'blueworx-labs-wordpress' ),
+					'for'     => 'blueworx_missing_page_pause',
+					'control' => blueworx_ds_input(
+						array(
+							'type'  => 'number',
+							'name'  => 'blueworx_missing_page_pause',
+							'id'    => 'blueworx_missing_page_pause',
+							'value' => (string) blueworx_missing_page_pause_minutes(),
+							'small' => true,
+							'attrs' => array(
+								'min' => '1',
+								'max' => '1440',
+							),
+						)
+					),
+					'help'    => __( 'A paused visitor gets a short "too many requests" answer and no page is built. The sign-in screen and admin area always keep working.', 'blueworx-labs-wordpress' ),
+				)
+			)
+		);
 	}
 
 	if ( 'media_tools' === $key ) {

@@ -1,0 +1,5 @@
+{
+  "_about": "Plugin features the theme deliberately leaves out, or gives a different default. Each one needs a reason. An entry that is no longer a difference fails the check, so take it out when the theme catches up. Features only in the theme need no entry: theme-only work never has to go back to the plugin. Read by scripts/check-feature-sync.mjs.",
+  "plugin_only": {},
+  "different_default": {}
+}

@@ -8,6 +8,35 @@ Versions 1.x were the BlueWorx Labs | WordPress Enhancements plugin. Their
 history is in the plugin's own repository,
 [blueworx-io/blueworx_labs_wordpress](https://github.com/blueworx-io/blueworx_labs_wordpress/blob/main/CHANGELOG.md).
 
+## [2.34.0] - 2026-12-11
+
+### Added
+- **The theme's Performance tab now has the same speed switches as the Labs plugin.** blueworx.io runs the theme, so it had only the two cache switches until now. Twelve switches are added, each with the same default as the plugin and its own settings where it has any: turn away scanner bots, slow down visitors asking for missing pages, keep crawlers off cart, checkout and filtered shop pages, let the server keep pages for signed-out visitors, no cart checks for visitors who cannot buy, pause SureRank broken-link checks, ask heavy crawlers to slow down, weekly clear-out of old store jobs, slow-page log, weekly speed report, Google speed checks, and collect speed checks from other sites.
+- The page cache is now also cleared when a comment is approved or a widget changes, so pages the server keeps for signed-out visitors never show an old comment or widget.
+- **A check that stops the theme falling behind the plugin.** `npm run check:features` (and a test in the suite) compares the theme's feature list with the plugin's main branch and fails, naming each feature that is in the plugin and missing from the theme, or on by default in one and off in the other. Features only in the theme are fine and need no listing. Deliberate differences are written down, with the reason, in `feature-sync-allowed.json`.
+- Notes on the Google speed checks are in `docs/pagespeed.md`, and the check is explained in `docs/feature-sync.md`.
+
+### Changed
+- Switching the theme off now also stops the weekly clear-out and weekly speed report.
+- The single sign-on code answers "is this a sign-in request" in one place, as the plugin does, so scanner-bot protection never turns a sign-in away.
+- The crawler rules for cart, checkout and account pages now only apply where there is a store, and only to its own pages, so an ordinary page at /cart is still found by search engines.
+- Pages the server keeps for signed-out visitors are cleared when a scheduled post goes live.
+- Speed results are only sent to the collector with a key typed for that address (changing the address drops the saved key), over the safe web request, and a collector on plain permalinks is found even when the first address answers with something else.
+- Switching the theme off also stops the Google speed check and the collector digest.
+- A page that goes from published to draft, private or pending is now cleared from the page cache at once, so signed-out visitors stop seeing it.
+- A page that sets a cookie while it is built, and a visitor with WooCommerce's "recently viewed" cookie, are never given the shared page-cache header.
+- A saved collector key is only ever sent to the address it was saved for, including when the address is set in wp-config.php. A host that blocks /wp-json/ with a plain 403 no longer stops the report reaching the plain-permalink address, and the collector now says "stored" only when the report was really saved.
+- Turning the Google speed checks off now drops a round that was part-way through, so it cannot come back later with an old page list.
+- The slow-page log no longer raises a warning for a query argument sent in capitals.
+- A saved collector key is checked against the address in force every time, wherever that address is set, so taking a wp-config.php address away never sends the key somewhere else.
+- An answer from Google that arrives after the checks were switched off, or the round replaced, is thrown away: nothing is saved, booked or sent.
+- The weekly clear-out of old jobs now removes only the jobs WooCommerce names for itself (its analytics imports, database updates, webhook deliveries, order sync, order and session clean-ups, and the batch jobs for its own processors), never another plugin's job history or failure logs, such as WooCommerce Subscriptions renewals or a plugin's own batch processor. A site can add to or empty the list with the `blueworx_cleanup_hook_prefixes` and `blueworx_cleanup_groups` filters; emptied, nothing is removed.
+- Pages are never kept for signed-out visitors on a site that is showing WooCommerce's "Recently Viewed Products" widget, whose content comes from a cookie the server's cache is not told about. A leftover widget entry from a plugin that is switched off does not count.
+- A collector key is only ever sent to the address it was typed with. A key saved by the Labs plugin has no such record, and which address it was meant for cannot be known, so it is not sent until it is typed again; the Performance tab says so. A key in wp-config.php with an address only on the settings screen says the file needs an address too, and the address box keeps showing the saved address so saving the tab never wipes it.
+- The feature-list check reads the list the way PHP does, so no comment, quote style or comment mark inside a feature's text can hide a feature, and an entry whose name is not plain text stops it, named. It asks GitHub up to three times before giving up.
+- A Google check cancelled while Google was answering is now reliably thrown away even when the server had kept an older copy of the settings.
+- The page-keeping setting now says it needs a page cache that passes visitors with a sign-in or cart cookie straight through, as Cloudways does.
+
 ## [2.33.0] - 2026-12-09
 
 ### Added
