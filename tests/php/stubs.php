@@ -76,15 +76,31 @@ function is_wp_error( $thing ) {
 }
 
 function get_option( $key, $default = false ) {
+	// A check sets this to what one worker read earlier: WordPress keeps it for the rest of the request.
+	if ( isset( $GLOBALS['option_cache'] ) && array_key_exists( $key, $GLOBALS['option_cache'] ) ) {
+		return $GLOBALS['option_cache'][ $key ];
+	}
+
 	return array_key_exists( $key, $GLOBALS['options'] ) ? $GLOBALS['options'][ $key ] : $default;
 }
 
 function update_option( $key, $value, $autoload = null ) {
+	// A check sets this to see what happens when WordPress cannot write.
+	if ( ! empty( $GLOBALS['update_option_fails'] ) ) {
+		return false;
+	}
+
 	$GLOBALS['options'][ $key ] = $value;
+
+	if ( isset( $GLOBALS['option_cache'] ) ) {
+		$GLOBALS['option_cache'][ $key ] = $value;
+	}
+
 	return true;
 }
 
 function get_transient( $key ) {
+	$GLOBALS['transient_reads'] = ( $GLOBALS['transient_reads'] ?? 0 ) + 1;
 	return array_key_exists( $key, $GLOBALS['transients'] ) ? $GLOBALS['transients'][ $key ] : false;
 }
 
@@ -147,12 +163,17 @@ function __( $text, $domain = '' ) {
 function wp_remote_get( $url, $args = array() ) {
 	$GLOBALS['calls'][] = $url;
 
+	// A check sets this to change the site while a request is in flight.
+	if ( ! empty( $GLOBALS['during_request'] ) ) {
+		call_user_func( $GLOBALS['during_request'] );
+	}
+
 	if ( ! isset( $GLOBALS['http'][ $url ] ) ) {
 		return new WP_Error( 'http_request_failed', 'Not found' );
 	}
 
 	return array(
-		'code' => 200,
+		'code' => isset( $GLOBALS['http_codes'][ $url ] ) ? $GLOBALS['http_codes'][ $url ] : 200,
 		'body' => wp_json_encode( $GLOBALS['http'][ $url ] ),
 	);
 }
