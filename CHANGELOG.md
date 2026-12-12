@@ -8,7 +8,7 @@ Versions 1.x were the BlueWorx Labs | WordPress Enhancements plugin. Their
 history is in the plugin's own repository,
 [blueworx-io/blueworx_labs_wordpress](https://github.com/blueworx-io/blueworx_labs_wordpress/blob/main/CHANGELOG.md).
 
-## [2.34.0] - 2026-12-11
+## [2.35.0] - 2026-12-12
 
 Brings across the Connect Claude changes from the plugin's 1.108.0 to 1.110.0, as they are there.
 
@@ -41,6 +41,18 @@ Brings across the Connect Claude changes from the plugin's 1.108.0 to 1.110.0, a
 
 ### Changed
 - The content and category tools still leave SureCart's own product, collection and form records and its checkout, shop and account pages alone, but their refusal now points to `site_request` instead of saying SureCart can only be read.
+
+## [2.35.0] - 2026-12-12
+
+### Added
+- BlueWorx > Plugin check now lists the approved plugins a site doesn't have. Tick the ones it needs and press Install selected to install and switch them on. Paid plugins and our own are marked "Install by hand".
+- Hello Dolly, the sample plugin that comes with WordPress, is now removed automatically unless it is switched on.
+- Plugin check now approves every plugin of ours (named blueworx-...), as the approved list says. Clubhouse V1 is still flagged.
+
+## [2.33.1] - 2026-12-12
+
+### Changed
+- Checked on WordPress 7.2: the full test suite passes, so the theme now says it is tested up to 7.2. Nothing else changes.
 
 ## [2.33.0] - 2026-12-09
 
