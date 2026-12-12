@@ -152,6 +152,24 @@ ok( 'footer social nav', false !== strpos( $footer, '<nav class="blueworx-footer
 ok( 'footer menu', false !== strpos( $footer, '<div class="blueworx-footer__menu"><nav>MENU</nav></div>' ) );
 ok( 'footer bottom bar', false !== strpos( $footer, '<div class="blueworx-footer__bottom"><span class="blueworx-footer__copyright">© 2026 Fixture</span><nav class="blueworx-footer__legal" aria-label="Legal"><a class="blueworx-footer__legal-link" href="http://x/privacy/">Privacy</a></nav></div>' ) );
 
+// A link can carry data and role attributes, e.g. the cookie settings link.
+$with_attrs = blueworx_frame_links_html(
+	array(
+		array(
+			'label' => 'Cookie settings',
+			'href'  => '#',
+			'attrs' => array(
+				'role'                      => 'button',
+				'data-surecookie-reconsent' => 'true',
+				'onclick'                   => 'alert(1)',
+				'data-x"y'                  => 'z',
+			),
+		),
+	),
+	'blueworx-footer__legal-link'
+);
+check( 'a link carries its data and role attributes', '<a class="blueworx-footer__legal-link" href="#" role="button" data-surecookie-reconsent="true">Cookie settings</a>', $with_attrs );
+
 $bare = blueworx_frame_footer_html( array( 'brand' => 'B' ) );
 ok( 'an empty footer draws no tagline, social, menu or bottom bar', false === strpos( $bare, 'tagline' ) && false === strpos( $bare, '<nav' ) && false === strpos( $bare, 'blueworx-footer__menu' ) && false === strpos( $bare, 'blueworx-footer__bottom' ) );
 ok( 'a copyright alone still gets the bottom bar', false !== strpos( blueworx_frame_footer_html( array( 'copyright' => '© 2026' ) ), '<div class="blueworx-footer__bottom"><span class="blueworx-footer__copyright">© 2026</span></div>' ) );
