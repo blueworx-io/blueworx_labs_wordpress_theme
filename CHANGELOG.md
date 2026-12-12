@@ -42,7 +42,7 @@ Brings across the Connect Claude changes from the plugin's 1.108.0 to 1.110.0, a
 ### Changed
 - The content and category tools still leave SureCart's own product, collection and form records and its checkout, shop and account pages alone, but their refusal now points to `site_request` instead of saying SureCart can only be read.
 
-## [2.35.0] - 2026-12-12
+## [2.34.0] - 2026-12-12
 
 ### Added
 - BlueWorx > Plugin check now lists the approved plugins a site doesn't have. Tick the ones it needs and press Install selected to install and switch them on. Paid plugins and our own are marked "Install by hand".
