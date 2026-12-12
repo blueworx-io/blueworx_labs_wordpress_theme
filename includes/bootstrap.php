@@ -70,7 +70,7 @@ $blueworx_update_checker->getVcsApi()->enableReleaseAssets();
 // Kept under the plugin's name: client plugins such as Clubhouse check it to
 // know the BlueWorx base is present and new enough.
 if ( ! defined( 'BLUEWORX_LABS_VERSION' ) ) {
-	define( 'BLUEWORX_LABS_VERSION', '2.34.0' );
+	define( 'BLUEWORX_LABS_VERSION', '2.38.0' );
 }
 
 // The template directory, never the stylesheet one, so a child theme still
@@ -160,7 +160,9 @@ require_once BLUEWORX_LABS_PATH . 'includes/mcp/oauth.php';
 require_once BLUEWORX_LABS_PATH . 'includes/mcp/server.php';
 require_once BLUEWORX_LABS_PATH . 'includes/mcp/forge.php';
 require_once BLUEWORX_LABS_PATH . 'includes/mcp/surecart.php';
+require_once BLUEWORX_LABS_PATH . 'includes/mcp/site.php';
 require_once BLUEWORX_LABS_PATH . 'includes/mcp/screen.php';
+require_once BLUEWORX_LABS_PATH . 'includes/mcp/changelog.php';
 require_once BLUEWORX_LABS_PATH . 'includes/auto-updates.php';
 require_once BLUEWORX_LABS_PATH . 'includes/admin-app-screens.php';
 require_once BLUEWORX_LABS_PATH . 'includes/plugin-marketing.php';
@@ -171,6 +173,14 @@ require_once BLUEWORX_LABS_PATH . 'includes/admin-bar.php';
 require_once BLUEWORX_LABS_PATH . 'includes/dashboard-widgets.php';
 require_once BLUEWORX_LABS_PATH . 'includes/security-hardening.php';
 require_once BLUEWORX_LABS_PATH . 'includes/robots-txt.php';
+require_once BLUEWORX_LABS_PATH . 'includes/bot-control.php';
+require_once BLUEWORX_LABS_PATH . 'includes/speed-defaults.php';
+require_once BLUEWORX_LABS_PATH . 'includes/guest-page-cache.php';
+require_once BLUEWORX_LABS_PATH . 'includes/speed-monitor.php';
+require_once BLUEWORX_LABS_PATH . 'includes/speed-cleanup.php';
+require_once BLUEWORX_LABS_PATH . 'includes/speed-report.php';
+require_once BLUEWORX_LABS_PATH . 'includes/pagespeed.php';
+require_once BLUEWORX_LABS_PATH . 'includes/pagespeed-hub.php';
 require_once BLUEWORX_LABS_PATH . 'includes/tracking-codes.php';
 require_once BLUEWORX_LABS_PATH . 'includes/consent.php';
 require_once BLUEWORX_LABS_PATH . 'includes/plugin-check.php';

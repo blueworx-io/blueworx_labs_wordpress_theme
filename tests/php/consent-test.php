@@ -34,6 +34,14 @@ function sanitize_textarea_field( $text ) {
 function is_multisite() {
 	return false;
 }
+function wp_get_nav_menus() {
+	return array(
+		(object) array(
+			'term_id' => 12,
+			'name'    => 'Footer',
+		),
+	);
+}
 
 require __DIR__ . '/../../includes/consent.php';
 
@@ -61,6 +69,68 @@ ok( 'block until agreed', true === $defaults['blocking_enabled'] && true === $de
 ok( 'the scanner stays off', false === $defaults['auto_scan_enabled'] );
 check( 'the banner links to the cookies page', 12, $defaults['cookie_policy_page_id'] );
 check( 'and the privacy page', 7, $defaults['privacy_policy_page_id'] );
+
+// Version 2 of the house defaults: the site's own look, and accept and
+// reject side by side.
+check( 'the banner wears the site palette', 'blueworx', $defaults['color_palette'] );
+ok( 'and the site fonts', true === $defaults['use_site_fonts'] );
+check( 'accept and reject as equals, then preferences', 'accept_all,decline,preferences', $defaults['button_order'] );
+
+// Only the defaults a site has not had yet are applied.
+check( 'a new site gets every default', array_keys( $defaults ), array_keys( blueworx_consent_defaults_due( 0, $defaults ) ) );
+check(
+	'a site on the first defaults gets only the new ones',
+	array( 'color_palette', 'use_site_fonts', 'button_order' ),
+	array_keys( blueworx_consent_defaults_due( 1, $defaults ) )
+);
+check( 'a site that is up to date gets nothing', array(), blueworx_consent_defaults_due( BLUEWORX_CONSENT_DEFAULTS_VERSION, $defaults ) );
+
+// The site palette, in SureCookie's shape.
+$palette = blueworx_consent_site_palette(
+	array(
+		'--color-primary'       => '#2f5bea',
+		'--color-primary-hover' => '#2649c0',
+		'--color-bg'            => '#ffffff',
+		'--color-text'          => '#16181d',
+	)
+);
+check( 'the palette is the site palette', 'blueworx', $palette['id'] );
+check( 'accept is the main colour', '#2f5bea', $palette['acceptButton'] );
+check( 'hover is the main colour on hover', '#2649c0', $palette['acceptButtonHover'] );
+check( 'reject looks exactly like accept', $palette['acceptButton'], $palette['declineButton'] );
+check( 'the banner is the page background', '#ffffff', $palette['bgColor'] );
+check( 'with the page text', '#16181d', $palette['textColor'] );
+check( 'no main colour means no palette', array(), blueworx_consent_site_palette( array() ) );
+check( 'a value that is not a colour is not passed on', array(), blueworx_consent_site_palette( array( '--color-primary' => 'red;}' ) ) );
+check( 'a missing hover falls back to the main colour', '#2f5bea', blueworx_consent_site_palette( array( '--color-primary' => '#2f5bea' ) )['acceptButtonHover'] );
+
+$palettes = blueworx_consent_with_site_palette( array( 'green-lime' => array( 'id' => 'green-lime' ) ), $palette );
+ok( 'the site palette joins SureCookie\'s own', isset( $palettes['green-lime'], $palettes['blueworx'] ) );
+check( 'and nothing joins when there is none', array( 'green-lime' ), array_keys( blueworx_consent_with_site_palette( array( 'green-lime' => array() ), array() ) ) );
+
+// The footer link for changing cookie choices later.
+$legal = array(
+	array(
+		'label' => 'Privacy',
+		'href'  => 'http://x/privacy/',
+	),
+);
+$links = blueworx_consent_add_settings_link( $legal, true );
+check( 'the footer gains a link after the legal pages', 2, count( $links ) );
+check( 'called Cookie settings', 'Cookie settings', $links[1]['label'] );
+check( 'which SureCookie opens its preferences from', 'true', $links[1]['attrs']['data-surecookie-reconsent'] );
+check( 'and which is a button to a screen reader', 'button', $links[1]['attrs']['role'] );
+check( 'no link while consent is off', $legal, blueworx_consent_add_settings_link( $legal, false ) );
+
+// The banner's own message links to the cookie policy.
+check(
+	'a link to the policy follows the message',
+	'We use cookies. <a href="http://x/cookies/">Cookies</a>',
+	blueworx_consent_message_with_policy( 'We use cookies.', 'http://x/cookies/', 'Cookies' )
+);
+check( 'a message with its own link is left alone', 'See <a href="/p">our policy</a>.', blueworx_consent_message_with_policy( 'See <a href="/p">our policy</a>.', 'http://x/cookies/', 'Cookies' ) );
+check( 'no policy page, no link', 'We use cookies.', blueworx_consent_message_with_policy( 'We use cookies.', '', 'Cookies' ) );
+check( 'the label is escaped', 'Hi <a href="http://x/c/">A &amp; B</a>', blueworx_consent_message_with_policy( 'Hi', 'http://x/c/', 'A & B' ) );
 
 // Holding a script back, the way SureCookie does it.
 check(
@@ -94,8 +164,13 @@ $clean = blueworx_consent_clean_settings(
 check( 'the heading is plain text', 'Cookies here', $clean['message_heading'] );
 check( 'the message keeps its lines', "We use them.\nSecond line.", $clean['message_description'] );
 check( 'an unknown position falls back to the first', 'bottom', $clean['banner_position'] );
-check( 'an unticked box is false', false, $clean['floating_widget_enabled'] );
-check( 'a ticked box is true', true, blueworx_consent_clean_settings( array( 'blueworx_consent_floating_widget_enabled' => '1' ) )['floating_widget_enabled'] );
+// The way back to the choices: a Cookie settings link in a menu, through
+// SureCookie's own menu setting. Free SureCookie has no floating button.
+ok( 'the floating button is not offered, free SureCookie does not have one', ! isset( blueworx_consent_fields()['floating_widget_enabled'] ) );
+check( 'no menu by default', '', $clean['reconsent_menu_id'] );
+check( 'a menu on the site can be chosen', '12', blueworx_consent_clean_settings( array( 'blueworx_consent_reconsent_menu_id' => '12' ) )['reconsent_menu_id'] );
+check( 'a menu that is not on the site cannot', '', blueworx_consent_clean_settings( array( 'blueworx_consent_reconsent_menu_id' => '99' ) )['reconsent_menu_id'] );
+check( 'menus are offered by name', 'Footer', blueworx_consent_fields()['reconsent_menu_id']['options']['12'] );
 check( 'top is allowed', 'top', blueworx_consent_clean_settings( array( 'blueworx_consent_banner_position' => 'top' ) )['banner_position'] );
 
 // The status card.

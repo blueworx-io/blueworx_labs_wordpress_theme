@@ -585,8 +585,10 @@ function blueworx_frame_copyright( $year, $name ) {
 /**
  * A row of plain links, or '' when there are none.
  *
- * @param array<int,array{label:string,href:string}> $links Links.
- * @param string                                     $list_class Class on each link.
+ * A link may carry attrs: a role and data attributes, nothing else.
+ *
+ * @param array<int,array{label:string,href:string,attrs?:array<string,string>}> $links Links.
+ * @param string                                                                 $list_class Class on each link.
  * @return string
  */
 function blueworx_frame_links_html( $links, $list_class ) {
@@ -600,7 +602,17 @@ function blueworx_frame_links_html( $links, $list_class ) {
 			continue;
 		}
 
-		$out .= '<a class="' . blueworx_frame_e( $list_class ) . '" href="' . blueworx_frame_e( $href ) . '">' . blueworx_frame_e( $label ) . '</a>';
+		$attrs = '';
+
+		// Only a role and data attributes: enough for a link a script picks up
+		// (the cookie settings link), never an event handler or a style.
+		foreach ( (array) ( $link['attrs'] ?? array() ) as $name => $value ) {
+			if ( is_string( $name ) && preg_match( '/^(role|data-[a-z0-9-]+)$/', $name ) ) {
+				$attrs .= ' ' . $name . '="' . blueworx_frame_e( $value ) . '"';
+			}
+		}
+
+		$out .= '<a class="' . blueworx_frame_e( $list_class ) . '" href="' . blueworx_frame_e( $href ) . '"' . $attrs . '>' . blueworx_frame_e( $label ) . '</a>';
 	}
 
 	return $out;
