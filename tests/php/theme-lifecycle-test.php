@@ -42,6 +42,10 @@ function add_filter( $hook, $callback, $priority = 10, $args = 1 ) {
 	add_action( $hook, $callback, $priority, $args );
 }
 
+function wp_clear_scheduled_hook( $hook ) {
+	$GLOBALS['cleared_hooks'][] = $hook;
+}
+
 function delete_option( $key ) {
 	unset( $GLOBALS['options'][ $key ] );
 	return true;
@@ -230,10 +234,13 @@ echo "\nSwitching away cleans up, once\n";
 fresh_site();
 blueworx_theme_maybe_setup_site();
 
+update_option( 'blueworx_psi_run', array( 'step' => 1 ) );
 blueworx_theme_on_switch_away( 'Twenty Twenty-Five', new WP_Theme( 'twentytwentyfive' ), new WP_Theme( 'blueworx-labs-wordpress-theme' ) );
 check( 'switching away from this theme removes the support account', $GLOBALS['calls']['support_off'], 1 );
 check( 'and the guest viewers', $GLOBALS['calls']['external_off'], 1 );
 check( 'and forgets the setup, so switching back runs it again', get_option( 'blueworx_theme_setup_version' ), false );
+check( 'and stops the weekly events of the speed functions, the Google check, its pending step and the collector digest', $GLOBALS['cleared_hooks'], array( 'blueworx_weekly_cleanup', 'blueworx_weekly_cleanup_more', 'blueworx_weekly_speed_report', 'blueworx_weekly_pagespeed', 'blueworx_pagespeed_step', 'blueworx_weekly_pagespeed_digest' ) );
+check( 'and drops an unfinished Google check', get_option( 'blueworx_psi_run', null ), null );
 
 blueworx_theme_on_switch_away( 'Twenty Twenty-Four', new WP_Theme( 'twentytwentyfour' ), new WP_Theme( 'twentytwentyfive' ) );
 check( 'switching between two other themes does nothing', $GLOBALS['calls']['support_off'], 1 );

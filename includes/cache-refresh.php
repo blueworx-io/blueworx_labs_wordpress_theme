@@ -271,6 +271,44 @@ function blueworx_should_refresh_post_cache( $post_id, $post ) {
 }
 
 /**
+ * Whether a post leaving "publish" for a status that hides it should purge.
+ *
+ * A published page saved as a draft, private or pending was on the site and is
+ * not any more, but should_refresh_post_cache() only looks at the new status, so
+ * a copy kept for signed-out visitors would stay up. Trash has its own hook.
+ *
+ * @param string  $new_status The status it moves to.
+ * @param string  $old_status The status it moves from.
+ * @param WP_Post $post       The post object.
+ * @return bool True when the move takes a published post off the site.
+ */
+function blueworx_should_refresh_post_cache_on_unpublish( $new_status, $old_status, $post ) {
+	if ( 'publish' !== $old_status || 'publish' === $new_status || 'trash' === $new_status || ! $post || empty( $post->post_type ) ) {
+		return false;
+	}
+
+	if ( in_array( $post->post_type, array( 'revision', 'nav_menu_item', 'customize_changeset', 'oembed_cache', 'user_request' ), true ) ) {
+		return false;
+	}
+
+	return ! ( ( defined( 'WP_IMPORTING' ) && WP_IMPORTING ) || wp_is_post_autosave( $post->ID ) || wp_is_post_revision( $post->ID ) );
+}
+
+/**
+ * Refreshes cache when a published post is switched to draft, private or pending.
+ *
+ * @param string  $new_status The status it moves to.
+ * @param string  $old_status The status it moves from.
+ * @param WP_Post $post       The post object.
+ * @return void
+ */
+function blueworx_refresh_cache_on_unpublish( $new_status, $old_status, $post ) {
+	if ( blueworx_should_refresh_post_cache_on_unpublish( $new_status, $old_status, $post ) ) {
+		blueworx_refresh_cache_for_post( $post->ID );
+	}
+}
+
+/**
  * Refreshes cache after a real change to any kind of post.
  *
  * @param int     $post_id The post ID.
@@ -287,6 +325,7 @@ function blueworx_refresh_cache_on_save( $post_id, $post, $update ) { // phpcs:i
 }
 if ( blueworx_feature_enabled( 'cache_auto' ) ) {
 	add_action( 'save_post', 'blueworx_refresh_cache_on_save', 20, 3 );
+	add_action( 'transition_post_status', 'blueworx_refresh_cache_on_unpublish', 20, 3 );
 }
 
 /**
@@ -304,7 +343,25 @@ function blueworx_refresh_cache_on_trash_change( $post_id ) {
 
 	blueworx_refresh_cache_for_post( $post_id );
 }
+/**
+ * Refreshes cache when a scheduled post goes live.
+ *
+ * WordPress publishes it from cron without saving it, so the save hook above
+ * (which skips cron) never sees it, and the blog page or home page would hide
+ * the new post until the cache expired.
+ *
+ * @param int $post_id The post ID.
+ * @return void
+ */
+function blueworx_refresh_cache_on_scheduled_publish( $post_id ) {
+	$post = get_post( $post_id );
+
+	if ( $post && ! in_array( $post->post_type, array( 'revision', 'nav_menu_item', 'customize_changeset', 'oembed_cache', 'user_request' ), true ) ) {
+		blueworx_refresh_cache_for_post( $post_id );
+	}
+}
 if ( blueworx_feature_enabled( 'cache_auto' ) ) {
+	add_action( 'publish_future_post', 'blueworx_refresh_cache_on_scheduled_publish', 20 );
 	add_action( 'trashed_post', 'blueworx_refresh_cache_on_trash_change' );
 	add_action( 'untrashed_post', 'blueworx_refresh_cache_on_trash_change' );
 	add_action( 'before_delete_post', 'blueworx_refresh_cache_on_trash_change' );
@@ -359,6 +416,60 @@ if ( blueworx_feature_enabled( 'cache_auto' ) ) {
 		},
 		10,
 		2
+	);
+	// What a visitor sees without a post being saved: an approved comment, a
+	// changed widget area. Stock that falls when an order is placed is not here:
+	// a purge for every order would empty the cache all day on a busy store, so
+	// that waits for the page's one hour to be up.
+	add_action(
+		'transition_comment_status',
+		static function ( $new_status = '', $old_status = '' ) {
+			if ( 'approved' === $new_status || 'approved' === $old_status ) {
+				blueworx_refresh_cache_on_site_change( 'comment change' );
+			}
+		},
+		10,
+		2
+	);
+	add_action(
+		'comment_post',
+		static function ( $comment_id = 0, $approved = 0 ) {
+			if ( 1 === (int) $approved ) {
+				blueworx_refresh_cache_on_site_change( 'comment change' );
+			}
+		},
+		10,
+		2
+	);
+	add_action(
+		'update_option_sidebars_widgets',
+		static function () {
+			blueworx_refresh_cache_on_site_change( 'widget change' );
+		}
+	);
+	// A widget already in place that is edited (a text or block widget) changes
+	// its own option, not the list of places, and the block widgets screen saves
+	// it over the REST API. Only a changed value fires this.
+	add_action(
+		'updated_option',
+		static function ( $option = '' ) {
+			if ( is_string( $option ) && 0 === strpos( $option, 'widget_' ) ) {
+				blueworx_refresh_cache_on_site_change( 'widget change' );
+			}
+		}
+	);
+	// Editing the words of a comment that is already showing. One waiting for
+	// approval, or marked as spam, is seen by no visitor, and a status change
+	// has its own action above.
+	add_action(
+		'edit_comment',
+		static function ( $comment_id = 0 ) {
+			$comment = get_comment( $comment_id );
+
+			if ( $comment && '1' === (string) $comment->comment_approved ) {
+				blueworx_refresh_cache_on_site_change( 'comment change' );
+			}
+		}
 	);
 	foreach ( array( 'activated_plugin', 'deactivated_plugin' ) as $blueworx_plugin_hook ) {
 		add_action(
