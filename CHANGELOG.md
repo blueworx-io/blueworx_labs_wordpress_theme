@@ -8,7 +8,7 @@ Versions 1.x were the BlueWorx Labs | WordPress Enhancements plugin. Their
 history is in the plugin's own repository,
 [blueworx-io/blueworx_labs_wordpress](https://github.com/blueworx-io/blueworx_labs_wordpress/blob/main/CHANGELOG.md).
 
-## [2.34.0] - 2026-12-11
+## [2.36.0] - 2026-12-12
 
 ### Added
 - **The theme's Performance tab now has the same speed switches as the Labs plugin.** blueworx.io runs the theme, so it had only the two cache switches until now. Twelve switches are added, each with the same default as the plugin and its own settings where it has any: turn away scanner bots, slow down visitors asking for missing pages, keep crawlers off cart, checkout and filtered shop pages, let the server keep pages for signed-out visitors, no cart checks for visitors who cannot buy, pause SureRank broken-link checks, ask heavy crawlers to slow down, weekly clear-out of old store jobs, slow-page log, weekly speed report, Google speed checks, and collect speed checks from other sites.
@@ -36,6 +36,52 @@ history is in the plugin's own repository,
 - The feature-list check reads the list the way PHP does, so no comment, quote style or comment mark inside a feature's text can hide a feature, and an entry whose name is not plain text stops it, named. It asks GitHub up to three times before giving up.
 - A Google check cancelled while Google was answering is now reliably thrown away even when the server had kept an older copy of the settings.
 - The page-keeping setting now says it needs a page cache that passes visitors with a sign-in or cart cookie straight through, as Cloudways does.
+
+## [2.35.0] - 2026-12-12
+
+Brings across the Connect Claude changes from the plugin's 1.108.0 to 1.110.0, as they are there.
+
+### Added
+- **Claude changelog** (BlueWorx > Claude changelog, under Connect Claude). Every add, edit and delete made through the Claude connection is recorded for good: who made it (the administrator who approved the connection), which session (each approval is its own session), when, what it changed (the record before and after), and whether it worked. A change that was refused or failed is recorded too, with the reason.
+  - The screen lists records newest first, 25 to a page, and can be filtered by person, by session and by worked or failed. "Before and after" on a row shows only the fields that changed.
+  - Covers pages, posts and other content, categories and tags, Forge tasks and any other change made through Forge's own routes, and every site-wide change below. Reading is not recorded.
+  - Passwords, keys and tokens inside a record are hidden, and a very large record is shortened.
+  - The short "Recent changes by Claude" list on the Connect Claude screen stays as it was. The record is kept in its own database table.
+- **Connect Claude can now change the whole site, for administrators only.** Two new tools, `list_site_routes` and `site_request`, let Claude find and call any route the site answers, as the administrator who approved the connection: SureCart's products, prices, coupons, store settings and other store records, the site's own settings, content of any kind, and the settings other plugins keep on their own screens.
+  - The site's own permission checks and validation apply to every call. Anyone who is not an administrator is refused on every call, not only when connecting.
+  - It needs fresh consent: the approval screen says site-wide changes are part of it, and only that form can grant it. A connection approved before this update stays content only (and the Connect Claude screen marks it) until it is disconnected and connected again.
+  - Closed for good: installing, switching on or deleting plugins and themes, creating or changing users, application passwords, the batch route and the block directory. Forge keeps its own tools. Nothing can be added to or deleted from the media library; a media item's details can still be edited.
+  - A plugin's own error wording is not passed on (it could hold a key): Claude gets the code, the status and the names of the fields refused. Anything that looks like a key, token or password is left out of what Claude sees.
+  - A refused change is always reported and recorded as refused, and a change that was made is reported as made.
+- The Connect Claude screen, the Enhancements description, the Claude instructions and `docs/mcp-setup-guide.md` now say what Claude can and cannot do.
+
+### Fixed
+- Connect Claude no longer shows a plugin's key, token, secret or password: routes that exist to hand one out (such as Akismet's key) are closed, and an answer that is a bare value is left out because it cannot be checked.
+- The Claude changelog keeps the earlier draft or autosave as "before" when an autosave overwrites it, and reads a page's saved source, so a change to block markup shows up.
+- A change refused because the connection is content only is recorded in the changelog as a failed change.
+- Connect Claude: a field named like a licence, access, activation, consumer or client key is hidden from Claude and kept out of the changelog, by one shared test.
+- Connect Claude: another plugin's customer, member or user routes cannot be written to (they make WordPress users), and a body that fetches a file from an address (a product image, for one) is refused.
+- Connect Claude: when a site filter turns the reply to a change that was made into an error, the change is reported as made, with the reply left out, so it is not repeated.
+- Connect Claude: a field named like a signature is hidden too (a payment gateway's API signature). A change whose reply was left out still names the record it made or changed in the changelog. A file address is refused in the query as well as the body, but an image that names a library attachment by id is let through. A template called "members" or "customers" can be edited. On a network, shop orders are not written to, since an order can give an existing user a role on the site.
+- Connect Claude: an image is reused without its address being checked only when it names a library attachment inside an image or gallery field, not when any record has an id. When a reply is left out the record's id is kept for the changelog only and is no longer given to Claude (nor on a read). A shop order note can still be added on a network.
+- Connect Claude: an image id only excuses its address when it really is a library attachment. The saved record's id is kept for the changelog even when a site filter empties the reply or takes the id out of it. On a network only adding a shop order note is open; changing or deleting a note is not.
+- Connect Claude: an image named by its library id may only carry that image's own address; any other address is refused, in case a plugin downloads it. The changelog always names the record by the id that was saved, and after an autosave it reads the saved autosave again, so a reply that was left out or cut short no longer shows its content as removed.
+- Listing a plugin's routes works on WordPress 5.0 to 5.3, which ignore the namespace.
+
+### Changed
+- The content and category tools still leave SureCart's own product, collection and form records and its checkout, shop and account pages alone, but their refusal now points to `site_request` instead of saying SureCart can only be read.
+
+## [2.34.0] - 2026-12-12
+
+### Added
+- BlueWorx > Plugin check now lists the approved plugins a site doesn't have. Tick the ones it needs and press Install selected to install and switch them on. Paid plugins and our own are marked "Install by hand".
+- Hello Dolly, the sample plugin that comes with WordPress, is now removed automatically unless it is switched on.
+- Plugin check now approves every plugin of ours (named blueworx-...), as the approved list says. Clubhouse V1 is still flagged.
+
+## [2.33.1] - 2026-12-12
+
+### Changed
+- Checked on WordPress 7.2: the full test suite passes, so the theme now says it is tested up to 7.2. Nothing else changes.
 
 ## [2.33.0] - 2026-12-09
 
