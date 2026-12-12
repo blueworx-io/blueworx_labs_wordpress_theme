@@ -8,6 +8,11 @@ Versions 1.x were the BlueWorx Labs | WordPress Enhancements plugin. Their
 history is in the plugin's own repository,
 [blueworx-io/blueworx_labs_wordpress](https://github.com/blueworx-io/blueworx_labs_wordpress/blob/main/CHANGELOG.md).
 
+## [2.33.1] - 2026-12-12
+
+### Changed
+- Checked on WordPress 7.2: the full test suite passes, so the theme now says it is tested up to 7.2. Nothing else changes.
+
 ## [2.33.0] - 2026-12-09
 
 ### Added
