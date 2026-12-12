@@ -8,8 +8,7 @@ Versions 1.x were the BlueWorx Labs | WordPress Enhancements plugin. Their
 history is in the plugin's own repository,
 [blueworx-io/blueworx_labs_wordpress](https://github.com/blueworx-io/blueworx_labs_wordpress/blob/main/CHANGELOG.md).
 
-<<<<<<< HEAD
-## [2.34.0] - 2026-12-11
+## [2.38.0] - 2026-12-12
 
 ### Added
 - The admin menu has a new Features section, between Content and Site, holding every plugin's own screens: Commerce, Bookings, Forms Builder, SureRank, Clubhouse and the rest.
@@ -20,7 +19,7 @@ history is in the plugin's own repository,
 
 ### Fixed
 - The Custom Content heading could disappear: core's hidden Links menu was taking it.
-=======
+
 ## [2.37.0] - 2026-12-12
 
 ### Changed
@@ -105,7 +104,6 @@ Brings across the Connect Claude changes from the plugin's 1.108.0 to 1.110.0, a
 
 ### Changed
 - Checked on WordPress 7.2: the full test suite passes, so the theme now says it is tested up to 7.2. Nothing else changes.
->>>>>>> origin/main
 
 ## [2.33.0] - 2026-12-09
 
