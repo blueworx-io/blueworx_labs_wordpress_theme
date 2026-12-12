@@ -3,7 +3,7 @@
  * Admin menu semantic groups.
  *
  * The v2 design groups the sidebar by meaning (Overview / Custom Content /
- * Content / Site) rather than by user preference. This module owns the group
+ * Content / Features / Site) rather than by user preference. This module owns the group
  * vocabulary and the rules that assign a menu slug to a group. It computes
  * only — it renders nothing and mutates no globals.
  *
@@ -25,6 +25,7 @@ function blueworx_get_admin_menu_groups() {
 		'overview' => __( 'Overview', 'blueworx-labs-wordpress' ),
 		'custom'   => __( 'Custom Content', 'blueworx-labs-wordpress' ),
 		'content'  => __( 'Content', 'blueworx-labs-wordpress' ),
+		'features' => __( 'Features', 'blueworx-labs-wordpress' ),
 		'site'     => __( 'Site', 'blueworx-labs-wordpress' ),
 	);
 }
@@ -34,17 +35,16 @@ function blueworx_get_admin_menu_groups() {
  *
  * Unrecognised third-party menus land here. They are never dropped.
  *
- * Custom Content, not Site. A plugin's own top-level menu is nearly always the
- * content it manages — Clubhouse's Content menu and the collections nested under
- * it are the case in hand — whereas Site is core's housekeeping (Appearance,
- * Plugins, Users, Tools, Settings). Sending unknown menus to Site read as "the
- * bucket for everything we could not place"; Custom Content is what they
- * actually are.
+ * Features: a plugin's own top-level menu is a feature the site has switched
+ * on — Commerce, Bookings, Forms Builder, SureRank, Clubhouse's Sports — and
+ * they read best together in one section of their own, between Content and
+ * Site. Custom Content is kept for post types a site registers top-level,
+ * which reach it through the edit.php?post_type= rule, not this fallback.
  *
  * @return string Group key.
  */
 function blueworx_get_default_admin_menu_group_fallback() {
-	return 'custom';
+	return 'features';
 }
 
 /**
@@ -72,6 +72,11 @@ function blueworx_get_admin_menu_group_rules() {
 		'upload.php'              => 'content',
 		'edit.php?post_type=page' => 'content',
 		'edit-comments.php'       => 'content',
+		// Core's Links manager. Its row is in the menu even on sites that never
+		// switched Links on, where nothing is drawn, so as a "plugin" it would
+		// take the Features heading and the heading would vanish with it. Its
+		// category screen is caught by the edit-tags.php rule below.
+		'link-manager.php'        => 'content',
 		'themes.php'              => 'site',
 		// Menus editor, promoted to a top-level Site row by
 		// blueworx_register_menus_shortcut(). Sits directly after Appearance,
@@ -81,6 +86,9 @@ function blueworx_get_admin_menu_group_rules() {
 		'users.php'               => 'site',
 		'tools.php'               => 'site',
 		'options-general.php'     => 'site',
+		// Only users who cannot list users see Profile as a top-level row. It
+		// is WordPress's own screen, not a plugin feature.
+		'profile.php'             => 'site',
 	);
 }
 
@@ -104,6 +112,11 @@ function blueworx_get_default_admin_menu_group( $slug ) {
 
 	if ( 0 === strpos( $slug, 'edit.php?post_type=' ) ) {
 		return 'custom';
+	}
+
+	// A taxonomy screen as a top-level row is content, never a plugin feature.
+	if ( 0 === strpos( $slug, 'edit-tags.php' ) ) {
+		return 'content';
 	}
 
 	return blueworx_get_default_admin_menu_group_fallback();
@@ -181,4 +194,29 @@ function blueworx_get_admin_menu_group_for_slug( $slug ) {
 	$assignments = blueworx_get_admin_menu_group_assignments();
 
 	return isset( $assignments[ $slug ] ) ? $assignments[ $slug ] : blueworx_get_default_admin_menu_group( $slug );
+}
+
+/**
+ * Moves plugin menus a site has saved in the old sections into Features.
+ *
+ * Sites that ran the group migration have every menu they had then saved with
+ * its old section, which for a plugin's own menu was Custom Content (or
+ * Overview on older sites). Saved sections win over the defaults, so without
+ * this the new Features section would stay empty on exactly the sites it is
+ * for. Anything somebody moved somewhere else on purpose (Site, Content) is
+ * left where they put it.
+ *
+ * @param array $saved Group keys by slug, as saved.
+ * @return array Group keys by slug.
+ */
+function blueworx_admin_menu_groups_move_plugins_to_features( $saved ) {
+	$moved = array();
+
+	foreach ( (array) $saved as $slug => $group ) {
+		$is_plugin = 'features' === blueworx_get_default_admin_menu_group( $slug );
+
+		$moved[ $slug ] = ( $is_plugin && in_array( $group, array( 'custom', 'overview' ), true ) ) ? 'features' : $group;
+	}
+
+	return $moved;
 }

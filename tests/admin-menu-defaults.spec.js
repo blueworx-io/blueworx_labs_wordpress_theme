@@ -74,7 +74,7 @@ test.describe('BlueWorx default admin-menu arrangement', () => {
     const seen = labels.map((t) => t.trim().toUpperCase()).filter(Boolean);
 
     // Groups appear in the design's order, and only non-empty ones appear.
-    const expected = ['OVERVIEW', 'CUSTOM CONTENT', 'CONTENT', 'SITE'];
+    const expected = ['OVERVIEW', 'CUSTOM CONTENT', 'CONTENT', 'FEATURES', 'SITE'];
     expect(seen).toEqual(expected.filter((g) => seen.includes(g)));
     expect(seen).toContain('OVERVIEW');
     expect(seen).toContain('SITE');
@@ -131,7 +131,7 @@ test.describe('BlueWorx default admin-menu arrangement', () => {
     await login(page);
     await page.goto(EDIT_MENU_PATH);
 
-    for (const g of ['overview', 'content', 'custom', 'site', 'hidden']) {
+    for (const g of ['overview', 'content', 'custom', 'features', 'site', 'hidden']) {
       await expect(page.locator(`.bw-menu-editor-group[data-group="${g}"]`)).toHaveCount(1);
     }
 
