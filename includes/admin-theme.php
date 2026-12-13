@@ -652,13 +652,19 @@ function blueworx_render_admin_topbar() {
 	$initials   = blueworx_user_initials( $user->display_name );
 	$page_title = isset( $GLOBALS['title'] ) ? (string) $GLOBALS['title'] : '';
 	?>
-	<div class="bw-brand">
+	<?php
+	// The brand block is the way back to the dashboard, as a logo is in any
+	// other app. The link says where it goes, because a folded menu shows the
+	// mark alone.
+	?>
+	<a class="bw-brand" href="<?php echo esc_url( admin_url( 'index.php' ) ); ?>">
 		<span class="bw-brand-mark" aria-hidden="true"><?php echo esc_html( $initial ); ?></span>
 		<span class="bw-brand-text">
 			<span class="bw-brand-name"><?php echo esc_html( $site_name ); ?></span>
 			<span class="bw-brand-sub">BlueWorx</span>
 		</span>
-	</div>
+		<span class="screen-reader-text"><?php esc_html_e( 'Go to the dashboard', 'blueworx-labs-wordpress' ); ?></span>
+	</a>
 	<div class="bw-topbar">
 		<button type="button" class="bw-topbar-toggle" data-blueworx-drawer-toggle aria-controls="adminmenumain">
 			<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20" aria-hidden="true" focusable="false">

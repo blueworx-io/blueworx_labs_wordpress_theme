@@ -49,6 +49,40 @@ function blueworx_design_register() {
 add_action( 'init', 'blueworx_design_register' );
 
 /**
+ * The site icon when none is set: the design's small mark.
+ *
+ * The Site Icon (Settings > General) is the browser tab icon, the phone home
+ * screen icon and the square mark some plugins draw in a corner. The design
+ * screen already holds a square "small mark" for exactly those tight spaces, so
+ * a site that has not set an icon of its own uses that instead of showing
+ * nothing. An icon set under Settings > General always wins.
+ *
+ * Works through core's own `get_site_icon_url`, so the tab icon, the touch
+ * icons and every plugin that asks for the site icon all follow it.
+ *
+ * @param string $url  The icon core found, or '' when none is set.
+ * @param int    $size Size asked for, in pixels.
+ * @return string The icon's address.
+ */
+function blueworx_design_site_icon_fallback( $url, $size = 512 ) {
+	if ( '' !== (string) $url ) {
+		return $url;
+	}
+
+	$settings = blueworx_design_settings();
+
+	if ( empty( $settings['logo_mark'] ) ) {
+		return (string) $url;
+	}
+
+	$size = max( 1, (int) $size );
+	$mark = wp_get_attachment_image_url( (int) $settings['logo_mark'], array( $size, $size ) );
+
+	return $mark ? $mark : (string) $url;
+}
+add_filter( 'get_site_icon_url', 'blueworx_design_site_icon_fallback', 10, 2 );
+
+/**
  * Adds the design system to public pages.
  *
  * @return void

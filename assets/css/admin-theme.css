@@ -102,6 +102,21 @@ body.wp-admin #wpwrap {
 	overflow: hidden;
 }
 
+/* The block is a link to the dashboard, so it must not look like one: no
+   underline, no link colour. The keyboard ring sits inside its own edge,
+   because the block clips anything drawn outside it. */
+a.bw-brand,
+a.bw-brand:hover,
+a.bw-brand:focus {
+	text-decoration: none;
+	color: inherit;
+}
+
+a.bw-brand:focus-visible {
+	outline: 2px solid var(--bw-white);
+	outline-offset: -4px;
+}
+
 .bw-brand-mark {
 	width: 34px;
 	height: 34px;
@@ -680,26 +695,31 @@ body.wp-admin #wpwrap {
 	flex-wrap: wrap;
 	align-items: center;
 	gap: var(--bw-space-2);
-	margin: 0 0 var(--bw-space-7);
+	margin: 0 0 var(--bw-space-6);
 	padding: 0;
 	font-size: var(--bw-size-body);
 	color: var(--bw-text-muted);
 }
 
+/* The separators are literal " | " text nodes after each link, in whatever
+   colour the surrounding text happens to be, so they are hidden rather than
+   removed — there is nothing here to remove them from. The li draws no text of
+   its own; the link and its count set theirs again below. */
 .subsubsub li {
 	margin: 0;
 	white-space: nowrap;
+	font-size: 0;
 }
 
-/* The separators are literal " | " text nodes between the links, so they are
-   hidden rather than removed — there is nothing here to remove them from. */
 .subsubsub li::after {
 	content: none;
 }
 
 .subsubsub a {
 	display: inline-block;
-	padding: var(--bw-space-4) var(--bw-space-6);
+	font-size: var(--bw-size-body);
+	line-height: 1.4;
+	padding: var(--bw-space-2) var(--bw-space-5);
 	border-radius: var(--bw-radius-pill);
 	color: var(--bw-text-muted);
 	text-decoration: none;
@@ -988,6 +1008,17 @@ div.error {
 	border-left-color: var(--bw-info);
 }
 
+/* Core colours every link in a notice with `div.notice a`, which outweighs a
+   design-system button's single class and left the primary button's text blue
+   on its own blue fill (the Plugin check notice's "Open Plugin check"). The
+   button's own colours are put back, for rest and for hover and focus. */
+div.notice a.bw-btn--primary,
+div.notice a.bw-btn--primary:hover,
+div.notice a.bw-btn--primary:focus {
+	color: var(--bw-primary-text);
+	text-decoration: none;
+}
+
 /* ─── Dashboard hero tiles ─── */
 #blueworx_dashboard_stats.postbox {
 	background: transparent;
@@ -1240,6 +1271,30 @@ div.error {
 		bottom: 0;
 		right: 100%;
 		width: calc(var(--bw-space-4) + 8px);
+	}
+
+	/* A fly-out with more items than the window is tall — SureCart's, on a
+	   laptop screen — used to run off the foot of the screen with nothing to
+	   scroll it: the wheel over a fixed fly-out goes to the page behind, not to
+	   the menu, so the last items could not be reached. The script marks such a
+	   fly-out, and it then fits the space under the top bar and scrolls inside
+	   it. A scrolling box clips the pointer bridge above, which sits outside it,
+	   so in this case the bridge is the box's own transparent left border. */
+	body:not(.folded) #adminmenu .wp-not-current-submenu .wp-submenu.bw-flyout-scrolls {
+		box-sizing: border-box;
+		left: calc(var(--bwt-sidebar-w) - var(--bw-space-4) - 8px);
+		max-height: calc(100vh - var(--bwt-topbar-h));
+		overflow-x: hidden;
+		overflow-y: auto;
+		overscroll-behavior: contain;
+		scrollbar-width: thin;
+		border-left: calc(var(--bw-space-4) + 8px) solid transparent;
+		background-clip: padding-box;
+		box-shadow: none;
+	}
+
+	body:not(.folded) #adminmenu .wp-not-current-submenu .wp-submenu.bw-flyout-scrolls::before {
+		content: none;
 	}
 
 	body:not(.folded) .bw-brand {
