@@ -33,6 +33,9 @@ define( 'BLUEWORX_SPECTRA_HEADERS_OPTION', 'blueworx_spectra_headers' );
 /** The option holding the post id of the header the theme set as the default. */
 define( 'BLUEWORX_SPECTRA_DEFAULT_OPTION', 'blueworx_default_spectra_header' );
 
+/** Spectra Blocks Pro's post meta flag for the default header. */
+define( 'BLUEWORX_SPECTRA_DEFAULT_META', '_spectra_header_is_default' );
+
 /** The post meta marking a header as the theme's own, holding its layout. */
 define( 'BLUEWORX_SPECTRA_LAYOUT_META', '_blueworx_header_layout' );
 
@@ -170,13 +173,16 @@ function blueworx_spectra_header_make( $layout, $legacy, $navigation_id ) {
 /**
  * Sets a header as the site's default.
  *
- * The theme records its choice, and tells Spectra Pro through an action, so the
- * one place that knows how Spectra Pro marks a default is the listener on it.
+ * Spectra Blocks Pro marks its default with a post meta field. Saving it makes
+ * Spectra's own hook clear the flag on every other header and show this one on
+ * the whole site, so nothing else is needed here. The theme also keeps its own
+ * note of what it set.
  *
  * @param int $post_id The header's post id.
  * @return void
  */
 function blueworx_spectra_header_set_default( $post_id ) {
+	update_post_meta( (int) $post_id, BLUEWORX_SPECTRA_DEFAULT_META, '1' );
 	update_option( BLUEWORX_SPECTRA_DEFAULT_OPTION, (int) $post_id );
 
 	/**
@@ -185,6 +191,66 @@ function blueworx_spectra_header_set_default( $post_id ) {
 	 * @param int $post_id The header's post id.
 	 */
 	do_action( 'blueworx_spectra_default_header', (int) $post_id );
+}
+
+/**
+ * The site's default header, or 0 when there is none.
+ *
+ * Reads the same flag Spectra's own get_default_header_id() reads, directly, so
+ * nothing here depends on Spectra's class names.
+ *
+ * @return int The header's post id, or 0.
+ */
+function blueworx_spectra_default_header_id() {
+	if ( ! post_type_exists( BLUEWORX_SPECTRA_HEADER_TYPE ) ) {
+		return 0;
+	}
+
+	$ids = get_posts(
+		array(
+			'post_type'      => BLUEWORX_SPECTRA_HEADER_TYPE,
+			'post_status'    => 'publish',
+			'posts_per_page' => 1,
+			'fields'         => 'ids',
+			'no_found_rows'  => true,
+			'meta_key'       => BLUEWORX_SPECTRA_DEFAULT_META, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- One lookup per page.
+			'meta_value'     => '1', // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value -- One lookup per page.
+		)
+	);
+
+	return empty( $ids ) ? 0 : (int) $ids[0];
+}
+
+/**
+ * The header's markup: Spectra's shortcode for the default header, drawn.
+ *
+ * On a classic theme Spectra Pro shows a header through [spectra_header]. Empty
+ * when Spectra Pro is not there or no header is the default, and when a plugin
+ * that draws a page of its own has switched the theme's frame off.
+ *
+ * @return string
+ */
+function blueworx_spectra_header_html() {
+	if ( ! shortcode_exists( 'spectra_header' ) || ! apply_filters( 'blueworx_site_frame', true ) ) {
+		return '';
+	}
+
+	$id = blueworx_spectra_default_header_id();
+
+	return $id > 0 ? (string) do_shortcode( '[spectra_header id="' . $id . '"]' ) : '';
+}
+
+/**
+ * Prints the site's default Spectra header. Called from header.php.
+ *
+ * @return void
+ */
+function blueworx_spectra_header() {
+	$html = blueworx_spectra_header_html();
+
+	if ( '' !== trim( $html ) ) {
+		echo $html; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Spectra draws and escapes its own header.
+	}
 }
 
 /**

@@ -154,7 +154,9 @@ With Site styles on the theme draws a shared footer around every public page,
 and a skip link. The **header is not the theme's**: it is built in Spectra
 Pro's header builder. With Spectra Pro active the theme makes two header
 layouts there once (Standard and Bold), from blocks, and sets one as the
-default when the site has no header of its own.
+default (the `_spectra_header_is_default` flag) when the site has no header of
+its own. `header.php` shows the default through Spectra's `[spectra_header]`
+shortcode.
 
 The footer is one synced block section (a `wp_block` post called "Site
 footer"), made once on install from the theme's footer layout, with the

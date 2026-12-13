@@ -2,9 +2,9 @@
 /**
  * The top of every public page: the document's head, then the site header.
  *
- * The header is not drawn here: it is built in Spectra Pro's header builder,
- * which puts it on the page. This file only opens the document, and the skip
- * link with Site styles on.
+ * The header is built in Spectra Blocks Pro's header builder. This file opens
+ * the document, adds the skip link with Site styles on, and prints the site's
+ * default Spectra header through its shortcode (see includes/spectra-headers.php).
  *
  * @package BlueWorxLabs
  */
@@ -25,4 +25,5 @@ if ( ! defined( 'ABSPATH' ) ) {
 <?php if ( blueworx_frame_enabled() ) : ?>
 <a class="blueworx-skip" href="#content"><?php esc_html_e( 'Skip to content', 'blueworx-labs-wordpress' ); ?></a>
 <?php endif; ?>
+<?php blueworx_spectra_header(); ?>
 <main id="content" class="blueworx-main">

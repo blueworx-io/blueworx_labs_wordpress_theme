@@ -87,6 +87,10 @@ function get_posts( $args ) {
 			continue;
 		}
 
+		if ( isset( $args['post_status'] ) && 'publish' === $args['post_status'] && 'publish' !== ( $post['post_status'] ?? 'publish' ) ) {
+			continue;
+		}
+
 		if ( isset( $args['meta_key'] ) && ( $post['meta_input'][ $args['meta_key'] ] ?? null ) !== $args['meta_value'] ) {
 			continue;
 		}
@@ -95,6 +99,16 @@ function get_posts( $args ) {
 	}
 
 	return $ids;
+}
+function update_post_meta( $id, $key, $value ) {
+	$GLOBALS['posts'][ $id ]['meta_input'][ $key ] = $value;
+	return true;
+}
+function shortcode_exists( $tag ) {
+	return ! empty( $GLOBALS['shortcodes'][ $tag ] );
+}
+function do_shortcode( $content ) {
+	return 'SHORTCODE:' . $content;
 }
 function wp_insert_post( $post ) {
 	$id                      = ++$GLOBALS['next_id'];
@@ -229,6 +243,16 @@ check( 'marked done', blueworx_spectra_headers_done(), true );
 $default = (int) get_option( BLUEWORX_SPECTRA_DEFAULT_OPTION, 0 );
 check( 'the old layout is the default', $GLOBALS['posts'][ $default ]['meta_input'][ BLUEWORX_SPECTRA_LAYOUT_META ], 'bold' );
 ok( 'the old button and menu are in it', false !== strpos( $GLOBALS['posts'][ $default ]['post_content'], 'Book now' ) && 1 === preg_match( '/"ref":[0-9]+,"overlayMenu":"mobile"/', $GLOBALS['posts'][ $default ]['post_content'] ) );
+check( 'the default flag Spectra reads is set', $GLOBALS['posts'][ $default ]['meta_input'][ BLUEWORX_SPECTRA_DEFAULT_META ], '1' );
+check( 'the default header is found', blueworx_spectra_default_header_id(), $default );
+check( 'no Spectra shortcode, no header drawn', blueworx_spectra_header_html(), '' );
+$GLOBALS['shortcodes']['spectra_header'] = true;
+check( 'the default header is drawn through its shortcode', blueworx_spectra_header_html(), 'SHORTCODE:[spectra_header id="' . $default . '"]' );
+$GLOBALS['filters']['blueworx_site_frame'] = function () {
+	return false;
+};
+check( 'a plugin that draws its own page switches the header off', blueworx_spectra_header_html(), '' );
+unset( $GLOBALS['filters']['blueworx_site_frame'] );
 check( 'the Spectra Pro listener is told', end( $GLOBALS['actions'] ), array( 'blueworx_spectra_default_header', $default ) );
 
 // Never overwritten, never a second copy.
