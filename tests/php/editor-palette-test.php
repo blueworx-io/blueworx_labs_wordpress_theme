@@ -19,8 +19,10 @@ function add_action( $hook, $callback, $priority = 10, $args = 1 ) {}
 function blueworx_feature_enabled( $key ) {
 	return true;
 }
-// Each named style's value is its own name, so the test can see which one a
-// colour reads.
+/**
+ * Each named style's value is its own name, so the test can see which one a
+ * colour reads.
+ */
 function blueworx_design_tokens() {
 	return new class() implements ArrayAccess {
 		public function offsetExists( $key ): bool {
