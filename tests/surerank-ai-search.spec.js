@@ -91,7 +91,7 @@ test.describe('SureRank AI search features', () => {
     try {
       await setFeature(page, 'surerank_ai_search', false);
       await saveEnhancements(page);
-      // After the save: saving is itself an administrator's visit, and the switch still reads on when it begins.
+      // After the save, so nothing is left from before it.
       await probe(page, 'reset');
       await page.goto('/wp-admin/index.php');
       expect(await probe(page)).toEqual({ geo: false, saves: 0 });

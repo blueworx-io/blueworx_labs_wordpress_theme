@@ -227,7 +227,7 @@ function blueworx_get_feature_definitions() {
 			'default'     => '0',
 			'guide'       => false,
 		),
-		'surerank_ai_search'     => array(
+		'surerank_ai_search'    => array(
 			'label'       => __( 'AI search for SureRank', 'blueworx-labs-wordpress' ),
 			'description' => __( 'Switches on SureRank\'s AI search features, so tools such as ChatGPT can find and understand the site: the llms.txt file, Markdown copies of pages, the AI Ready checks and Content Signals in robots.txt. Done once, the first time an administrator opens the dashboard, so you can still switch them off in SureRank. The features themselves come from SureRank Pro; the free SureRank only holds the switch.', 'blueworx-labs-wordpress' ),
 			'section'     => 'content',

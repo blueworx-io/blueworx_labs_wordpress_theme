@@ -22,7 +22,9 @@ namespace SureRank\Inc\API {
 		public static function save_admin_settings( array $data ): array {
 			++$GLOBALS['surerank_saves'];
 
-			$GLOBALS['options']['surerank_settings'] = array_merge( (array) get_option( 'surerank_settings', array() ), $data );
+			if ( empty( $GLOBALS['surerank_fails'] ) ) {
+				$GLOBALS['options']['surerank_settings'] = array_merge( (array) get_option( 'surerank_settings', array() ), $data );
+			}
 
 			return array(
 				'success' => true,
@@ -35,10 +37,13 @@ namespace SureRank\Inc\API {
 namespace {
 	require __DIR__ . '/stubs.php';
 
-	$GLOBALS['hooks']         = array();
-	$GLOBALS['enabled']       = true;
-	$GLOBALS['can']           = true;
+	define( 'SURERANK_VERSION', '1.11.3' );
+
+	$GLOBALS['hooks']          = array();
+	$GLOBALS['enabled']        = true;
+	$GLOBALS['can']            = true;
 	$GLOBALS['surerank_saves'] = 0;
+	$GLOBALS['surerank_fails'] = false;
 
 	function blueworx_feature_enabled( $key ) {
 		return 'surerank_ai_search' === $key && $GLOBALS['enabled'];
@@ -76,7 +81,8 @@ namespace {
 	}
 
 	echo "Hooked in\n";
-	check( 'runs from the admin', in_array( 'blueworx_surerank_ai_search_maybe_apply', $GLOBALS['hooks']['admin_init'] ?? array(), true ), true );
+	check( 'runs from the dashboard page only', in_array( 'blueworx_surerank_ai_search_maybe_apply', $GLOBALS['hooks']['load-index.php'] ?? array(), true ), true );
+	check( 'not from every admin request', isset( $GLOBALS['hooks']['admin_init'] ), false );
 
 	echo "\nA site with SureRank and the switch on\n";
 	fresh_site( array( 'enable_geo_features' => false ) );
@@ -125,6 +131,25 @@ namespace {
 	$GLOBALS['options']['blueworx_surerank_ai_search_applied'] = '1';
 	blueworx_surerank_ai_search_on_switched_on();
 	check( 'switching it on afresh applies it even after an earlier run', geo_on(), true );
+
+	echo "\nA save SureRank reports but did not make\n";
+	fresh_site( array( 'enable_geo_features' => false ) );
+	$GLOBALS['surerank_fails'] = true;
+	blueworx_surerank_ai_search_maybe_apply();
+	check( 'not remembered, so the next visit tries again', get_option( 'blueworx_surerank_ai_search_applied', 'none' ), 'none' );
+	$GLOBALS['surerank_fails'] = false;
+	blueworx_surerank_ai_search_maybe_apply();
+	check( 'on at the next visit', geo_on(), true );
+
+	echo "\nSwitched back on before it can be applied\n";
+	fresh_site( array( 'enable_geo_features' => false ) );
+	$GLOBALS['options']['blueworx_surerank_ai_search_applied'] = '1';
+	$GLOBALS['enabled']                                        = false;
+	blueworx_surerank_ai_search_on_switched_on();
+	check( 'the old done mark is cleared even when nothing could be applied', get_option( 'blueworx_surerank_ai_search_applied', 'none' ), 'none' );
+	$GLOBALS['enabled'] = true;
+	blueworx_surerank_ai_search_maybe_apply();
+	check( 'applied at the next dashboard visit', geo_on(), true );
 
 	echo "\nWho can trigger it\n";
 	fresh_site( array( 'enable_geo_features' => false ) );

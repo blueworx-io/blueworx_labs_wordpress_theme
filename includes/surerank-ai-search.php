@@ -38,11 +38,19 @@ function blueworx_surerank_ai_search_setting() {
 }
 
 /**
- * Whether SureRank is running and has the saver this needs.
+ * Whether SureRank is running, has the saver this needs, and has AI Ready.
+ *
+ * Older SureRank versions accept the setting but have no AI Ready features, so
+ * saving it there would switch them on later, at the upgrade, behind the site
+ * owner's back.
  *
  * @return bool
  */
 function blueworx_surerank_ai_search_available() {
+	if ( ! defined( 'SURERANK_VERSION' ) || version_compare( (string) SURERANK_VERSION, '1.11.0', '<' ) ) {
+		return false;
+	}
+
 	return class_exists( '\SureRank\Inc\API\Admin' ) && method_exists( '\SureRank\Inc\API\Admin', 'save_admin_settings' );
 }
 
@@ -75,8 +83,9 @@ function blueworx_surerank_ai_search_apply( $again = false ) {
 	if ( ! blueworx_surerank_ai_search_is_on() ) {
 		$result = \SureRank\Inc\API\Admin::save_admin_settings( array( blueworx_surerank_ai_search_setting() => true ) );
 
-		// Not remembered on a failure, so the next dashboard visit tries again.
-		if ( empty( $result['success'] ) ) {
+		// SureRank can report success when its write failed, so read it back. Not
+		// remembered on a failure, so the next dashboard visit tries again.
+		if ( empty( $result['success'] ) || ! blueworx_surerank_ai_search_is_on() ) {
 			return false;
 		}
 	}
@@ -89,8 +98,9 @@ function blueworx_surerank_ai_search_apply( $again = false ) {
 /**
  * Applies it from an administrator's dashboard visit.
  *
- * Only an administrator's, as the Breeze set-up is: every other request reads
- * one option and goes on.
+ * Only the dashboard's own page load, as the Breeze set-up is: not Enhancements,
+ * where an administrator may be on the way to switching it off, and not a
+ * background request. Every other request does nothing.
  *
  * @return void
  */
@@ -101,13 +111,18 @@ function blueworx_surerank_ai_search_maybe_apply() {
 
 	blueworx_surerank_ai_search_apply();
 }
-add_action( 'admin_init', 'blueworx_surerank_ai_search_maybe_apply' );
+add_action( 'load-index.php', 'blueworx_surerank_ai_search_maybe_apply' );
 
 /**
  * Applies it afresh when the theme's switch goes from off to on.
  *
+ * The old "done" mark goes first, so when SureRank is not running yet the
+ * request waits for the next dashboard visit instead of being forgotten.
+ *
  * @return void
  */
 function blueworx_surerank_ai_search_on_switched_on() {
+	delete_option( 'blueworx_surerank_ai_search_applied' );
+
 	blueworx_surerank_ai_search_apply( true );
 }

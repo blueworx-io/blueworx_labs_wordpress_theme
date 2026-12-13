@@ -8,6 +8,10 @@
 
 // phpcs:disable -- Test fixture: stands in for third-party code under its real names.
 
+namespace {
+	define( 'SURERANK_VERSION', '1.11.3' );
+}
+
 namespace SureRank\Inc\API {
 	class Admin {
 		public static function save_admin_settings( array $data ): array {
