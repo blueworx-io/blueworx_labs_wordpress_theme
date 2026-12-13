@@ -113,10 +113,21 @@ function blueworx_design_tokens( $settings = null ) {
 		$t[ '--color-primary-' . $step ] = $shade;
 	}
 
-	$t['--color-accent']      = $accent;
-	$t['--color-accent-text'] = blueworx_color_readable_on( $accent, $bg );
-	$t['--color-accent-tint'] = blueworx_color_mix( $accent, $bg, 0.12 );
-	$t['--color-on-accent']   = blueworx_color_text_on( $accent, $ink );
+	// The second colour, then the third and fourth, which work the same way.
+	// Left empty, the third and fourth sit 60° either side of the main colour
+	// on the colour wheel: related to it, where the second colour contrasts.
+	$extra = array(
+		'accent' => $accent,
+		'third'  => '' !== $s['third'] ? $s['third'] : blueworx_color_partner( $primary, $bg, $ink, -60 ),
+		'fourth' => '' !== $s['fourth'] ? $s['fourth'] : blueworx_color_partner( $primary, $bg, $ink, 60 ),
+	);
+
+	foreach ( $extra as $name => $color ) {
+		$t[ '--color-' . $name ]           = $color;
+		$t[ '--color-' . $name . '-text' ] = blueworx_color_readable_on( $color, $bg );
+		$t[ '--color-' . $name . '-tint' ] = blueworx_color_mix( $color, $bg, 0.12 );
+		$t[ '--color-on-' . $name ]        = blueworx_color_text_on( $color, $ink );
+	}
 
 	$t['--color-bg']            = $bg;
 	$t['--color-surface']       = blueworx_color_mix( $ink, $bg, 0.035 );
@@ -143,6 +154,7 @@ function blueworx_design_tokens( $settings = null ) {
 
 	$t['--font-heading'] = blueworx_design_clean_font_value( $fonts[ $s['heading_font'] ]['stack'] );
 	$t['--font-body']    = blueworx_design_clean_font_value( $fonts[ $s['body_font'] ]['stack'] );
+	$t['--font-label']   = blueworx_design_clean_font_value( $fonts[ blueworx_design_label_font( $s ) ]['stack'] );
 
 	$type = $choices['type_scale'][ $s['type_scale'] ]['value'];
 
@@ -324,7 +336,17 @@ function blueworx_design_css( $settings = null ) {
 }
 
 /**
- * The @font-face rules for the two chosen fonts.
+ * The fonts a set of choices uses: heading, body and label, each once.
+ *
+ * @param array $settings Clean settings.
+ * @return string[] Font ids.
+ */
+function blueworx_design_chosen_fonts( $settings ) {
+	return array_values( array_unique( array( $settings['heading_font'], $settings['body_font'], blueworx_design_label_font( $settings ) ) ) );
+}
+
+/**
+ * The @font-face rules for the chosen fonts.
  *
  * Only the chosen fonts' files, so a site never downloads a typeface it does
  * not use, and none at all for a device font.
@@ -337,7 +359,7 @@ function blueworx_design_font_face_css( $settings = null ) {
 	$fonts = blueworx_design_fonts();
 	$css   = '';
 
-	foreach ( array_unique( array( $s['heading_font'], $s['body_font'] ) ) as $id ) {
+	foreach ( blueworx_design_chosen_fonts( $s ) as $id ) {
 		$family = preg_replace( '/[^A-Za-z0-9 _-]/', '', (string) $fonts[ $id ]['family'] );
 		$files  = isset( $fonts[ $id ]['files'] ) && is_array( $fonts[ $id ]['files'] ) ? $fonts[ $id ]['files'] : array();
 
@@ -383,6 +405,10 @@ function blueworx_design_readability( $tokens = null ) {
 		array( __( 'Button text when pressed', 'blueworx-labs-wordpress' ), '--color-on-primary', '--color-primary-pressed' ),
 		array( __( 'Text on the second colour', 'blueworx-labs-wordpress' ), '--color-on-accent', '--color-accent' ),
 		array( __( 'Second colour as text on the background', 'blueworx-labs-wordpress' ), '--color-accent-text', '--color-bg' ),
+		array( __( 'Text on the third colour', 'blueworx-labs-wordpress' ), '--color-on-third', '--color-third' ),
+		array( __( 'Third colour as text on the background', 'blueworx-labs-wordpress' ), '--color-third-text', '--color-bg' ),
+		array( __( 'Text on the fourth colour', 'blueworx-labs-wordpress' ), '--color-on-fourth', '--color-fourth' ),
+		array( __( 'Fourth colour as text on the background', 'blueworx-labs-wordpress' ), '--color-fourth-text', '--color-bg' ),
 		array( __( 'Body text on panels', 'blueworx-labs-wordpress' ), '--color-text', '--color-surface' ),
 	);
 
@@ -445,6 +471,12 @@ function blueworx_design_palette() {
 				array( '--color-accent', __( 'Second colour', 'blueworx-labs-wordpress' ), __( 'Badges and offers. Never text', 'blueworx-labs-wordpress' ) ),
 				array( '--color-accent-text', __( 'Second colour as text', 'blueworx-labs-wordpress' ), __( 'When it has to be words', 'blueworx-labs-wordpress' ) ),
 				array( '--color-accent-tint', __( 'Second colour, tint', 'blueworx-labs-wordpress' ), __( 'Offer banners', 'blueworx-labs-wordpress' ) ),
+				array( '--color-third', __( 'Third colour', 'blueworx-labs-wordpress' ), __( 'Tags, charts, a third kind of thing', 'blueworx-labs-wordpress' ) ),
+				array( '--color-third-text', __( 'Third colour as text', 'blueworx-labs-wordpress' ), __( 'When it has to be words', 'blueworx-labs-wordpress' ) ),
+				array( '--color-third-tint', __( 'Third colour, tint', 'blueworx-labs-wordpress' ), __( 'Soft fills behind it', 'blueworx-labs-wordpress' ) ),
+				array( '--color-fourth', __( 'Fourth colour', 'blueworx-labs-wordpress' ), __( 'Tags, charts, a fourth kind of thing', 'blueworx-labs-wordpress' ) ),
+				array( '--color-fourth-text', __( 'Fourth colour as text', 'blueworx-labs-wordpress' ), __( 'When it has to be words', 'blueworx-labs-wordpress' ) ),
+				array( '--color-fourth-tint', __( 'Fourth colour, tint', 'blueworx-labs-wordpress' ), __( 'Soft fills behind it', 'blueworx-labs-wordpress' ) ),
 			)
 		),
 		'neutrals' => $rows(

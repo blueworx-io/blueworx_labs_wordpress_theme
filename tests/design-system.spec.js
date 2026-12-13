@@ -67,6 +67,8 @@ test.describe('Site design system on public pages', () => {
 
     expect(html).toContain('/assets/fonts/sora-700.woff2');
     expect(html).toContain('/assets/fonts/inter-400.woff2');
+    // The label font follows the body font until one is picked, so nothing more loads.
+    expect(html).not.toContain('jetbrains-mono');
     expect(html).not.toContain('fonts.googleapis.com');
   });
 
@@ -111,6 +113,8 @@ const DESIGN_PATH = '/wp-admin/admin.php?page=blueworx-design';
 const DEFAULT_LOOK = {
   primary: '#2f5bea',
   accent: '#f08a2c',
+  third: '',
+  fourth: '',
   background: '#ffffff',
   text: '#16181d',
 };
@@ -141,6 +145,7 @@ async function resetDesign(page) {
   await saveDesign(page, DEFAULT_LOOK, {
     heading_font: 'sora',
     body_font: 'inter',
+    label_font: '',
     type_scale: 'standard',
     spacing: 'standard',
     corners: 'rounded',
@@ -202,6 +207,33 @@ test.describe('BlueWorx > Design', () => {
     expect(accent[1]).not.toBe('#f08a2c');
   });
 
+  test('the third and fourth colours and the label font reach the page', async ({ page }) => {
+    await saveDesign(page, { third: '#0A7D5C', fourth: '' }, { label_font: 'jetbrains-mono' });
+
+    await expect(page.locator('#blueworx_design_third_hex')).toHaveValue('#0a7d5c');
+    await expect(page.locator('#blueworx_design_fourth_hex')).toHaveValue('');
+    await expect(page.locator('#blueworx_design_label_font')).toHaveValue('jetbrains-mono');
+
+    const html = await homeHtml(page);
+    expect(html).toContain('--color-third:#0a7d5c;');
+    expect(html).toMatch(/--color-third-tint:#[0-9a-f]{6};/);
+    // Left empty, the fourth is worked out rather than missing.
+    expect(html).toMatch(/--color-fourth:#[0-9a-f]{6};/);
+    expect(html).toContain('--font-label:"JetBrains Mono"');
+    expect(html).toContain('/assets/fonts/jetbrains-mono-400.woff2');
+  });
+
+  test('the label font follows the body font until one is picked', async ({ page }) => {
+    await saveDesign(page, {}, { body_font: 'serif', label_font: '' });
+
+    const html = await homeHtml(page);
+    const body = html.match(/--font-body:([^;]+);/);
+    const label = html.match(/--font-label:([^;]+);/);
+    expect(label, 'the label font style').not.toBeNull();
+    expect(label[1]).toBe(body[1]);
+    expect(label[1]).toContain('Georgia');
+  });
+
   test('a plugin preset restyles the site', async ({ page }) => {
     await page.goto(DESIGN_PATH);
     await page.selectOption('#blueworx_design_preset', 'fixture');
@@ -218,8 +250,8 @@ test.describe('BlueWorx > Design', () => {
   });
 
   test('a plugin reads every named style', async ({ page }) => {
-    // The contract in docs/design-system.md: 74 named styles.
-    expect(await homeHtml(page)).toContain('<!-- design tokens seen: 74,');
+    // The contract in docs/design-system.md: 83 named styles.
+    expect(await homeHtml(page)).toContain('<!-- design tokens seen: 83,');
   });
 
   test('site name and social links save', async ({ page }) => {
@@ -300,6 +332,21 @@ test.describe('Site design system alongside existing content and plugins', () =>
       await switchSiteStyles(page, true);
       const slugs = await paletteSlugs();
       expect(slugs).toContain('primary');
+      expect(slugs).toEqual(expect.arrayContaining(['accent', 'third', 'fourth']));
+
+      // The three fonts are in the editor's font picker, each following the Design screen.
+      const fonts = await page.evaluate(() => {
+        const settings = wp.data.select('core/block-editor').getSettings();
+        const families = settings.__experimentalFeatures?.typography?.fontFamilies?.theme || [];
+        return families.map((font) => [font.slug, font.fontFamily]);
+      });
+      expect(fonts).toEqual(
+        expect.arrayContaining([
+          ['heading', 'var(--font-heading)'],
+          ['body', 'var(--font-body)'],
+          ['label', 'var(--font-label)'],
+        ])
+      );
       // "text" would collide with core's has-text-color class on every coloured block.
       expect(slugs).not.toContain('text');
     } finally {

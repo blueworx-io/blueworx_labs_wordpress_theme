@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Fetches the latin-subset woff2 for Sora + Inter from Google Fonts and stores
+# Fetches the latin-subset woff2 for Sora, Inter and JetBrains Mono from Google Fonts and stores
 # them as stable, self-hosted assets under assets/fonts/. Re-runnable.
 #
 set -euo pipefail
@@ -28,3 +28,10 @@ fetch Sora 700 sora-700.woff2
 fetch Inter 400 inter-400.woff2
 fetch Inter 500 inter-500.woff2
 fetch Inter 600 inter-600.woff2
+fetch JetBrains+Mono 400 jetbrains-mono-400.woff2
+fetch JetBrains+Mono 500 jetbrains-mono-500.woff2
+fetch JetBrains+Mono 700 jetbrains-mono-700.woff2
+
+# JetBrains Mono is SIL OFL 1.1; its licence ships beside the files.
+curl -fsSL https://raw.githubusercontent.com/JetBrains/JetBrainsMono/master/OFL.txt -o "$OUT/JetBrainsMono-OFL.txt"
+echo "saved $OUT/JetBrainsMono-OFL.txt"

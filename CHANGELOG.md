@@ -8,6 +8,17 @@ Versions 1.x were the BlueWorx Labs | WordPress Enhancements plugin. Their
 history is in the plugin's own repository,
 [blueworx-io/blueworx_labs_wordpress](https://github.com/blueworx-io/blueworx_labs_wordpress/blob/main/CHANGELOG.md).
 
+## [2.39.0] - 2026-12-13
+
+### Added
+- The Design screen has a third font, the Label font, for labels and small text such as tags, numbers and captions. It uses the body font until you pick another.
+- Two more colours on the Design screen: a Third colour and a Fourth colour, each with a light tint. Leave them empty and they are picked to go with the main colour. Both show in the block editor's colour list next to the main and second colours.
+- JetBrains Mono, a monospace font, is now in the font lists. It loads from the site itself, like Sora and Inter.
+- With Site styles on, the block editor's font picker offers the Heading, Body and Label fonts, and they follow the Design screen.
+
+### Fixed
+- "Get Pro" links are now hidden for the renamed Spectra plugin (Spectra Blocks and Spectra Blocks Pro) on the Plugins page, as they already were for the old Spectra.
+
 ## [2.38.0] - 2026-12-12
 
 ### Added

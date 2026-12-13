@@ -23,6 +23,7 @@ $blueworx_name     = blueworx_design_reference_site_name();
 $blueworx_tagline  = wp_specialchars_decode( (string) get_bloginfo( 'description' ), ENT_QUOTES );
 $blueworx_heading  = $blueworx_fonts[ $blueworx_settings['heading_font'] ];
 $blueworx_body     = $blueworx_fonts[ $blueworx_settings['body_font'] ];
+$blueworx_label    = $blueworx_fonts[ blueworx_design_label_font( $blueworx_settings ) ];
 $blueworx_icon_url = get_site_icon_url( 128 );
 $blueworx_palette  = blueworx_design_palette();
 
@@ -143,7 +144,7 @@ $blueworx_chevron = blueworx_design_reference_icon( 'expand', 18 );
 
 	<?php $blueworx_open( 'colours', $blueworx_sections ); ?>
 		<div class="bw-ref-sec__body">
-			<p class="bw-ref-lede"><?php esc_html_e( 'The main colour leads: buttons, links and anything active. The second colour is for highlights, offers and badges, used sparingly. Neutrals carry text, lines and backgrounds. The badge on each swatch shows how readable text is on it.', 'blueworx-labs-wordpress' ); ?></p>
+			<p class="bw-ref-lede"><?php esc_html_e( 'The main colour leads: buttons, links and anything active. The second colour is for highlights, offers and badges, used sparingly. The third and fourth are there for designs that need more: tags, charts, categories. Neutrals carry text, lines and backgrounds. The badge on each swatch shows how readable text is on it.', 'blueworx-labs-wordpress' ); ?></p>
 			<div class="bw-ref-group">
 				<span class="bw-ref-label"><?php esc_html_e( 'Brand', 'blueworx-labs-wordpress' ); ?></span>
 				<div class="bw-ref-swatches">
@@ -208,8 +209,8 @@ $blueworx_chevron = blueworx_design_reference_icon( 'expand', 18 );
 		<div class="bw-ref-sec__body">
 			<p class="bw-ref-lede">
 				<?php
-				/* translators: 1: heading font, 2: body font. */
-				echo esc_html( sprintf( __( '%1$s sets headings. %2$s carries body text, buttons and forms. Fonts load from the site itself, never from Google. Headings have a desktop and a smaller phone size.', 'blueworx-labs-wordpress' ), $blueworx_heading['label'], $blueworx_body['label'] ) );
+				/* translators: 1: heading font, 2: body font, 3: label font. */
+				echo esc_html( sprintf( __( '%1$s sets headings. %2$s carries body text, buttons and forms. %3$s sets labels and small text: tags, numbers, captions. Fonts load from the site itself, never from Google. Headings have a desktop and a smaller phone size.', 'blueworx-labs-wordpress' ), $blueworx_heading['label'], $blueworx_body['label'], $blueworx_label['label'] ) );
 				?>
 			</p>
 			<div class="bw-ref-fonts">
@@ -217,6 +218,7 @@ $blueworx_chevron = blueworx_design_reference_icon( 'expand', 18 );
 				foreach ( array(
 					array( __( 'Headings', 'blueworx-labs-wordpress' ), $blueworx_heading, 'var(--font-heading)', 700 ),
 					array( __( 'Body', 'blueworx-labs-wordpress' ), $blueworx_body, 'var(--font-body)', 400 ),
+					array( __( 'Labels', 'blueworx-labs-wordpress' ), $blueworx_label, 'var(--font-label)', 500 ),
 				) as $blueworx_font ) :
 					$blueworx_weights = $blueworx_font[1]['files'] ? implode( ' · ', array_map( 'absint', array_keys( $blueworx_font[1]['files'] ) ) ) : __( 'Every weight the device has', 'blueworx-labs-wordpress' );
 					?>

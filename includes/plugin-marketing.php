@@ -181,7 +181,7 @@ function blueworx_is_upsell_link( $html ) {
  * @return array Folder names.
  */
 function blueworx_plugin_marketing_plugin_folders() {
-	return array( 'surecart', 'surecookie', 'surerank', 'breeze', 'latepoint', 'sureforms', 'ultimate-addons-for-gutenberg', 'object-cache-pro' );
+	return array( 'surecart', 'surecookie', 'surerank', 'breeze', 'latepoint', 'sureforms', 'spectra-blocks', 'spectra-blocks-pro', 'ultimate-addons-for-gutenberg', 'object-cache-pro' );
 }
 
 /**

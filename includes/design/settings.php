@@ -22,7 +22,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * What a fresh site gets: the plain default look.
  *
- * An empty accent means "work one out from the main colour".
+ * An empty accent, third or fourth colour means "work one out from the main
+ * colour". An empty label font means "use the body font".
  *
  * @return array Settings keyed by name.
  */
@@ -30,10 +31,13 @@ function blueworx_design_defaults() {
 	return array(
 		'primary'      => '#2f5bea',
 		'accent'       => '#f08a2c',
+		'third'        => '',
+		'fourth'       => '',
 		'background'   => '#ffffff',
 		'text'         => '#16181d',
 		'heading_font' => 'sora',
 		'body_font'    => 'inter',
+		'label_font'   => '',
 		'type_scale'   => 'standard',
 		'spacing'      => 'standard',
 		'corners'      => 'rounded',
@@ -46,6 +50,25 @@ function blueworx_design_defaults() {
 		'social'       => array(),
 		'preset'       => '',
 	);
+}
+
+/**
+ * The colours that may be left empty, to be worked out from the main colour.
+ *
+ * @return string[] Setting names.
+ */
+function blueworx_design_optional_colors() {
+	return array( 'accent', 'third', 'fourth' );
+}
+
+/**
+ * The font labels use: the one picked for them, or the body font.
+ *
+ * @param array $settings Clean settings.
+ * @return string A font id.
+ */
+function blueworx_design_label_font( $settings ) {
+	return '' !== $settings['label_font'] ? $settings['label_font'] : $settings['body_font'];
 }
 
 /**
@@ -171,17 +194,19 @@ function blueworx_design_social_networks() {
 /**
  * The fonts a site can choose from.
  *
- * Sora and Inter ship with the theme; the other two are fonts every device
- * already has, so they load nothing. Nothing is ever loaded from Google.
+ * Sora, Inter and JetBrains Mono ship with the theme; the other two are fonts
+ * every device already has, so they load nothing. Nothing is ever loaded from
+ * Google.
  *
  * @return array Fonts keyed by id: label, family, stack (the CSS font-family
- *               value) and files (weight => woff2 URL).
+ *               value), files (weight => woff2 URL) and licence (URL of the
+ *               licence file, or empty).
  */
 function blueworx_design_fonts() {
 	$dir = BLUEWORX_LABS_URL . 'assets/fonts/';
 
 	$fonts = array(
-		'sora'   => array(
+		'sora'           => array(
 			'label'  => 'Sora',
 			'family' => 'Sora',
 			'stack'  => '"Sora", system-ui, sans-serif',
@@ -191,7 +216,7 @@ function blueworx_design_fonts() {
 				700 => $dir . 'sora-700.woff2',
 			),
 		),
-		'inter'  => array(
+		'inter'          => array(
 			'label'  => 'Inter',
 			'family' => 'Inter',
 			'stack'  => '"Inter", system-ui, sans-serif',
@@ -201,13 +226,26 @@ function blueworx_design_fonts() {
 				600 => $dir . 'inter-600.woff2',
 			),
 		),
-		'system' => array(
+		// Monospace, for labels, tags and numbers. SIL Open Font License; the
+		// licence sits beside the files and goes into the design download.
+		'jetbrains-mono' => array(
+			'label'   => 'JetBrains Mono',
+			'family'  => 'JetBrains Mono',
+			'stack'   => '"JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace',
+			'files'   => array(
+				400 => $dir . 'jetbrains-mono-400.woff2',
+				500 => $dir . 'jetbrains-mono-500.woff2',
+				700 => $dir . 'jetbrains-mono-700.woff2',
+			),
+			'licence' => $dir . 'JetBrainsMono-OFL.txt',
+		),
+		'system'         => array(
 			'label'  => __( 'Device font (no download)', 'blueworx-labs-wordpress' ),
 			'family' => '',
 			'stack'  => 'system-ui, -apple-system, "Segoe UI", sans-serif',
 			'files'  => array(),
 		),
-		'serif'  => array(
+		'serif'          => array(
 			'label'  => __( 'Classic serif (no download)', 'blueworx-labs-wordpress' ),
 			'family' => '',
 			'stack'  => 'Georgia, "Times New Roman", serif',
@@ -221,7 +259,8 @@ function blueworx_design_fonts() {
 	 * A plugin that needs a typeface adds it here with its own files, so the
 	 * theme never has to carry fonts only one product uses.
 	 *
-	 * @param array $fonts Fonts keyed by id: label, family, stack, files.
+	 * @param array $fonts Fonts keyed by id: label, family, stack, files, and
+	 *                     optionally licence (URL of the font's licence file).
 	 */
 	$filtered = (array) apply_filters( 'blueworx_design_fonts', $fonts );
 	$valid    = array();
@@ -234,10 +273,11 @@ function blueworx_design_fonts() {
 		}
 
 		$valid[ $id ] = array(
-			'label'  => isset( $font['label'] ) && is_string( $font['label'] ) ? $font['label'] : $id,
-			'family' => isset( $font['family'] ) && is_string( $font['family'] ) ? $font['family'] : '',
-			'stack'  => $font['stack'],
-			'files'  => isset( $font['files'] ) && is_array( $font['files'] ) ? $font['files'] : array(),
+			'label'   => isset( $font['label'] ) && is_string( $font['label'] ) ? $font['label'] : $id,
+			'family'  => isset( $font['family'] ) && is_string( $font['family'] ) ? $font['family'] : '',
+			'stack'   => $font['stack'],
+			'files'   => isset( $font['files'] ) && is_array( $font['files'] ) ? $font['files'] : array(),
+			'licence' => isset( $font['licence'] ) && is_string( $font['licence'] ) ? $font['licence'] : '',
 		);
 	}
 
@@ -277,20 +317,21 @@ function blueworx_design_sanitize( $raw ) {
 	$fonts    = blueworx_design_fonts();
 	$clean    = $defaults;
 
-	foreach ( array( 'primary', 'accent', 'background', 'text' ) as $key ) {
-		if ( ! isset( $raw[ $key ] ) ) {
+	foreach ( array( 'primary', 'accent', 'third', 'fourth', 'background', 'text' ) as $key ) {
+		if ( ! isset( $raw[ $key ] ) || ! is_scalar( $raw[ $key ] ) ) {
 			continue;
 		}
 
 		$color = blueworx_color_normalize( $raw[ $key ] );
 
-		// Only the second colour may be left empty: it is then worked out.
-		if ( '' !== $color || ( 'accent' === $key && '' === trim( (string) $raw[ $key ] ) ) ) {
+		// Only the second, third and fourth colours may be left empty: they
+		// are then worked out.
+		if ( '' !== $color || ( in_array( $key, blueworx_design_optional_colors(), true ) && '' === trim( (string) $raw[ $key ] ) ) ) {
 			$clean[ $key ] = $color;
 		}
 	}
 
-	foreach ( array( 'heading_font', 'body_font' ) as $key ) {
+	foreach ( array( 'heading_font', 'body_font', 'label_font' ) as $key ) {
 		if ( isset( $raw[ $key ] ) && is_string( $raw[ $key ] ) && isset( $fonts[ $raw[ $key ] ] ) ) {
 			$clean[ $key ] = $raw[ $key ];
 		}
