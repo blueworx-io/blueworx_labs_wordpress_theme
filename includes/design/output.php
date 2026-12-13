@@ -66,7 +66,8 @@ add_action( 'init', 'blueworx_design_register' );
  * image has gone also comes back empty, so the mark covers that too.
  *
  * Where the settings screen draws its Site Icon controls (in the page, after
- * its notices and before its footer), core's own answer is kept, or they would
+ * its notices and before its footer; a plugin's own page under Settings has
+ * none of these), core's own answer is kept, or they would
  * show a "Remove Site Icon" button for an icon that was never saved, which
  * saving cannot remove. The icon tags in the page's head, and plugins asking in
  * a notice or the footer, still follow the design.
@@ -77,13 +78,18 @@ add_action( 'init', 'blueworx_design_register' );
  * @return string The icon's address.
  */
 function blueworx_design_site_icon_fallback( $url, $size = 512, $blog_id = 0 ) {
-	global $pagenow;
+	global $pagenow, $plugin_page;
 
 	$url = (string) $url;
 
-	// The WordPress logo is core's own address for a /favicon.ico request; an
-	// icon of the site's own with a similar name is not that.
-	if ( '' !== $url && includes_url( 'images/w-logo-gray-white-bg.png' ) !== $url ) {
+	// The WordPress logo is core's own address for a /favicon.ico request (the
+	// blue file before WordPress 6.x moved to the gray one); an icon of the
+	// site's own with a similar name is not that.
+	if (
+		'' !== $url
+		&& includes_url( 'images/w-logo-gray-white-bg.png' ) !== $url
+		&& includes_url( 'images/w-logo-blue-white-bg.png' ) !== $url
+	) {
 		return $url;
 	}
 
@@ -99,6 +105,7 @@ function blueworx_design_site_icon_fallback( $url, $size = 512, $blog_id = 0 ) {
 		// notice or in the footer still get the design's mark.
 		if (
 			'options-general.php' === $pagenow
+			&& empty( $plugin_page )
 			&& did_action( 'all_admin_notices' ) && ! doing_action( 'all_admin_notices' )
 			&& ! did_action( 'in_admin_footer' )
 		) {

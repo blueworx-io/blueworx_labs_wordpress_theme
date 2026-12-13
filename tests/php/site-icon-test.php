@@ -78,6 +78,7 @@ check( 'a direct favicon request gets the small mark, not the WordPress logo', b
 
 check( 'an icon that is there always wins', blueworx_design_site_icon_fallback( 'https://site1.test/uploads/icon.png', 512 ), 'https://site1.test/uploads/icon.png' );
 check( 'so does one a plugin supplied', blueworx_design_site_icon_fallback( 'https://cdn.test/plugin-icon.png', 512 ), 'https://cdn.test/plugin-icon.png' );
+check( 'the older blue WordPress logo is also not an icon the site chose', blueworx_design_site_icon_fallback( 'https://site1.test/wp-includes/images/w-logo-blue-white-bg.png', 32 ), 'https://site1.test/uploads/mark-42-32.png' );
 check( 'an icon of the site own with a WordPress-like name is kept', blueworx_design_site_icon_fallback( 'https://site1.test/uploads/images/w-logo-company.png', 512 ), 'https://site1.test/uploads/images/w-logo-company.png' );
 
 // A saved icon whose image has gone: the option holds an ID, core finds no
@@ -93,11 +94,17 @@ $GLOBALS['pagenow'] = 'options-general.php';
 $GLOBALS['did']     = array( 'admin_head' => true );
 $GLOBALS['doing']   = array( 'admin_head' => true );
 check( 'the settings screen head tags follow the design', blueworx_design_site_icon_fallback( '', 512 ), 'https://site1.test/uploads/mark-42-512.png' );
-$GLOBALS['did']   = array( 'admin_head' => true, 'all_admin_notices' => true );
+$GLOBALS['did']   = array(
+	'admin_head'        => true,
+	'all_admin_notices' => true,
+);
 $GLOBALS['doing'] = array( 'all_admin_notices' => true );
 check( 'a plugin notice on it follows the design', blueworx_design_site_icon_fallback( '', 512 ), 'https://site1.test/uploads/mark-42-512.png' );
 $GLOBALS['doing'] = array();
 check( 'its Site Icon controls show only what is saved', blueworx_design_site_icon_fallback( '', 512 ), '' );
+$GLOBALS['plugin_page'] = 'some-plugin';
+check( 'a plugin page under Settings follows the design', blueworx_design_site_icon_fallback( '', 512 ), 'https://site1.test/uploads/mark-42-512.png' );
+unset( $GLOBALS['plugin_page'] );
 $GLOBALS['did']['in_admin_footer'] = true;
 check( 'a plugin in its footer follows the design', blueworx_design_site_icon_fallback( '', 512 ), 'https://site1.test/uploads/mark-42-512.png' );
 $GLOBALS['did']     = array();
