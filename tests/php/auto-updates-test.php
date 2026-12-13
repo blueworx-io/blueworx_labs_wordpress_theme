@@ -65,7 +65,7 @@ check( 'one switched off by hand stays off', $later['enabled'], array( 'a/a.php'
 
 $added = blueworx_auto_update_plan( array( 'a/a.php', 'c/c.php' ), array( 'a/a.php' ), array( 'a/a.php', 'b/b.php' ) );
 check( 'a newly installed one is switched on', $added['enabled'], array( 'a/a.php', 'c/c.php' ) );
-check( 'one that was removed is forgotten, so it counts as new if put back', $added['seen'], array( 'a/a.php', 'c/c.php' ) );
+check( 'one that goes missing for a moment is not forgotten, so it is not switched on again', $added['seen'], array( 'a/a.php', 'b/b.php', 'c/c.php' ) );
 
 $kept = blueworx_auto_update_plan( array( 'a/a.php' ), array( 'a/a.php', 'gone/gone.php' ), array( 'a/a.php' ) );
 check( 'existing settings are kept, even for something no longer installed', $kept['enabled'], array( 'a/a.php', 'gone/gone.php' ) );

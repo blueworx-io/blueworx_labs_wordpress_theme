@@ -191,7 +191,11 @@ $merged = blueworx_plugin_check_with_baseline( array( 'surecart' => array( 'name
 check( 'SureRank and SureForms Pro join a fetched list', array_keys( $merged ), array( 'surecart', 'surerank', 'sureforms-pro' ) );
 check( 'SureRank installs from wordpress.org', blueworx_plugin_check_installable( $merged['surerank'] ), true );
 check( 'SureForms Pro is paid, so it is installed by hand', blueworx_plugin_check_installable( $merged['sureforms-pro'] ), false );
-check( 'both are approved, not flagged', array_keys( blueworx_plugin_check_flagged( array( 'surerank/surerank.php' => array(), 'sureforms-pro/sureforms-pro.php' => array() ), $merged ) ), array() );
+$have_both = array(
+	'surerank/surerank.php'           => array(),
+	'sureforms-pro/sureforms-pro.php' => array(),
+);
+check( 'both are approved, not flagged', array_keys( blueworx_plugin_check_flagged( $have_both, $merged ) ), array() );
 check( 'both show as missing when not installed', array_keys( blueworx_plugin_check_missing( array(), $merged ) ), array( 'surecart', 'surerank', 'sureforms-pro' ) );
 $named = blueworx_plugin_check_with_baseline( array( 'surerank' => array( 'name' => 'SureRank SEO' ) ) );
 check( 'the fetched list wins on the name', $named['surerank']['name'], 'SureRank SEO' );

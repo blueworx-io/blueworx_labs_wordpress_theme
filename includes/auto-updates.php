@@ -60,7 +60,12 @@ add_filter( 'auto_update_theme', 'blueworx_force_own_auto_update', 10, 2 );
  * "Seen" is the whole of what keeps a person's choice. The first time this
  * runs, everything installed is new and gets switched on. After that only
  * something newly installed does, so turning "Enable auto-updates" off for a
- * plugin or theme by hand sticks.
+ * plugin or theme by hand sticks. Nothing is ever taken off the seen list: a
+ * plugin that is briefly missing while WordPress swaps in its update must not
+ * come back as new, and so be switched on again against somebody's choice.
+ *
+ * Nobody recorded a choice made before this ran, so on a site that already had
+ * auto-updates switched off for something, the first run switches it on.
  *
  * @param string[] $installed Plugin files or theme folders now installed.
  * @param string[] $enabled   The ones with auto-updates already on.
@@ -78,10 +83,28 @@ function blueworx_auto_update_plan( $installed, $enabled, $seen ) {
 
 	return array(
 		'enabled' => array_values( array_unique( array_merge( $enabled, $new ) ) ),
-		// Only what is still installed, so a plugin removed and put back later
-		// counts as new again.
-		'seen'    => $installed,
+		'seen'    => array_values( array_unique( array_merge( $seen, $installed ) ) ),
 	);
+}
+
+/**
+ * Whether this request is one that should look for new plugins and themes.
+ *
+ * Only the screens where somebody is looking at plugins, themes, updates or the
+ * dashboard. Background requests are left out: the heartbeat and other AJAX
+ * calls fire constantly, and one that lands while WordPress is swapping a plugin
+ * for its update would see it missing.
+ *
+ * @return bool
+ */
+function blueworx_auto_update_should_run() {
+	global $pagenow;
+
+	if ( wp_doing_ajax() || wp_doing_cron() ) {
+		return false;
+	}
+
+	return in_array( $pagenow, array( 'index.php', 'plugins.php', 'plugin-install.php', 'themes.php', 'theme-install.php', 'update-core.php' ), true );
 }
 
 /**
@@ -89,12 +112,16 @@ function blueworx_auto_update_plan( $installed, $enabled, $seen ) {
  *
  * Writes the same two lists the Enable auto-updates links write, so the
  * Plugins and Themes screens show the real state and anyone can still turn one
- * off. Done in the admin, for people who can update, and only when something
- * new has been installed.
+ * off. Done in the admin, for people who can update, on the screens where
+ * plugins and themes are looked at.
  *
  * @return void
  */
 function blueworx_auto_update_everything() {
+	if ( ! blueworx_auto_update_should_run() ) {
+		return;
+	}
+
 	if ( ! current_user_can( 'update_plugins' ) && ! current_user_can( 'update_themes' ) ) {
 		return;
 	}
@@ -116,13 +143,9 @@ function blueworx_auto_update_everything() {
 			get_site_option( 'blueworx_auto_update_seen_' . $kind, array() )
 		);
 
-		if ( $plan['enabled'] !== array_values( (array) get_site_option( 'auto_update_' . $kind, array() ) ) ) {
-			update_site_option( 'auto_update_' . $kind, $plan['enabled'] );
-		}
-
-		if ( $plan['seen'] !== array_values( (array) get_site_option( 'blueworx_auto_update_seen_' . $kind, array() ) ) ) {
-			update_site_option( 'blueworx_auto_update_seen_' . $kind, $plan['seen'] );
-		}
+		// update_site_option() leaves a value that has not changed alone.
+		update_site_option( 'auto_update_' . $kind, $plan['enabled'] );
+		update_site_option( 'blueworx_auto_update_seen_' . $kind, $plan['seen'] );
 	}
 }
 add_action( 'admin_init', 'blueworx_auto_update_everything' );

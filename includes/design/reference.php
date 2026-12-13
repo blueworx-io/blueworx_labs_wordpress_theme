@@ -213,11 +213,6 @@ function blueworx_design_reference_render() {
 	nocache_headers();
 	header( 'X-Robots-Tag: noindex, nofollow' );
 
-	// In the admin's frame the admin already has its own bar.
-	if ( blueworx_design_reference_embedded() ) {
-		add_filter( 'show_admin_bar', '__return_false' );
-	}
-
 	add_filter(
 		'body_class',
 		static function ( $classes ) {
@@ -253,6 +248,22 @@ function blueworx_design_reference_render() {
 	exit;
 }
 add_action( 'template_redirect', 'blueworx_design_reference_render' );
+
+/**
+ * Keeps WordPress's own bar, and the gap it leaves at the top, off the page when
+ * it is drawn inside the admin's frame, which already has one.
+ *
+ * Has to be in place before template_redirect priority 0, where core decides
+ * whether to draw the bar and queues the bump that moves the page down for it.
+ *
+ * @return void
+ */
+function blueworx_design_reference_embed_no_admin_bar() {
+	if ( blueworx_design_reference_requested() && blueworx_design_reference_embedded() ) {
+		add_filter( 'show_admin_bar', '__return_false' );
+	}
+}
+add_action( 'init', 'blueworx_design_reference_embed_no_admin_bar' );
 
 /**
  * Queues the reference page's stylesheets and its copy-button script.

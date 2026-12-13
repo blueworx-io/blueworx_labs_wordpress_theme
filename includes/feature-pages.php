@@ -196,6 +196,8 @@ function blueworx_feature_page_form_open( $action ) {
  * Renders a function's settings as a screen of its own.
  *
  * @param array $args {
+ *     What the screen shows and saves.
+ *
  *     @type string   $key    Feature key.
  *     @type string   $title  Screen title.
  *     @type string   $lede   One-sentence summary.

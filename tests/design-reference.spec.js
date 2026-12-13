@@ -114,6 +114,8 @@ test.describe('Design system reference page', () => {
     expect(await frame.locator('main section[id]').evaluateAll((all) => all.map((s) => s.id))).toEqual(SECTIONS);
     await expect(frame.locator('.bw-ref-bar')).toBeHidden();
     await expect(frame.locator('#wpadminbar')).toHaveCount(0);
+    // And no empty strip where the bar would have been.
+    expect(await frame.locator('html').evaluate((el) => getComputedStyle(el).marginTop)).toBe('0px');
     await expect(frame.locator('#tokens pre')).toContainText('--color-primary');
 
     // And back again.
