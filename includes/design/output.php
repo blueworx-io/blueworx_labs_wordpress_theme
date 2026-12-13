@@ -49,38 +49,66 @@ function blueworx_design_register() {
 add_action( 'init', 'blueworx_design_register' );
 
 /**
- * The site icon when none is set: the design's small mark.
+ * The site icon when none is saved: the design's small mark.
  *
  * The Site Icon (Settings > General) is the browser tab icon, the phone home
  * screen icon and the square mark some plugins draw in a corner. The design
  * screen already holds a square "small mark" for exactly those tight spaces, so
- * a site that has not set an icon of its own uses that instead of showing
- * nothing. An icon set under Settings > General always wins.
+ * a site that has not saved an icon of its own uses that instead of showing
+ * nothing. An icon saved under Settings > General always wins.
  *
  * Works through core's own `get_site_icon_url`, so the tab icon, the touch
  * icons and every plugin that asks for the site icon all follow it.
  *
- * @param string $url  The icon core found, or '' when none is set.
- * @param int    $size Size asked for, in pixels.
+ * Whether an icon is saved is read from the `site_icon` option, not from the
+ * address core passes in: for a request to /favicon.ico core passes its own
+ * WordPress logo as the address, and that is not an icon the site chose.
+ *
+ * The two screens that offer to set or remove the saved icon keep core's
+ * answer, or they would show a "Remove Site Icon" button for an icon that was
+ * never saved, which saving cannot remove.
+ *
+ * @param string $url     The icon core found, or what it falls back to.
+ * @param int    $size    Size asked for, in pixels.
+ * @param int    $blog_id Site the icon is asked for; 0 for the current one.
  * @return string The icon's address.
  */
-function blueworx_design_site_icon_fallback( $url, $size = 512 ) {
-	if ( '' !== (string) $url ) {
+function blueworx_design_site_icon_fallback( $url, $size = 512, $blog_id = 0 ) {
+	global $pagenow;
+
+	if ( is_admin() && in_array( $pagenow, array( 'options-general.php', 'customize.php' ), true ) ) {
 		return $url;
 	}
 
-	$settings = blueworx_design_settings();
+	// Core has put the current site back before this filter runs, so a request
+	// for another site's icon has to look at that site, not this one.
+	$switched = false;
 
-	if ( empty( $settings['logo_mark'] ) ) {
-		return (string) $url;
+	if ( ! empty( $blog_id ) && function_exists( 'is_multisite' ) && is_multisite() && get_current_blog_id() !== (int) $blog_id ) {
+		switch_to_blog( (int) $blog_id );
+		$switched = true;
 	}
 
-	$size = max( 1, (int) $size );
-	$mark = wp_get_attachment_image_url( (int) $settings['logo_mark'], array( $size, $size ) );
+	$icon = $url;
 
-	return $mark ? $mark : (string) $url;
+	if ( ! (int) get_option( 'site_icon' ) ) {
+		$settings = blueworx_design_settings();
+		$mark     = empty( $settings['logo_mark'] )
+			? false
+			: wp_get_attachment_image_url( (int) $settings['logo_mark'], array( max( 1, (int) $size ), max( 1, (int) $size ) ) );
+
+		if ( $mark ) {
+			$icon = $mark;
+		}
+	}
+
+	if ( $switched ) {
+		restore_current_blog();
+	}
+
+	return $icon;
 }
-add_filter( 'get_site_icon_url', 'blueworx_design_site_icon_fallback', 10, 2 );
+add_filter( 'get_site_icon_url', 'blueworx_design_site_icon_fallback', 10, 3 );
 
 /**
  * Adds the design system to public pages.

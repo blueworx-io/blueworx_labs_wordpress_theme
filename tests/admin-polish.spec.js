@@ -10,6 +10,7 @@ import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test, expect, isPlaceholder, ADMIN_USER, ADMIN_PASS, login } from './helpers.js';
+import { isHarness } from './test-target.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WP_LOAD = path.join(__dirname, '..', '.wp-test', 'wp', 'wp-load.php');
@@ -30,9 +31,12 @@ test.describe('Admin polish', () => {
   );
   test.describe.configure({ mode: 'serial' });
 
+  // The fixtures change the WordPress on this machine, so only the tests that
+  // need one are held back when the run points somewhere else.
   test.afterAll(() => {
-    fixture('plugin-check.php', 'off');
-    fixture('site-icon-state.php', 'clear');
+    if (isHarness) {
+      fixture('plugin-check.php', 'off');
+    }
   });
 
   test('the brand block goes back to the dashboard', async ({ page }) => {
@@ -57,6 +61,7 @@ test.describe('Admin polish', () => {
   });
 
   test('the Plugin check button is readable, not blue on blue', async ({ page }) => {
+    test.skip(!isHarness, 'Needs the fixture on the same machine as the site.');
     fixture('plugin-check.php', 'none');
     await login(page);
     await page.setViewportSize({ width: 1400, height: 800 });
@@ -168,6 +173,10 @@ test.describe('Admin polish', () => {
   });
 
   test('the site icon follows the design when none is set', async ({ page, request }) => {
+    test.skip(!isHarness, 'Needs the fixture on the same machine as the site.');
+
+    // Whatever icon and small mark the site had are put back at the end.
+    const before = fixture('site-icon-state.php', 'save').match(/{.*}/)[0];
     const mark = fixture('make-attachment.php', 'create');
     const icon = fixture('make-attachment.php', 'create');
 
@@ -188,6 +197,12 @@ test.describe('Admin polish', () => {
       const fromMark = await iconLink();
       expect(fromMark).toContain('blueworx-replace-fixture-');
 
+      // Settings > General still treats the site as having no saved icon, so it
+      // does not offer to remove one that was never saved.
+      await login(page);
+      await page.goto('/wp-admin/options-general.php');
+      await expect(page.locator('.remove-site-icon')).toBeHidden();
+
       // An icon set under Settings > General wins over the small mark.
       fixture('site-icon-state.php', 'icon', icon);
       const fromIcon = await iconLink();
@@ -195,11 +210,10 @@ test.describe('Admin polish', () => {
       expect(fromIcon).not.toBe(fromMark);
 
       // And the Design screen says so.
-      await login(page);
       await page.goto('/wp-admin/admin.php?page=blueworx-design');
       await expect(page.getByText('Until you set one, the small mark above is used.')).toBeVisible();
     } finally {
-      fixture('site-icon-state.php', 'clear');
+      fixture('site-icon-state.php', 'restore', before);
       fixture('make-attachment.php', 'delete', mark);
       fixture('make-attachment.php', 'delete', icon);
     }
