@@ -8,6 +8,17 @@ Versions 1.x were the BlueWorx Labs | WordPress Enhancements plugin. Their
 history is in the plugin's own repository,
 [blueworx-io/blueworx_labs_wordpress](https://github.com/blueworx-io/blueworx_labs_wordpress/blob/main/CHANGELOG.md).
 
+## [2.40.0] - 2026-12-13
+
+### Added
+- The caching standard is written down (docs/caching-standard.md) for Breeze, Object Cache Pro, Cloudways Varnish and the theme's own guest page cache, and the theme applies it. It is applied again, once, on sites that already had the first version of the standard.
+- Breeze never keeps the SureCart checkout, cart, account and order pages. The theme adds them to Breeze's never-cache list, and puts them back, and the "nothing cached for anyone signed in" rule, if somebody removes them in Breeze. New SureCart pages and new roles are picked up the same way.
+- A page that holds a SureForms form, a LatePoint booking form, or a SureCart checkout or account block is never kept by Breeze, Cloudways Varnish or the theme's guest page cache, wherever the form was placed. A kept copy holds a security token that stops working, so the form would fail for the next visitor.
+- The Cache page says whether Object Cache Pro is running, which is all that matters now that Cloudways installs and licenses it, and names any recommended setting the server leaves out of wp-config.php.
+
+### Changed
+- Object Cache Pro counts as working whenever it is serving the object cache, even when its licence is not in wp-config.php. The messages now point to Cloudways instead of asking for a licence token.
+
 ## [2.39.0] - 2026-12-13
 
 ### Added

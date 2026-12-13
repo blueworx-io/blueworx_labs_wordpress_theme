@@ -1,0 +1,44 @@
+<?php
+/**
+ * Pages with a form or a person's own details are never kept by a page cache.
+ *
+ * Run with: php tests/php/cache-never-test.php
+ *
+ * @package BlueWorxLabs
+ */
+
+// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals
+// phpcs:disable Squiz.Commenting.FunctionComment.Missing -- Test stubs mirror core signatures.
+// phpcs:disable Generic.CodeAnalysis.UnusedFunctionParameter
+
+require __DIR__ . '/stubs.php';
+
+function blueworx_feature_enabled( $key ) {
+	return true;
+}
+function add_filter( $hook, $callback, $priority = 10, $args = 1 ) {}
+function add_action( $hook, $callback, $priority = 10, $args = 1 ) {}
+
+require __DIR__ . '/../../includes/cache-never.php';
+
+echo "Blocks\n";
+check( 'a SureForms form block', blueworx_cache_never_block( 'srfm/form' ), true );
+check( 'a SureForms field block', blueworx_cache_never_block( 'srfm/input' ), true );
+check( 'the SureCart checkout form', blueworx_cache_never_block( 'surecart/checkout-form' ), true );
+check( 'the SureCart customer dashboard', blueworx_cache_never_block( 'surecart/customer-dashboard' ), true );
+check( 'a plain paragraph', blueworx_cache_never_block( 'core/paragraph' ), false );
+check( 'a SureCart product list stays cacheable', blueworx_cache_never_block( 'surecart/product-list' ), false );
+check( 'no block name', blueworx_cache_never_block( null ), false );
+
+echo "\nShortcodes\n";
+check( 'SureForms shortcode', blueworx_cache_never_shortcode( 'sureforms' ), true );
+check( 'LatePoint booking form', blueworx_cache_never_shortcode( 'latepoint_book_form' ), true );
+check( 'gallery', blueworx_cache_never_shortcode( 'gallery' ), false );
+
+echo "\nA page's own content\n";
+check( 'form block in content', blueworx_cache_never_content( "<!-- wp:paragraph --><p>Hi</p><!-- /wp:paragraph -->\n<!-- wp:srfm/form {\"id\":12} /-->" ), true );
+check( 'shortcode in content', blueworx_cache_never_content( 'Book now [latepoint_book_form] today' ), true );
+check( 'plain content', blueworx_cache_never_content( '<!-- wp:paragraph --><p>Hello</p><!-- /wp:paragraph -->' ), false );
+check( 'empty content', blueworx_cache_never_content( '' ), false );
+
+finish();

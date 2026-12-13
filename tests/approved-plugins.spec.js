@@ -21,7 +21,9 @@ import {
   setFeature,
   featureIsOn,
   saveEnhancements,
+  baseURL,
 } from './helpers.js';
+import { request } from '@playwright/test';
 import { isHarness } from './test-target.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -133,6 +135,52 @@ test.describe('Approved plugins', () => {
     await expect(setup).toContainText('Standard settings');
     await expect(setup).toContainText('Object Cache Pro');
     await expect(setup).toContainText('Not installed');
+  });
+
+  test('the store pages are on the Breeze never-cache list, and put back if removed', async ({ page }) => {
+    await login(page);
+    await page.request.get('/?bw_fake_plugins_probe=reset');
+
+    await page.goto('/wp-admin/index.php');
+    let state = await probe(page);
+    // The checkout, account and order pages the test site's store set-up made (tests/global-setup.js).
+    expect(state.breeze_advanced['breeze-exclude-urls']).toEqual(
+      expect.arrayContaining(['checkout-fixture/(.*)', 'dashboard-fixture/(.*)', 'thanks-fixture/(.*)'])
+    );
+    const calls = state.breeze_calls.length;
+
+    // Somebody caches signed-in people again and empties the list in Breeze.
+    await page.request.get('/?bw_fake_plugins_probe=drift');
+    await page.goto('/wp-admin/index.php');
+    state = await probe(page);
+    expect(state.breeze_advanced['breeze-exclude-urls']).toContain('checkout-fixture/(.*)');
+    expect(Object.values(state.breeze_basic['breeze-disable-admin']).every((v) => v === 0)).toBe(true);
+    expect(state.breeze_calls.length).toBeGreaterThan(calls);
+
+    // Nothing off the standard: nothing is rewritten.
+    const settled = state.breeze_calls.length;
+    await page.goto('/wp-admin/index.php');
+    expect((await probe(page)).breeze_calls).toHaveLength(settled);
+  });
+
+  test('a page with a form is never kept by a page cache, a plain page is left alone', async ({ page }) => {
+    await login(page);
+    await page.request.get('/?bw_fake_plugins_probe=seed_pages');
+
+    const guest = await request.newContext({ baseURL });
+    try {
+      const form = await guest.get('/bw-form-page/');
+      expect(form.ok()).toBe(true);
+      const formControl = form.headers()['cache-control'] || '';
+      expect(formControl).toMatch(/no-cache/);
+      expect(formControl).not.toMatch(/public/);
+
+      const plain = await guest.get('/bw-plain-page/');
+      expect(plain.ok()).toBe(true);
+      expect(plain.headers()['cache-control'] || '').not.toMatch(/no-cache/);
+    } finally {
+      await guest.dispose();
+    }
   });
 
   test("the plugins' own MCP switches are on", async ({ page }) => {

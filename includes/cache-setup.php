@@ -8,13 +8,22 @@
  * It happens once per version of the standard, so anything changed by hand in
  * Breeze afterwards is left alone until the standard itself changes.
  *
+ * The standard is written down in docs/caching-standard.md. In short: page cache
+ * on, nobody signed in is ever served a kept page, and the pages that belong to
+ * one person (SureCart checkout, cart, account and order pages) are never kept
+ * by Breeze. Pages that carry a form with its own security token are kept by
+ * nobody: see cache-never.php. The never list and the signed-in rule are checked
+ * on every administrator visit and put back if somebody changed them.
+ *
  * Only the page cache basics are set. Breeze's minify and script-delay options
  * are left as they are: they break pages on some sites and need checking one
  * site at a time.
  *
- * Object Cache Pro: its settings live in wp-config.php and need a licence token
- * and Redis on the server, neither of which a theme can supply. So nothing is
- * written for it; the Cache screen says what is missing.
+ * Object Cache Pro: Cloudways installs and licenses it on every site, so the
+ * theme does not touch its licence or its install. Its settings live in
+ * wp-config.php, which a theme must not write, so nothing is written for it:
+ * the Cache screen says whether it is serving the object cache and which
+ * recommended settings the server leaves out.
  *
  * Single sites only. On a multisite network Breeze keeps network-wide settings
  * that a per-site change would fight with.
@@ -38,7 +47,7 @@ const BLUEWORX_CACHE_SETUP_OPTION = 'blueworx_cache_setup_applied';
  * @return int Version.
  */
 function blueworx_cache_setup_version() {
-	return 1;
+	return 2;
 }
 
 /**
@@ -93,6 +102,119 @@ function blueworx_breeze_standard_varnish( $current ) {
 }
 
 /**
+ * Breeze never-cache entries for the SureCart pages that belong to one person.
+ *
+ * Breeze keeps a page by its address, so these are listed by address, written
+ * the way Breeze stores its "never cache these URLs" list: no leading slash,
+ * and a (.*) on the end so the page and anything under it are covered.
+ *
+ * @param int[] $page_ids Page IDs of the checkout, cart, account and order pages.
+ * @param array $paths    Address path of each page, keyed by page ID, e.g. '/checkout/'.
+ * @return string[] Breeze never-cache entries.
+ */
+function blueworx_cache_never_urls( $page_ids, $paths ) {
+	$urls = array();
+
+	foreach ( (array) $page_ids as $id ) {
+		$path = isset( $paths[ $id ] ) ? trim( (string) $paths[ $id ], '/' ) : '';
+
+		// A page on the home address would list the whole site.
+		if ( '' === $path || false !== strpos( $path, '(' ) || false !== strpos( $path, '*' ) ) {
+			continue;
+		}
+
+		$urls[] = $path . '/(.*)';
+	}
+
+	return array_values( array_unique( $urls ) );
+}
+
+/**
+ * The SureCart pages that must never be kept: checkout, cart, account and order.
+ *
+ * @return int[] Page IDs that are set.
+ */
+function blueworx_cache_never_page_ids() {
+	$ids = array();
+
+	foreach ( array( 'checkout', 'cart', 'dashboard', 'order-confirmation' ) as $key ) {
+		$id = (int) get_option( 'surecart_' . $key . '_page_id', 0 );
+
+		if ( $id > 0 ) {
+			$ids[] = $id;
+		}
+	}
+
+	return array_values( array_unique( $ids ) );
+}
+
+/**
+ * Breeze never-cache entries for this site's personal pages.
+ *
+ * @return string[] Entries, as Breeze stores them.
+ */
+function blueworx_cache_never_site_urls() {
+	$ids   = blueworx_cache_never_page_ids();
+	$paths = array();
+
+	foreach ( $ids as $id ) {
+		$link = get_permalink( $id );
+
+		if ( $link ) {
+			$paths[ $id ] = (string) wp_parse_url( $link, PHP_URL_PATH );
+		}
+	}
+
+	return blueworx_cache_never_urls( $ids, $paths );
+}
+
+/**
+ * Breeze's advanced settings with the never-cache list laid over them.
+ *
+ * What somebody already listed is kept; ours is added once.
+ *
+ * @param mixed    $current Saved breeze_advanced_settings.
+ * @param string[] $never   Entries from blueworx_cache_never_urls().
+ * @return array Settings to save.
+ */
+function blueworx_breeze_standard_advanced( $current, $never ) {
+	$current = is_array( $current ) ? $current : array();
+	$list    = isset( $current['breeze-exclude-urls'] ) ? array_values( array_filter( array_map( 'strval', (array) $current['breeze-exclude-urls'] ) ) ) : array();
+
+	$current['breeze-exclude-urls'] = array_values( array_unique( array_merge( $list, array_map( 'strval', (array) $never ) ) ) );
+
+	return $current;
+}
+
+/**
+ * Whether a safety setting has been changed away from the standard.
+ *
+ * Only the two settings a wrong value turns into a privacy or checkout problem
+ * are watched: a kept page for somebody signed in, and a kept store page.
+ * Anything else changed by hand is left alone.
+ *
+ * @param mixed    $basic    Saved breeze_basic_settings.
+ * @param mixed    $advanced Saved breeze_advanced_settings.
+ * @param string[] $roles    Every role slug on the site.
+ * @param string[] $never    Entries from blueworx_cache_never_urls().
+ * @return bool True when one is off the standard.
+ */
+function blueworx_cache_safety_drifted( $basic, $advanced, $roles, $never ) {
+	$basic = is_array( $basic ) ? $basic : array();
+	$kept  = isset( $basic['breeze-disable-admin'] ) && is_array( $basic['breeze-disable-admin'] ) ? $basic['breeze-disable-admin'] : array();
+
+	foreach ( (array) $roles as $role ) {
+		if ( ! empty( $kept[ $role ] ) ) {
+			return true;
+		}
+	}
+
+	$have = is_array( $advanced ) && isset( $advanced['breeze-exclude-urls'] ) ? (array) $advanced['breeze-exclude-urls'] : array();
+
+	return array() !== array_diff( (array) $never, $have );
+}
+
+/**
  * Whether the standard still has to be applied.
  *
  * @param bool  $breeze_active Whether Breeze is switched on.
@@ -112,12 +234,19 @@ function blueworx_cache_setup_is_due( $breeze_active, $applied ) {
 /**
  * Where Object Cache Pro stands.
  *
+ * Running is the only proof that matters: Cloudways may give it its licence
+ * outside wp-config.php, so a missing token there is not a fault while it works.
+ *
  * @param bool  $installed Whether the plugin is installed.
  * @param mixed $config    The WP_REDIS_CONFIG array from wp-config.php, or null.
  * @param bool  $running   Whether Object Cache Pro is the object cache in use.
  * @return string 'missing', 'needs_licence', 'off' or 'on'.
  */
 function blueworx_object_cache_pro_state( $installed, $config, $running ) {
+	if ( $running ) {
+		return 'on';
+	}
+
 	if ( ! $installed ) {
 		return 'missing';
 	}
@@ -126,7 +255,89 @@ function blueworx_object_cache_pro_state( $installed, $config, $running ) {
 		return 'needs_licence';
 	}
 
-	return $running ? 'on' : 'off';
+	return 'off';
+}
+
+/**
+ * Recommended Object Cache Pro settings the server's wp-config.php leaves out.
+ *
+ * The starting point Object Cache Pro's own documentation gives for production.
+ * Not written by the theme (a theme must not edit wp-config.php): the Cache
+ * screen lists them so the server can be asked to add them. Serializer and
+ * compression are left out on purpose: changing them needs Redis flushed first.
+ *
+ * @param mixed $config The WP_REDIS_CONFIG array from wp-config.php, or null.
+ * @return string[] Setting names that are not switched on.
+ */
+function blueworx_object_cache_pro_advice( $config ) {
+	if ( ! is_array( $config ) ) {
+		return array();
+	}
+
+	$missing = array();
+
+	foreach ( array( 'async_flush', 'split_alloptions', 'prefetch' ) as $key ) {
+		if ( empty( $config[ $key ] ) ) {
+			$missing[] = $key;
+		}
+	}
+
+	return $missing;
+}
+
+/**
+ * What Breeze does itself when its settings are saved.
+ *
+ * Rebuilds its cache files, makes sure WordPress loads its page cache (when
+ * asked to), and empties the cache so no page made under the old settings is
+ * served.
+ *
+ * @param bool $toggle Whether to also switch WordPress's page cache loading on.
+ * @return void
+ */
+function blueworx_breeze_rebuild( $toggle ) {
+	if ( class_exists( 'Breeze_ConfigCache' ) && method_exists( 'Breeze_ConfigCache', 'factory' ) ) {
+		$config = Breeze_ConfigCache::factory();
+		$config->write();
+		$config->write_config_cache();
+
+		if ( $toggle ) {
+			$config->toggle_caching( true );
+		}
+	}
+
+	do_action( 'breeze_clear_all_cache' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Breeze's own hook.
+}
+
+/**
+ * Puts the two safety settings back when somebody changed them.
+ *
+ * Runs on an administrator's visit, once the standard has been applied. A new
+ * SureCart page, or a role added later, is covered the same way.
+ *
+ * @return void
+ */
+function blueworx_keep_cache_safe() {
+	if ( is_multisite() || wp_doing_ajax() || ! current_user_can( 'manage_options' ) ) {
+		return;
+	}
+
+	if ( ! function_exists( 'blueworx_is_breeze_active' ) || ! blueworx_is_breeze_active() || blueworx_cache_setup_is_due( true, get_option( BLUEWORX_CACHE_SETUP_OPTION ) ) ) {
+		return;
+	}
+
+	$roles = function_exists( 'breeze_all_wp_user_roles' ) ? breeze_all_wp_user_roles() : array_keys( wp_roles()->get_names() );
+	$never = blueworx_cache_never_site_urls();
+	$basic = get_option( 'breeze_basic_settings', array() );
+	$adv   = get_option( 'breeze_advanced_settings', array() );
+
+	if ( ! blueworx_cache_safety_drifted( $basic, $adv, $roles, $never ) ) {
+		return;
+	}
+
+	update_option( 'breeze_basic_settings', blueworx_breeze_standard_basic( $basic, $roles ) );
+	update_option( 'breeze_advanced_settings', blueworx_breeze_standard_advanced( $adv, $never ) );
+	blueworx_breeze_rebuild( false );
 }
 
 /**
@@ -151,16 +362,9 @@ function blueworx_apply_cache_setup() {
 	update_option( 'breeze_basic_settings', blueworx_breeze_standard_basic( get_option( 'breeze_basic_settings', array() ), $roles ) );
 	update_option( 'breeze_varnish_cache', blueworx_breeze_standard_varnish( get_option( 'breeze_varnish_cache', array() ) ) );
 
-	// What Breeze does itself when its settings are saved: rebuild its cache
-	// files and make sure WordPress loads its page cache.
-	if ( class_exists( 'Breeze_ConfigCache' ) && method_exists( 'Breeze_ConfigCache', 'factory' ) ) {
-		$config = Breeze_ConfigCache::factory();
-		$config->write();
-		$config->write_config_cache();
-		$config->toggle_caching( true );
-	}
+	update_option( 'breeze_advanced_settings', blueworx_breeze_standard_advanced( get_option( 'breeze_advanced_settings', array() ), blueworx_cache_never_site_urls() ) );
 
-	do_action( 'breeze_clear_all_cache' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Breeze's own hook.
+	blueworx_breeze_rebuild( true );
 
 	update_option(
 		BLUEWORX_CACHE_SETUP_OPTION,
@@ -213,7 +417,7 @@ function blueworx_cache_setup_rows() {
 				. '<p class="bw-field__help">' . esc_html(
 					sprintf(
 						/* translators: %s: how long ago, e.g. "5 mins". */
-						__( 'Set to the BlueWorx standard %s ago: page cache on, nothing cached for anyone signed in, Varnish cleared with it. Minify and script delay are left as they were.', 'blueworx-labs-wordpress' ),
+						__( 'Set to the BlueWorx standard %s ago: page cache on, nothing cached for anyone signed in, checkout, cart and account pages never cached, Varnish cleared with it. Minify and script delay are left as they were.', 'blueworx-labs-wordpress' ),
 						human_time_diff( (int) $applied['time'], time() )
 					)
 				) . '</p>'
@@ -225,13 +429,24 @@ function blueworx_cache_setup_rows() {
 	}
 
 	$messages = array(
-		'missing'       => array( __( 'Not installed', 'blueworx-labs-wordpress' ), 'neutral', __( 'Object Cache Pro is a paid plugin. Once installed, it needs a licence token and Redis on the server.', 'blueworx-labs-wordpress' ) ),
-		'needs_licence' => array( __( 'Needs a licence', 'blueworx-labs-wordpress' ), 'warning', __( 'Installed, but wp-config.php has no WP_REDIS_CONFIG with a licence token. Add it, with Redis switched on for this server.', 'blueworx-labs-wordpress' ) ),
-		'off'           => array( __( 'Not running', 'blueworx-labs-wordpress' ), 'warning', __( 'Licensed, but the object cache is not switched on. Enable it from the Object Cache Pro screen.', 'blueworx-labs-wordpress' ) ),
+		'missing'       => array( __( 'Not installed', 'blueworx-labs-wordpress' ), 'neutral', __( 'Cloudways installs and licenses Object Cache Pro on every site. It is not here: ask Cloudways to switch it on for this application.', 'blueworx-labs-wordpress' ) ),
+		'needs_licence' => array( __( 'Not set up', 'blueworx-labs-wordpress' ), 'warning', __( 'Installed, but wp-config.php has no licence token for it. Ask Cloudways to finish its set-up; the theme does not handle the licence.', 'blueworx-labs-wordpress' ) ),
+		'off'           => array( __( 'Not running', 'blueworx-labs-wordpress' ), 'warning', __( 'Set up, but the object cache is not switched on. Check Redis is on for this application in Cloudways, then enable it from the Object Cache Pro screen.', 'blueworx-labs-wordpress' ) ),
 		'on'            => array( __( 'Running', 'blueworx-labs-wordpress' ), 'success', __( 'Object Cache Pro is serving the object cache.', 'blueworx-labs-wordpress' ) ),
 	);
 	$state    = $messages[ blueworx_object_cache_pro_site_state() ];
 	$ocp      = blueworx_ds_badge( $state[0], $state[1], true ) . '<p class="bw-field__help">' . esc_html( $state[2] ) . '</p>';
+	$advice   = 'on' === blueworx_object_cache_pro_site_state() ? blueworx_object_cache_pro_advice( defined( 'WP_REDIS_CONFIG' ) ? WP_REDIS_CONFIG : null ) : array();
+
+	if ( $advice ) {
+		$ocp .= '<p class="bw-field__help">' . esc_html(
+			sprintf(
+				/* translators: %s: setting names, e.g. "async_flush, prefetch". */
+				__( 'Recommended settings missing from wp-config.php: %s. Ask the server to add them; the theme cannot edit wp-config.php.', 'blueworx-labs-wordpress' ),
+				implode( ', ', $advice )
+			)
+		) . '</p>';
+	}
 
 	$rows = array();
 
@@ -243,4 +458,5 @@ function blueworx_cache_setup_rows() {
 
 if ( blueworx_feature_enabled( 'cache_setup' ) ) {
 	add_action( 'admin_init', 'blueworx_apply_cache_setup' );
+	add_action( 'admin_init', 'blueworx_keep_cache_safe', 20 );
 }
