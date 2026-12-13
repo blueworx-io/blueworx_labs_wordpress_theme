@@ -190,9 +190,14 @@ See `front-end-sample-page.png`. Things Claude must know when it writes a page:
    child), so a row layout needs its own test before it goes in the guide. The
    Spectra blocks are also full width while the theme's standard blocks sit in
    a narrow column, so a page mixing the two looks uneven.
-6. The Claude connection cannot list which blocks the site has or what settings
-   they take. I read them from the plugin's files. Claude will need that
-   written down (a block guide) to work fast.
+6. The content tools (create, update, list) cannot list which blocks the site
+   has or what settings they take. A connection with site-wide access can ask
+   WordPress for them with `site_request` on `/wp/v2/block-types` (I read the
+   code for this but did not try it; I read the blocks from the plugin's
+   files). That list gives block names and settings, but not the editor-only
+   rules such as the Container setting in point 1, or how to build a row. So
+   Claude still needs a written block guide to work fast, and a content-only
+   connection needs the whole list written down.
 
 ## 4. How long it took
 
@@ -245,9 +250,12 @@ so these are by topic. Match them to the step numbers.
   names and settings written down for it, with the rules from point 3 (always
   `variationSelected`, how to lay out a row, theme colour and size names).
   That guide is the thing that decides whether 20 minutes a page holds.
-- **Opening a page in the editor writes new settings**, so any check that
-  compares a page before and after editing should ignore Spectra's id,
-  "full width" and root-block settings.
+- **Opening a page in the editor writes new settings.** Any before-and-after
+  check of a page should allow only the exact defaults Spectra adds on open
+  (its id on each block, and the root-block flags), and treat "full width" as
+  allowed only after checking the page looks the same. It must not ignore width
+  changes in general: a client changing a Container from narrow to full width
+  is a layout change the check has to catch.
 
 **Fine as planned:**
 
