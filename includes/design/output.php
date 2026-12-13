@@ -65,10 +65,11 @@ add_action( 'init', 'blueworx_design_register' );
  * to /favicon.ico, which is not an icon the site chose. A saved icon whose
  * image has gone also comes back empty, so the mark covers that too.
  *
- * Where the settings screen draws its Site Icon controls, core's own answer is
- * kept, or they would show a "Remove Site Icon" button for an icon that was
- * never saved, which saving cannot remove. The icon tags in the page's head
- * still follow the design.
+ * Where the settings screen draws its Site Icon controls (in the page, after
+ * its notices and before its footer), core's own answer is kept, or they would
+ * show a "Remove Site Icon" button for an icon that was never saved, which
+ * saving cannot remove. The icon tags in the page's head, and plugins asking in
+ * a notice or the footer, still follow the design.
  *
  * @param string $url     The icon found so far, or what core falls back to.
  * @param int    $size    Size asked for, in pixels.
@@ -80,7 +81,9 @@ function blueworx_design_site_icon_fallback( $url, $size = 512, $blog_id = 0 ) {
 
 	$url = (string) $url;
 
-	if ( '' !== $url && false === strpos( $url, '/images/w-logo-' ) ) {
+	// The WordPress logo is core's own address for a /favicon.ico request; an
+	// icon of the site's own with a similar name is not that.
+	if ( '' !== $url && includes_url( 'images/w-logo-gray-white-bg.png' ) !== $url ) {
 		return $url;
 	}
 
@@ -91,8 +94,14 @@ function blueworx_design_site_icon_fallback( $url, $size = 512, $blog_id = 0 ) {
 			return $url;
 		}
 
-		// Settings > General draws its tags in the head, then its controls.
-		if ( 'options-general.php' === $pagenow && did_action( 'admin_head' ) && ! doing_action( 'admin_head' ) ) {
+		// Settings > General draws its tags in the head and its controls in the
+		// page, after the notices and before the footer. Plugins asking in a
+		// notice or in the footer still get the design's mark.
+		if (
+			'options-general.php' === $pagenow
+			&& did_action( 'all_admin_notices' ) && ! doing_action( 'all_admin_notices' )
+			&& ! did_action( 'in_admin_footer' )
+		) {
 			return $url;
 		}
 	}

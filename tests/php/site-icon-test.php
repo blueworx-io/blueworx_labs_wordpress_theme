@@ -30,6 +30,9 @@ function did_action( $hook ) {
 function doing_action( $hook ) {
 	return ! empty( $GLOBALS['doing'][ $hook ] );
 }
+function includes_url( $path ) {
+	return 'https://site1.test/wp-includes/' . $path;
+}
 function is_admin() {
 	return $GLOBALS['admin'];
 }
@@ -75,16 +78,28 @@ check( 'a direct favicon request gets the small mark, not the WordPress logo', b
 
 check( 'an icon that is there always wins', blueworx_design_site_icon_fallback( 'https://site1.test/uploads/icon.png', 512 ), 'https://site1.test/uploads/icon.png' );
 check( 'so does one a plugin supplied', blueworx_design_site_icon_fallback( 'https://cdn.test/plugin-icon.png', 512 ), 'https://cdn.test/plugin-icon.png' );
-check( 'a saved icon whose image has gone uses the small mark', blueworx_design_site_icon_fallback( '', 512 ), 'https://site1.test/uploads/mark-42-512.png' );
+check( 'an icon of the site own with a WordPress-like name is kept', blueworx_design_site_icon_fallback( 'https://site1.test/uploads/images/w-logo-company.png', 512 ), 'https://site1.test/uploads/images/w-logo-company.png' );
 
-// Settings > General: the head follows the design, the controls keep core's answer.
+// A saved icon whose image has gone: the option holds an ID, core finds no
+// file and passes an empty address on.
+$GLOBALS['options']['site_icon'] = 99;
+check( 'a saved icon whose image has gone uses the small mark', blueworx_design_site_icon_fallback( '', 512 ), 'https://site1.test/uploads/mark-42-512.png' );
+unset( $GLOBALS['options']['site_icon'] );
+
+// Settings > General: the head and the notices follow the design, the controls
+// in the page keep core's answer, and the footer follows the design again.
 $GLOBALS['admin']   = true;
 $GLOBALS['pagenow'] = 'options-general.php';
 $GLOBALS['did']     = array( 'admin_head' => true );
 $GLOBALS['doing']   = array( 'admin_head' => true );
 check( 'the settings screen head tags follow the design', blueworx_design_site_icon_fallback( '', 512 ), 'https://site1.test/uploads/mark-42-512.png' );
+$GLOBALS['did']   = array( 'admin_head' => true, 'all_admin_notices' => true );
+$GLOBALS['doing'] = array( 'all_admin_notices' => true );
+check( 'a plugin notice on it follows the design', blueworx_design_site_icon_fallback( '', 512 ), 'https://site1.test/uploads/mark-42-512.png' );
 $GLOBALS['doing'] = array();
 check( 'its Site Icon controls show only what is saved', blueworx_design_site_icon_fallback( '', 512 ), '' );
+$GLOBALS['did']['in_admin_footer'] = true;
+check( 'a plugin in its footer follows the design', blueworx_design_site_icon_fallback( '', 512 ), 'https://site1.test/uploads/mark-42-512.png' );
 $GLOBALS['did']     = array();
 $GLOBALS['pagenow'] = 'customize.php';
 check( 'the Customizer shows only what is saved', blueworx_design_site_icon_fallback( '', 512 ), '' );
