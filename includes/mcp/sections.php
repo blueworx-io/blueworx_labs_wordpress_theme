@@ -241,6 +241,11 @@ function blueworx_mcp_tool_insert_section( $args ) {
 
 	// A page that shows its title already has its one main heading, and a page
 	// that does not has none: the hero is chosen to match.
+	// One hero, in either form: two would be two main headings or two page tops.
+	if ( count( array_intersect( $names, array( 'hero', 'hero-home' ) ) ) > 1 ) {
+		return new WP_Error( 'one_hero', 'A page has one hero. Name "hero" or "hero-home" once, not both and not twice.' );
+	}
+
 	$shows_title = blueworx_mcp_sections_page_shows_title( $id );
 	$position    = isset( $args['position'] ) && 'start' === $args['position'] ? 'start' : 'end';
 	$locked      = blueworx_mcp_surecart_page_locked_error( $id );

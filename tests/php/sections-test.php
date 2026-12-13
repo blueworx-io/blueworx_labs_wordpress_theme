@@ -214,6 +214,9 @@ $refusals = array(
 	'a fractional ID (not page 7)'                 => array( 7.9, array( 'hero' ) ),
 	'a fractional ID as text'                      => array( '7.9', array( 'hero' ) ),
 	'an ID in scientific form'                     => array( '7e0', array( 'hero' ) ),
+	'the home hero twice'                          => array( 8, array( 'hero-home', 'hero-home' ) ),
+	'the hero twice'                               => array( 7, array( 'hero', 'hero' ) ),
+	'both heroes'                                  => array( 7, array( 'hero', 'hero-home' ) ),
 	'an ID too big for a number'                   => array( '9223372036854775808', array( 'hero' ) ),
 	'a huge number as a float'                     => array( 1.0e30, array( 'hero' ) ),
 	'the home hero on a page that shows its title' => array( 7, array( 'hero-home' ) ),
@@ -287,6 +290,15 @@ $legal                               = blueworx_mcp_tool_insert_section(
 );
 check( 'the Legal template draws its title even on the front page, so no home hero', is_wp_error( $legal ) && 'hero_home_not_here' === $legal->get_error_code(), true );
 $GLOBALS['options']['page_on_front'] = 8;
+
+$saved_before = count( $GLOBALS['saved'] );
+$twice        = blueworx_mcp_tool_insert_section(
+	array(
+		'id'       => 8,
+		'sections' => array( 'hero-home', 'hero-home' ),
+	)
+);
+check( 'two heroes in one request are refused, even on a page that has no main heading', is_wp_error( $twice ) && 'one_hero' === $twice->get_error_code() && count( $GLOBALS['saved'] ) === $saved_before, true );
 
 check( 'a whole number as text is a page ID', blueworx_mcp_sections_page_id( ' 7 ' ), 7 );
 check( 'and a whole number as a float', blueworx_mcp_sections_page_id( 7.0 ), 7 );
