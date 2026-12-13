@@ -76,7 +76,8 @@ function blueworx_block_button( $label, $href ) {
  *
  * The logo when the site has one and its name when it has not (the stylesheet
  * hides the name beside a logo), the menu, and at the right the button and the
- * shop's Sign in and My account buttons.
+ * shop's Sign in and My account buttons (a server-drawn block, so they follow
+ * the visitor and need no shortcode run).
  *
  * @param string $layout        'standard' or 'bold'.
  * @param int    $navigation_id The header menu's wp_navigation post id, or 0.
@@ -88,7 +89,7 @@ function blueworx_spectra_header_blocks( $layout, $navigation_id, $button_label,
 	$class = 'bold' === $layout ? 'blueworx-header blueworx-header--bold' : 'blueworx-header';
 
 	$brand   = "<!-- wp:site-logo {\"width\":160} /-->\n<!-- wp:site-title {\"level\":0} /-->\n";
-	$actions = blueworx_block_button( $button_label, $button_href ) . blueworx_block_shortcode( '[blueworx_header_actions]' );
+	$actions = blueworx_block_button( $button_label, $button_href ) . "<!-- wp:blueworx/header-actions /-->\n";
 
 	return blueworx_block_group(
 		$class,
@@ -222,54 +223,121 @@ function blueworx_spectra_default_header_id() {
 }
 
 /**
- * The header's markup: Spectra's shortcode for the default header, drawn.
- *
- * On a classic theme Spectra Pro shows a header through [spectra_header]. Empty
- * when Spectra Pro is not there or no header is the default, and when a plugin
- * that draws a page of its own has switched the theme's frame off.
+ * Draws the header buttons block: Sign in or My account on a site with a shop,
+ * and whatever a plugin adds through blueworx_header_actions.
  *
  * @return string
  */
-function blueworx_spectra_header_html() {
-	if ( ! shortcode_exists( 'spectra_header' ) || ! apply_filters( 'blueworx_site_frame', true ) ) {
-		return '';
-	}
-
-	$id = blueworx_spectra_default_header_id();
-
-	return $id > 0 ? (string) do_shortcode( '[spectra_header id="' . $id . '"]' ) : '';
+function blueworx_header_actions_block_render() {
+	return blueworx_frame_actions_html( blueworx_frame_actions() );
 }
 
 /**
- * Prints the site's default Spectra header. Called from header.php.
+ * Registers the header buttons block.
+ *
+ * A block rather than a shortcode, because Spectra renders a header's blocks
+ * but never runs the shortcodes inside them.
  *
  * @return void
  */
-function blueworx_spectra_header() {
-	$html = blueworx_spectra_header_html();
+function blueworx_register_header_actions_block() {
+	register_block_type(
+		'blueworx/header-actions',
+		array(
+			'api_version'     => 3,
+			'title'           => __( 'Header buttons', 'blueworx-labs-wordpress' ),
+			'description'     => __( 'Sign in or My account, from the shop.', 'blueworx-labs-wordpress' ),
+			'category'        => 'widgets',
+			'supports'        => array(
+				'autoRegister' => true,
+				'html'         => false,
+			),
+			'render_callback' => 'blueworx_header_actions_block_render',
+		)
+	);
+}
+add_action( 'init', 'blueworx_register_header_actions_block' );
 
-	if ( '' !== trim( $html ) ) {
-		echo $html; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Spectra draws and escapes its own header.
+/**
+ * What Spectra Blocks Pro hooks on wp_body_open to print the header: the
+ * callbacks to remove when the theme's frame is off.
+ *
+ * Pure: matches by name only, so nothing else on the hook is touched.
+ *
+ * @param array $callbacks A hook's callbacks, by priority, then by id: each an array with a 'function'.
+ * @return array<int,array{0:int,1:mixed}> Priority and callback pairs.
+ */
+function blueworx_spectra_header_callbacks( $callbacks ) {
+	$found = array();
+
+	foreach ( (array) $callbacks as $priority => $at_priority ) {
+		foreach ( (array) $at_priority as $entry ) {
+			$callback = is_array( $entry ) && isset( $entry['function'] ) ? $entry['function'] : null;
+			$name     = '';
+
+			if ( is_array( $callback ) && isset( $callback[0], $callback[1] ) ) {
+				$name = ( is_object( $callback[0] ) ? get_class( $callback[0] ) : (string) $callback[0] ) . '::' . $callback[1];
+			} elseif ( is_string( $callback ) ) {
+				$name = $callback;
+			}
+
+			if ( 1 === preg_match( '/spectra.*header/i', $name ) ) {
+				$found[] = array( (int) $priority, $callback );
+			}
+		}
+	}
+
+	return $found;
+}
+
+/**
+ * Keeps Spectra's header off a page where the theme's frame is off.
+ *
+ * A plugin that draws a complete page of its own (Clubhouse does) says so
+ * through blueworx_site_frame, and the old theme header stepped aside for it.
+ * Spectra prints its own header on wp_body_open, so the same switch is applied
+ * there, before it runs. Site styles being off does not matter here: a site
+ * that chose a Spectra header itself keeps it.
+ *
+ * @return void
+ */
+function blueworx_spectra_header_opt_out() {
+	global $wp_filter;
+
+	if ( blueworx_frame_plugin_allows() || empty( $wp_filter['wp_body_open']->callbacks ) ) {
+		return;
+	}
+
+	foreach ( blueworx_spectra_header_callbacks( $wp_filter['wp_body_open']->callbacks ) as $pair ) {
+		remove_action( 'wp_body_open', $pair[1], $pair[0] );
 	}
 }
+add_action( 'wp_body_open', 'blueworx_spectra_header_opt_out', -100 );
 
 /**
  * Makes the theme's headers and sets the default, once, when Spectra Pro is there.
  *
  * The site's own default is respected: the theme's header becomes the default
- * only on a site with no header of its own, and only where the old header was
+ * only on a site with no published default header of its own, and only where the old header was
  * drawn (Site styles on), so an update never gives a site a header it did not
  * have.
  *
  * @param array $legacy The noted settings: see blueworx_frame_legacy().
- * @return bool True when the headers are made, false when Spectra Pro is not there yet.
+ * @return bool True when the headers are made, false when Spectra Pro is not there yet
+ *              or something could not be saved (tried again on the next load).
  */
 function blueworx_spectra_headers_install( $legacy ) {
 	if ( ! post_type_exists( BLUEWORX_SPECTRA_HEADER_TYPE ) ) {
 		return false;
 	}
 
-	$site_had_headers = count( blueworx_spectra_header_ids() ) > 0;
+	if ( ! blueworx_install_lock( 'blueworx_headers_lock' ) ) {
+		return false;
+	}
+
+	// A site's own default is a published header already flagged, not any header at all:
+	// drafts and headers used on a few pages leave the site-wide slot empty.
+	$site_has_default = blueworx_spectra_default_header_id() > 0;
 	$navigation_id    = blueworx_frame_navigation_for_menu( (int) ( $legacy['menu_primary'] ?? 0 ) );
 	$made             = array();
 
@@ -279,8 +347,18 @@ function blueworx_spectra_headers_install( $legacy ) {
 
 	$wanted = isset( $legacy['header_layout'] ) && isset( $made[ $legacy['header_layout'] ] ) ? $legacy['header_layout'] : 'standard';
 
-	if ( ! $site_had_headers && ! empty( $legacy['frame_on'] ) && $made[ $wanted ] > 0 ) {
+	$wants_default = ! $site_has_default && ! empty( $legacy['frame_on'] );
+
+	if ( $wants_default && $made[ $wanted ] > 0 ) {
 		blueworx_spectra_header_set_default( $made[ $wanted ] );
+	}
+
+	blueworx_install_unlock( 'blueworx_headers_lock' );
+
+	// Done only when every layout is saved and a wanted default is set; otherwise
+	// the next load tries again, and the old settings are kept until then.
+	if ( in_array( 0, $made, true ) || ( $wants_default && $made[ $wanted ] <= 0 ) ) {
+		return false;
 	}
 
 	update_option( BLUEWORX_SPECTRA_HEADERS_OPTION, BLUEWORX_LABS_VERSION );

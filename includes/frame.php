@@ -31,6 +31,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+/** The class that marks a page-list block as an automatic menu. */
+define( 'BLUEWORX_AUTO_MENU_CLASS', 'blueworx-auto-pages' );
+
 /**
  * Escapes text for HTML, decoding first so escaping twice changes nothing.
  *
@@ -42,6 +45,31 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 function blueworx_frame_e( $value ) {
 	return htmlspecialchars( html_entity_decode( (string) $value, ENT_QUOTES | ENT_HTML5, 'UTF-8' ), ENT_QUOTES, 'UTF-8' );
+}
+
+/**
+ * Whether a plugin that draws its own header and footer leaves the frame on.
+ *
+ * Clubhouse's chrome is recognised directly, because that plugin predates the
+ * filter; any other plugin says so through blueworx_site_frame.
+ *
+ * @return bool
+ */
+function blueworx_frame_plugin_allows() {
+	$enabled = true;
+
+	if ( class_exists( 'Blueworx_Clubhouse_External_Chrome' ) && is_callable( array( 'Blueworx_Clubhouse_External_Chrome', 'applies' ) ) && Blueworx_Clubhouse_External_Chrome::applies() ) {
+		$enabled = false;
+	}
+
+	/**
+	 * Whether the theme draws its footer, and its skip link, on this request.
+	 *
+	 * A plugin that renders a complete page of its own returns false.
+	 *
+	 * @param bool $enabled True to draw the frame.
+	 */
+	return (bool) apply_filters( 'blueworx_site_frame', $enabled );
 }
 
 /**
@@ -58,20 +86,184 @@ function blueworx_frame_enabled() {
 		return false;
 	}
 
-	$enabled = true;
+	return blueworx_frame_plugin_allows();
+}
 
-	if ( class_exists( 'Blueworx_Clubhouse_External_Chrome' ) && is_callable( array( 'Blueworx_Clubhouse_External_Chrome', 'applies' ) ) && Blueworx_Clubhouse_External_Chrome::applies() ) {
-		$enabled = false;
+/**
+ * Prints the skip link, first thing in the body.
+ *
+ * Before everything else on wp_body_open, so it comes ahead of a Spectra header
+ * that prints there: a keyboard visitor reaches it before the menu.
+ *
+ * @return void
+ */
+function blueworx_frame_skip_link() {
+	// Only on the theme's own pages (header.php arms it): the store's pages and
+	// the others that call wp_body_open have no #content to skip to.
+	if ( ! empty( $GLOBALS['blueworx_frame_skip_armed'] ) && blueworx_frame_enabled() ) {
+		echo '<a class="blueworx-skip" href="#content">' . esc_html__( 'Skip to content', 'blueworx-labs-wordpress' ) . '</a>' . "\n";
+	}
+}
+add_action( 'wp_body_open', 'blueworx_frame_skip_link', -50 );
+
+/**
+ * Says this page is drawn by the theme's header.php, so it gets the skip link.
+ *
+ * @return void
+ */
+function blueworx_frame_arm_skip_link() {
+	$GLOBALS['blueworx_frame_skip_armed'] = true;
+}
+
+/**
+ * The ids of the pages an automatic menu never offers: the front page and the
+ * store's own pages (checkout, the thank-you page, the dashboard), which are
+ * places a visitor is sent, not places to browse to.
+ *
+ * @return int[]
+ */
+function blueworx_frame_excluded_page_ids() {
+	$ids = array( (int) get_option( 'page_on_front', 0 ) );
+
+	if ( function_exists( 'blueworx_store_pages' ) && function_exists( 'blueworx_store_page_id' ) ) {
+		foreach ( array_keys( blueworx_store_pages() ) as $key ) {
+			$ids[] = (int) blueworx_store_page_id( $key );
+		}
 	}
 
-	/**
-	 * Whether the theme draws its footer, and its skip link, on this request.
-	 *
-	 * A plugin that renders a complete page of its own returns false.
-	 *
-	 * @param bool $enabled True to draw the frame.
-	 */
-	return (bool) apply_filters( 'blueworx_site_frame', $enabled );
+	return array_values( array_filter( $ids ) );
+}
+
+/**
+ * Takes the excluded pages out of a list of pages. Pure.
+ *
+ * @param array $pages    Page objects.
+ * @param int[] $excluded Ids to drop.
+ * @return array
+ */
+function blueworx_frame_without_pages( $pages, $excluded ) {
+	return array_values(
+		array_filter(
+			(array) $pages,
+			static function ( $page ) use ( $excluded ) {
+				return ! is_object( $page ) || ! in_array( (int) $page->ID, $excluded, true );
+			}
+		)
+	);
+}
+
+/**
+ * Filters get_pages() while an automatic menu is drawn.
+ *
+ * @param array $pages The pages.
+ * @return array
+ */
+function blueworx_frame_auto_menu_pages( $pages ) {
+	return blueworx_frame_without_pages( $pages, blueworx_frame_excluded_page_ids() );
+}
+
+/**
+ * Whether a block is an automatic menu: a page list the theme marked, or the
+ * navigation that holds one. Pure.
+ *
+ * The navigation counts too: it asks for the pages more than once while it
+ * draws, so the exclusion has to cover the whole navigation, not just the list.
+ *
+ * @param array $block A parsed block.
+ * @return bool
+ */
+function blueworx_frame_is_auto_menu( $block ) {
+	if ( ! is_array( $block ) || empty( $block['blockName'] ) ) {
+		return false;
+	}
+
+	if ( 'core/page-list' === $block['blockName'] ) {
+		return isset( $block['attrs']['className'] ) && false !== strpos( (string) $block['attrs']['className'], BLUEWORX_AUTO_MENU_CLASS );
+	}
+
+	if ( 'core/navigation' === $block['blockName'] ) {
+		foreach ( (array) ( $block['innerBlocks'] ?? array() ) as $inner ) {
+			if ( blueworx_frame_is_auto_menu( $inner ) ) {
+				return true;
+			}
+		}
+	}
+
+	return false;
+}
+
+/**
+ * Starts hiding the excluded pages when an automatic menu begins drawing.
+ *
+ * Hooked on pre_render_block, which every block passes through as it starts to
+ * draw, including the blocks a navigation draws itself.
+ *
+ * @param string|null $pre          The pre-rendered content, which this leaves alone.
+ * @param array       $parsed_block The block about to be drawn.
+ * @return string|null
+ */
+function blueworx_frame_auto_menu_start( $pre, $parsed_block ) {
+	if ( blueworx_frame_is_auto_menu( $parsed_block ) ) {
+		// Counted: a list inside a navigation ends before the navigation does.
+		$GLOBALS['blueworx_frame_auto_menus'] = (int) ( $GLOBALS['blueworx_frame_auto_menus'] ?? 0 ) + 1;
+		add_filter( 'get_pages', 'blueworx_frame_auto_menu_pages' );
+	}
+
+	return $pre;
+}
+add_filter( 'pre_render_block', 'blueworx_frame_auto_menu_start', 10, 2 );
+
+/**
+ * Stops hiding them when that block has been drawn.
+ *
+ * @param string $content The block's markup.
+ * @param array  $block   The block.
+ * @return string
+ */
+function blueworx_frame_auto_menu_end( $content, $block ) {
+	if ( blueworx_frame_is_auto_menu( $block ) ) {
+		$GLOBALS['blueworx_frame_auto_menus'] = max( 0, (int) ( $GLOBALS['blueworx_frame_auto_menus'] ?? 0 ) - 1 );
+
+		if ( 0 === $GLOBALS['blueworx_frame_auto_menus'] ) {
+			remove_filter( 'get_pages', 'blueworx_frame_auto_menu_pages' );
+		}
+	}
+
+	return $content;
+}
+add_filter( 'render_block', 'blueworx_frame_auto_menu_end', 10, 2 );
+
+/**
+ * Takes a one-request lock, so only one request does a first-time job.
+ *
+ * The database makes add_option() atomic: it fails when the option exists. A
+ * lock older than two minutes belonged to a request that died, and is taken over.
+ *
+ * @param string $name Lock name (an option name).
+ * @return bool True when this request holds the lock.
+ */
+function blueworx_install_lock( $name ) {
+	if ( add_option( $name, time(), '', false ) ) {
+		return true;
+	}
+
+	if ( (int) get_option( $name, 0 ) < time() - 120 ) {
+		delete_option( $name );
+
+		return (bool) add_option( $name, time(), '', false );
+	}
+
+	return false;
+}
+
+/**
+ * Lets go of a lock.
+ *
+ * @param string $name Lock name.
+ * @return void
+ */
+function blueworx_install_unlock( $name ) {
+	delete_option( $name );
 }
 
 /**
@@ -168,22 +360,14 @@ function blueworx_frame_fallback_pages() {
 		return array();
 	}
 
-	$front = (int) get_option( 'page_on_front', 0 );
-	$store = array();
-
-	if ( function_exists( 'blueworx_store_pages' ) && function_exists( 'blueworx_store_page_id' ) ) {
-		foreach ( array_keys( blueworx_store_pages() ) as $key ) {
-			$store[] = (int) blueworx_store_page_id( $key );
-		}
-	}
-
-	$current = (int) get_queried_object_id();
-	$out     = array();
+	$excluded = blueworx_frame_excluded_page_ids();
+	$current  = (int) get_queried_object_id();
+	$out      = array();
 
 	foreach ( $pages as $page ) {
 		$id = (int) $page->ID;
 
-		if ( $id === $front || in_array( $id, $store, true ) ) {
+		if ( in_array( $id, $excluded, true ) ) {
 			continue;
 		}
 

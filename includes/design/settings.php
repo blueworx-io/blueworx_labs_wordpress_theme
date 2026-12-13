@@ -78,7 +78,7 @@ function blueworx_design_label_font( $settings ) {
  */
 function blueworx_design_choices() {
 	return array(
-		'type_scale'   => array(
+		'type_scale' => array(
 			'compact'  => array(
 				'label' => __( 'Compact', 'blueworx-labs-wordpress' ),
 				'value' => 0.875,
@@ -92,7 +92,7 @@ function blueworx_design_choices() {
 				'value' => 1.125,
 			),
 		),
-		'spacing'      => array(
+		'spacing'    => array(
 			'compact'  => array(
 				'label' => __( 'Compact', 'blueworx-labs-wordpress' ),
 				'value' => 0.75,
@@ -106,7 +106,7 @@ function blueworx_design_choices() {
 				'value' => 1.25,
 			),
 		),
-		'corners'      => array(
+		'corners'    => array(
 			'square'  => array(
 				'label' => __( 'Square', 'blueworx-labs-wordpress' ),
 				'value' => array( 0, 0, 0, 0 ),
@@ -124,7 +124,7 @@ function blueworx_design_choices() {
 				'value' => array( 8, 12, 20, 32 ),
 			),
 		),
-		'buttons'      => array(
+		'buttons'    => array(
 			'square'  => array(
 				'label' => __( 'Square', 'blueworx-labs-wordpress' ),
 				'value' => 'square',

@@ -77,17 +77,18 @@ function blueworx_block_shortcode( $shortcode ) {
  * @return string
  */
 function blueworx_block_html( $shortcode ) {
-	return "<!-- wp:html -->
-" . $shortcode . "
+	return '<!-- wp:html -->
+' . $shortcode . '
 <!-- /wp:html -->
-";
+';
 }
 
 /**
  * A navigation block, as block markup. Pure.
  *
  * A menu when there is one. With none, the site's own pages, the same as the
- * old header and footer showed for a site with no menu yet.
+ * old header and footer showed for a site with no menu yet: not the front page,
+ * and never the store's own pages (see blueworx_frame_auto_menu_start()).
  *
  * @param int    $navigation_id A wp_navigation post id, or 0 for the site's pages.
  * @param string $overlay       'mobile' folds into a button on a phone; 'never' stays open.
@@ -104,7 +105,7 @@ function blueworx_block_navigation( $navigation_id, $overlay, $class_name ) {
 		return '<!-- wp:navigation ' . wp_json_encode( array_merge( array( 'ref' => (int) $navigation_id ), $attrs ) ) . " /-->\n";
 	}
 
-	return '<!-- wp:navigation ' . wp_json_encode( $attrs ) . " -->\n<!-- wp:page-list /-->\n<!-- /wp:navigation -->\n";
+	return '<!-- wp:navigation ' . wp_json_encode( $attrs ) . " -->\n<!-- wp:page-list " . wp_json_encode( array( 'className' => BLUEWORX_AUTO_MENU_CLASS ) ) . " /-->\n<!-- /wp:navigation -->\n";
 }
 
 /**
@@ -244,6 +245,21 @@ function blueworx_footer_install( $legacy ) {
 		return $existing;
 	}
 
+	// Two requests can arrive together just after an update: only one makes the footer.
+	if ( ! blueworx_install_lock( 'blueworx_footer_lock' ) ) {
+		return 0;
+	}
+
+	// Read afresh: the other request may have finished while this one waited.
+	wp_load_alloptions( true );
+	$existing = blueworx_footer_block_id();
+
+	if ( $existing > 0 ) {
+		blueworx_install_unlock( 'blueworx_footer_lock' );
+
+		return $existing;
+	}
+
 	$layout  = isset( $legacy['footer_layout'] ) && 'logo' === $legacy['footer_layout'] ? 'logo' : 'standard';
 	$credit  = ! isset( $legacy['credit'] ) || (bool) $legacy['credit'];
 	$content = blueworx_footer_blocks( $layout, $credit, blueworx_frame_navigation_for_menu( (int) ( $legacy['menu_footer'] ?? 0 ) ) );
@@ -257,13 +273,13 @@ function blueworx_footer_install( $legacy ) {
 		)
 	);
 
-	if ( is_wp_error( $id ) || (int) $id <= 0 ) {
-		return 0;
+	if ( ! is_wp_error( $id ) && (int) $id > 0 ) {
+		update_option( BLUEWORX_FOOTER_OPTION, (int) $id );
 	}
 
-	update_option( BLUEWORX_FOOTER_OPTION, (int) $id );
+	blueworx_install_unlock( 'blueworx_footer_lock' );
 
-	return (int) $id;
+	return is_wp_error( $id ) ? 0 : (int) $id;
 }
 
 /**
@@ -332,7 +348,7 @@ function blueworx_frame_footer() {
 /**
  * [blueworx_copyright]: the copyright line, with this year and the site's name.
  *
- * @param array|string $atts Shortcode attributes: rights="yes" adds "All rights reserved."
+ * @param array|string $atts Shortcode attributes: rights="yes" adds "All rights reserved.".
  * @return string
  */
 function blueworx_copyright_shortcode( $atts ) {

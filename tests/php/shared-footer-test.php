@@ -17,15 +17,26 @@ require __DIR__ . '/stubs.php';
 
 define( 'BLUEWORX_LABS_VERSION', '2.40.0' );
 
-$GLOBALS['posts']       = array();
-$GLOBALS['theme_mods']  = array();
-$GLOBALS['post_types']  = array( 'wp_block' => true );
-$GLOBALS['menus']       = array( 7 => 'Main', 9 => 'Foot' );
+$GLOBALS['posts']                       = array();
+$GLOBALS['theme_mods']                  = array();
+$GLOBALS['post_types']                  = array( 'wp_block' => true );
+$GLOBALS['menus']                       = array(
+	7 => 'Main',
+	9 => 'Foot',
+);
 $GLOBALS['post_types']['wp_navigation'] = true;
-$GLOBALS['feature_on']  = true;
-$GLOBALS['next_id']     = 100;
+$GLOBALS['feature_on']                  = true;
+$GLOBALS['next_id']                     = 100;
 
+/**
+ * A post, as far as these checks need one.
+ */
 class WP_Post {
+	/**
+	 * The post id.
+	 *
+	 * @var int
+	 */
 	public $ID;
 }
 
@@ -54,9 +65,16 @@ function wp_slash( $value ) {
 	return $value;
 }
 function add_option( $key, $value, $deprecated = '', $autoload = true ) {
-	if ( ! array_key_exists( $key, $GLOBALS['options'] ) ) {
-		$GLOBALS['options'][ $key ] = $value;
+	if ( array_key_exists( $key, $GLOBALS['options'] ) ) {
+		return false;
 	}
+
+	$GLOBALS['options'][ $key ] = $value;
+
+	return true;
+}
+function wp_load_alloptions( $force = false ) {
+	return $GLOBALS['options'];
 }
 function delete_option( $key ) {
 	unset( $GLOBALS['options'][ $key ] );
@@ -71,7 +89,10 @@ function is_nav_menu( $id ) {
 	return isset( $GLOBALS['menus'][ $id ] );
 }
 function wp_get_nav_menu_object( $id ) {
-	return isset( $GLOBALS['menus'][ $id ] ) ? (object) array( 'term_id' => $id, 'name' => $GLOBALS['menus'][ $id ] ) : false;
+	return isset( $GLOBALS['menus'][ $id ] ) ? (object) array(
+		'term_id' => $id,
+		'name'    => $GLOBALS['menus'][ $id ],
+	) : false;
 }
 function post_type_exists( $type ) {
 	return ! empty( $GLOBALS['post_types'][ $type ] );
@@ -111,6 +132,10 @@ function do_shortcode( $content ) {
 	return 'SHORTCODE:' . $content;
 }
 function wp_insert_post( $post ) {
+	if ( ! empty( $GLOBALS['insert_fails'] ) ) {
+		return new WP_Error( 'db', 'Could not save' );
+	}
+
 	$id                      = ++$GLOBALS['next_id'];
 	$GLOBALS['posts'][ $id ] = $post;
 
@@ -150,7 +175,7 @@ ok( 'the standard footer has its menu', false !== strpos( $standard, '<!-- wp:na
 ok( 'the standard footer has the BlueWorx credit', false !== strpos( $standard, '<a href="https://blueworx.io/">Website by BlueWorx</a>' ) );
 ok( 'the standard footer draws its changing parts by shortcode', false !== strpos( $standard, '[blueworx_copyright]' ) && false !== strpos( $standard, '[blueworx_legal_links]' ) && false !== strpos( $standard, '[blueworx_social_links]' ) );
 ok( 'every group is opened and closed', substr_count( $standard, '<!-- wp:group' ) === substr_count( $standard, '<!-- /wp:group -->' ) );
-ok( 'no menu means the site\'s pages', false !== strpos( blueworx_footer_blocks( 'standard', true, 0 ), '<!-- wp:page-list /-->' ) );
+ok( 'no menu means the site\'s pages', false !== strpos( blueworx_footer_blocks( 'standard', true, 0 ), '<!-- wp:page-list {"className":"blueworx-auto-pages"} /-->' ) );
 ok( 'credit off leaves no credit', false === strpos( blueworx_footer_blocks( 'standard', false, 0 ), 'blueworx.io' ) );
 
 $logo = blueworx_footer_blocks( 'logo', true, 0 );
@@ -172,19 +197,20 @@ $count = count( $GLOBALS['posts'] );
 check( 'a site\'s footer is never overwritten', blueworx_footer_install( array( 'footer_layout' => 'logo' ) ), $id );
 check( 'nothing new is made', count( $GLOBALS['posts'] ), $count );
 
-check( 'a classic menu becomes one block menu', ( $nav = blueworx_frame_navigation_for_menu( 9 ) ) > 0 && get_post_type( $nav ) === 'wp_navigation', true );
+$nav = blueworx_frame_navigation_for_menu( 9 );
+check( 'a classic menu becomes one block menu', $nav > 0 && get_post_type( $nav ) === 'wp_navigation', true );
 check( 'asking again gives the same one', blueworx_frame_navigation_for_menu( 9 ), $nav );
 check( 'no such menu, no block menu', blueworx_frame_navigation_for_menu( 99 ), 0 );
 
 // ── What carries across ───────────────────────────────────────────────────
 
-$GLOBALS['options']                       = array();
-$GLOBALS['posts']                         = array();
-$GLOBALS['options']['blueworx_design']    = array(
+$GLOBALS['options']                          = array();
+$GLOBALS['posts']                            = array();
+$GLOBALS['options']['blueworx_design']       = array(
 	'header' => 'bold',
 	'footer' => 'logo',
 );
-$GLOBALS['options']['blueworx_frame']     = array(
+$GLOBALS['options']['blueworx_frame']        = array(
 	'button_label' => 'Book now',
 	'button_url'   => '/book/',
 	'credit'       => false,
@@ -224,7 +250,7 @@ $bold = blueworx_spectra_header_blocks( 'bold', 507, 'Book now', 'https://site.t
 ok( 'the bold header is marked', false !== strpos( $bold, 'blueworx-header blueworx-header--bold' ) );
 ok( 'the header has its menu, folding on a phone', false !== strpos( $bold, '<!-- wp:navigation {"ref":507,"overlayMenu":"mobile","className":"blueworx-header__nav"} /-->' ) );
 ok( 'the header has its button', false !== strpos( $bold, '<a class="wp-block-button__link wp-element-button" href="https://site.test/book/">Book now</a>' ) );
-ok( 'the header carries the shop buttons', false !== strpos( $bold, '[blueworx_header_actions]' ) );
+ok( 'the header carries the shop buttons, as a block', false !== strpos( $bold, '<!-- wp:blueworx/header-actions /-->' ) && false === strpos( $bold, '[blueworx_header_actions]' ) );
 ok( 'no button when none is set', false === strpos( blueworx_spectra_header_blocks( 'standard', 0, '', '' ), 'wp:buttons' ) );
 ok( 'the standard header is not bold', false === strpos( blueworx_spectra_header_blocks( 'standard', 0, '', '' ), '--bold' ) );
 
@@ -245,31 +271,53 @@ check( 'the old layout is the default', $GLOBALS['posts'][ $default ]['meta_inpu
 ok( 'the old button and menu are in it', false !== strpos( $GLOBALS['posts'][ $default ]['post_content'], 'Book now' ) && 1 === preg_match( '/"ref":[0-9]+,"overlayMenu":"mobile"/', $GLOBALS['posts'][ $default ]['post_content'] ) );
 check( 'the default flag Spectra reads is set', $GLOBALS['posts'][ $default ]['meta_input'][ BLUEWORX_SPECTRA_DEFAULT_META ], '1' );
 check( 'the default header is found', blueworx_spectra_default_header_id(), $default );
-check( 'no Spectra shortcode, no header drawn', blueworx_spectra_header_html(), '' );
-$GLOBALS['shortcodes']['spectra_header'] = true;
-check( 'the default header is drawn through its shortcode', blueworx_spectra_header_html(), 'SHORTCODE:[spectra_header id="' . $default . '"]' );
-$GLOBALS['filters']['blueworx_site_frame'] = function () {
-	return false;
-};
-check( 'a plugin that draws its own page switches the header off', blueworx_spectra_header_html(), '' );
-unset( $GLOBALS['filters']['blueworx_site_frame'] );
 check( 'the Spectra Pro listener is told', end( $GLOBALS['actions'] ), array( 'blueworx_spectra_default_header', $default ) );
 
 // Never overwritten, never a second copy.
 blueworx_spectra_headers_install( $legacy );
 check( 'running again makes nothing new', count( get_posts( array( 'post_type' => 'spectra_header' ) ) ), 2 );
 
-// A site with a header of its own keeps its default.
+// A site with a published default header of its own keeps it.
 $GLOBALS['posts']   = array(
 	50 => array(
-		'post_type'  => 'spectra_header',
-		'meta_input' => array(),
+		'post_type'   => 'spectra_header',
+		'post_status' => 'publish',
+		'meta_input'  => array( BLUEWORX_SPECTRA_DEFAULT_META => '1' ),
 	),
 );
 $GLOBALS['options'] = array();
 blueworx_spectra_headers_install( $legacy );
 check( 'a site\'s own header is kept', count( get_posts( array( 'post_type' => 'spectra_header' ) ) ), 3 );
-check( 'a site with a header keeps its default', get_option( BLUEWORX_SPECTRA_DEFAULT_OPTION, 0 ), 0 );
+check( 'a site with a default header keeps it', get_option( BLUEWORX_SPECTRA_DEFAULT_OPTION, 0 ), 0 );
+check( 'and its default is still its own', blueworx_spectra_default_header_id(), 50 );
+
+// A draft, or a header used on a few pages only, leaves the site-wide slot empty.
+$GLOBALS['posts']   = array(
+	51 => array(
+		'post_type'   => 'spectra_header',
+		'post_status' => 'draft',
+		'meta_input'  => array( BLUEWORX_SPECTRA_DEFAULT_META => '1' ),
+	),
+	52 => array(
+		'post_type'   => 'spectra_header',
+		'post_status' => 'publish',
+		'meta_input'  => array(),
+	),
+);
+$GLOBALS['options'] = array();
+blueworx_spectra_headers_install( $legacy );
+check( 'with only a draft and a page header, the theme\'s header becomes the default', (int) get_option( BLUEWORX_SPECTRA_DEFAULT_OPTION, 0 ) > 0, true );
+
+// A save that fails is tried again, and the old settings are kept until it works.
+$GLOBALS['posts']        = array();
+$GLOBALS['options']      = array( 'blueworx_frame_legacy' => $legacy );
+$GLOBALS['insert_fails'] = true;
+check( 'a failed save is not marked done', blueworx_spectra_headers_install( $legacy ), false );
+check( 'and is not done', blueworx_spectra_headers_done(), false );
+check( 'the lock is let go', array_key_exists( 'blueworx_headers_lock', $GLOBALS['options'] ), false );
+$GLOBALS['insert_fails'] = false;
+check( 'the next try makes them', blueworx_spectra_headers_install( $legacy ), true );
+check( 'with the default set', (int) get_option( BLUEWORX_SPECTRA_DEFAULT_OPTION, 0 ) > 0, true );
 
 // A site that never had the header drawn does not grow one.
 $GLOBALS['posts']   = array();
@@ -286,8 +334,76 @@ blueworx_frame_legacy_maybe_clear();
 check( 'the note is forgotten when both are made', get_option( BLUEWORX_FRAME_LEGACY_OPTION, 'gone' ), 'gone' );
 check( 'the old screens\' option goes with it', get_option( 'blueworx_frame', 'gone' ), 'gone' );
 
+// ── One request makes the footer ─────────────────────────────────────────
+
+$GLOBALS['options'] = array( 'blueworx_footer_lock' => time() );
+check( 'a request that finds the lock held makes nothing', blueworx_footer_install( array() ), 0 );
+$GLOBALS['options'] = array( 'blueworx_footer_lock' => time() - 600 );
+check( 'a lock left by a request that died is taken over', blueworx_footer_install( array() ) > 0, true );
+check( 'and let go', array_key_exists( 'blueworx_footer_lock', $GLOBALS['options'] ), false );
+
+// ── Automatic menus leave the store out ──────────────────────────────────
+
+$pages = array( (object) array( 'ID' => 1 ), (object) array( 'ID' => 2 ), (object) array( 'ID' => 3 ) );
+check( 'the excluded pages are dropped', array_column( blueworx_frame_without_pages( $pages, array( 1, 3 ) ), 'ID' ), array( 2 ) );
+
+$auto_list = array(
+	'blockName' => 'core/page-list',
+	'attrs'     => array( 'className' => 'blueworx-auto-pages' ),
+);
+check( 'a marked page list is an automatic menu', blueworx_frame_is_auto_menu( $auto_list ), true );
+check(
+	'and so is the navigation that holds it',
+	blueworx_frame_is_auto_menu(
+		array(
+			'blockName'   => 'core/navigation',
+			'innerBlocks' => array( $auto_list ),
+		)
+	),
+	true
+);
+check(
+	'a page list a site made itself is left alone',
+	blueworx_frame_is_auto_menu(
+		array(
+			'blockName' => 'core/page-list',
+			'attrs'     => array(),
+		)
+	),
+	false
+);
+check(
+	'a navigation with a menu is left alone',
+	blueworx_frame_is_auto_menu(
+		array(
+			'blockName' => 'core/navigation',
+			'attrs'     => array( 'ref' => 5 ),
+		)
+	),
+	false
+);
+
+// ── Spectra's header steps aside when the frame is off ───────────────────
+
+$spectra   = array( new WP_Post(), 'render_spectra_header' );
+$callbacks = array(
+	10 => array(
+		'a' => array( 'function' => $spectra ),
+		'b' => array( 'function' => 'blueworx_sso_render_failure_notice' ),
+		'c' => array( 'function' => 'spectra_pro_print_header' ),
+		'd' => array( 'function' => array( 'Other_Plugin', 'print_banner' ) ),
+	),
+);
+check( 'only Spectra\'s header callbacks are picked out', array_column( blueworx_spectra_header_callbacks( $callbacks ), 1 ), array( $spectra, 'spectra_pro_print_header' ) );
+
 // ── The footer's changing parts ───────────────────────────────────────────
 
+/**
+ * The year, fixed for the checks.
+ *
+ * @param string $type Format.
+ * @return string
+ */
 function current_time( $type ) {
 	return '2026';
 }

@@ -154,17 +154,18 @@ With Site styles on the theme draws a shared footer around every public page,
 and a skip link. The **header is not the theme's**: it is built in Spectra
 Pro's header builder. With Spectra Pro active the theme makes two header
 layouts there once (Standard and Bold), from blocks, and sets one as the
-default (the `_spectra_header_is_default` flag) when the site has no header of
-its own. `header.php` shows the default through Spectra's `[spectra_header]`
-shortcode.
+default (the `_spectra_header_is_default` flag) when the site has no published
+default header of its own. Spectra prints the default header itself, on
+`wp_body_open`; the theme's skip link goes out ahead of it on the same hook, and
+the header steps aside on pages where a plugin switches the frame off.
 
 The footer is one synced block section (a `wp_block` post called "Site
 footer"), made once on install from the theme's footer layout, with the
 BlueWorx credit, and never written to again. Edit it in the block editor;
 every page changes. What changes by itself is drawn by shortcodes inside it:
 `[blueworx_copyright]`, `[blueworx_legal_links]`, `[blueworx_social_links]`
-and `[blueworx_footer_brand]`. The header layouts also carry
-`[blueworx_header_actions]` for the shop's Sign in and My account buttons.
+and `[blueworx_footer_brand]`. The header layouts carry a `blueworx/header-actions`
+block for the shop's Sign in and My account buttons.
 Everything is styled from the named styles in `assets/css/frame.css`; its own
 classes are `blueworx-*`.
 

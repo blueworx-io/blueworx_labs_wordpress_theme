@@ -83,6 +83,14 @@ test.describe('The page frame', () => {
       );
       await expect(footer.locator('.blueworx-footer__menu a', { hasText: 'Sample Page' })).toHaveCount(1);
       await expect(footer.locator('.blueworx-footer__credit a')).toHaveAttribute('href', 'https://blueworx.io/');
+      // The store's own pages are never offered as places to browse to.
+      await expect(footer.locator('a[href*="checkout-fixture"]')).toHaveCount(0);
+
+      // The skip link comes before everything else on the page, ahead of any header.
+      const skipFirst = await page.evaluate(
+        () => !!(document.querySelector('.blueworx-skip').compareDocumentPosition(document.querySelector('main#content')) & Node.DOCUMENT_POSITION_FOLLOWING)
+      );
+      expect(skipFirst).toBe(true);
 
       // The footer follows the design: its band is the design's surface colour.
       const [band, surface] = await footer.evaluate((el) => [
@@ -182,6 +190,15 @@ test.describe('The page frame', () => {
         ],
       ]);
     }
+  });
+
+  test('the header buttons are a block that draws on the server', async ({ page }) => {
+    await login(page);
+    const nonce = await restNonce(page);
+    const res = await page.request.get('/wp-json/wp/v2/block-renderer/blueworx/header-actions?context=edit', {
+      headers: { 'X-WP-Nonce': nonce },
+    });
+    expect(res.ok(), await res.text()).toBe(true);
   });
 
   test('the old Header and Footer screens are gone', async ({ page }) => {
