@@ -194,7 +194,13 @@ See `front-end-sample-page.png`. Things Claude must know when it writes a page:
    has or what settings they take. A connection with site-wide access can ask
    WordPress for them with `site_request` on `/wp/v2/block-types` (I read the
    code for this but did not try it; I read the blocks from the plugin's
-   files). That list gives block names and settings, but not the editor-only
+   files). The full list may well be bigger than the 150 KB a `site_request` answer
+   may hold (above that it returns only a count; I did not measure it), and the
+   route has no paging.
+   So ask in small steps: first `/wp/v2/block-types/spectra` with `query`
+   `{"_fields":"name"}` for the names, then `/wp/v2/block-types/spectra/container`
+   (one block at a time) for the settings of each block needed. That list gives
+   block names and settings, but not the editor-only
    rules such as the Container setting in point 1, or how to build a row. So
    Claude still needs a written block guide to work fast, and a content-only
    connection needs the whole list written down.
