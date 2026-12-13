@@ -24,6 +24,7 @@ require __DIR__ . '/stubs.php';
 // phpcs:disable Generic.CodeAnalysis.UnusedFunctionParameter -- Same: the hook arguments are part of the signature.
 
 function add_filter( $hook, $callback, $priority = 10, $args = 1 ) {}
+function add_action( $hook, $callback, $priority = 10, $args = 1 ) {}
 
 define( 'BLUEWORX_THEME_SLUG', 'blueworx-labs-wordpress-theme' );
 
@@ -52,5 +53,24 @@ echo "\nAnd it survives being handed something odd\n";
 check( 'a plugin item', blueworx_force_own_auto_update( null, (object) array( 'plugin' => 'blueworx-labs-wordpress/blueworx-labs-wordpress.php' ) ), null );
 check( 'an item with no theme name', blueworx_force_own_auto_update( null, (object) array() ), null );
 check( 'and no item at all', blueworx_force_own_auto_update( null, null ), null );
+
+echo "\nPlugins and themes switch auto-updates on by themselves\n";
+
+$first = blueworx_auto_update_plan( array( 'a/a.php', 'b/b.php' ), array(), array() );
+check( 'the first time, everything installed is switched on', $first['enabled'], array( 'a/a.php', 'b/b.php' ) );
+check( 'and remembered as seen', $first['seen'], array( 'a/a.php', 'b/b.php' ) );
+
+$later = blueworx_auto_update_plan( array( 'a/a.php', 'b/b.php' ), array( 'a/a.php' ), array( 'a/a.php', 'b/b.php' ) );
+check( 'one switched off by hand stays off', $later['enabled'], array( 'a/a.php' ) );
+
+$added = blueworx_auto_update_plan( array( 'a/a.php', 'c/c.php' ), array( 'a/a.php' ), array( 'a/a.php', 'b/b.php' ) );
+check( 'a newly installed one is switched on', $added['enabled'], array( 'a/a.php', 'c/c.php' ) );
+check( 'one that was removed is forgotten, so it counts as new if put back', $added['seen'], array( 'a/a.php', 'c/c.php' ) );
+
+$kept = blueworx_auto_update_plan( array( 'a/a.php' ), array( 'a/a.php', 'gone/gone.php' ), array( 'a/a.php' ) );
+check( 'existing settings are kept, even for something no longer installed', $kept['enabled'], array( 'a/a.php', 'gone/gone.php' ) );
+
+$again = blueworx_auto_update_plan( array( 'a/a.php', 'b/b.php' ), $first['enabled'], $first['seen'] );
+check( 'running again changes nothing', $again, $first );
 
 finish();

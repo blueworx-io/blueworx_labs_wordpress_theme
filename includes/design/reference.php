@@ -29,6 +29,38 @@ function blueworx_design_reference_url() {
 }
 
 /**
+ * The reference page's address as drawn inside the BlueWorx admin.
+ *
+ * The admin screen holds the page in a frame, so the page keeps the site's own
+ * styles and the admin keeps its own. Nothing links to the bare address any
+ * more, but it still answers, because the frame loads it.
+ *
+ * @return string URL.
+ */
+function blueworx_design_reference_admin_url() {
+	return admin_url( 'admin.php?page=blueworx-design-system' );
+}
+
+/**
+ * The address the admin screen's frame loads: the page, without its top bar,
+ * since the admin screen carries the title and the download button.
+ *
+ * @return string URL.
+ */
+function blueworx_design_reference_frame_url() {
+	return add_query_arg( 'blueworx-embed', '1', blueworx_design_reference_url() );
+}
+
+/**
+ * Whether this request is the page being drawn inside the admin's frame.
+ *
+ * @return bool
+ */
+function blueworx_design_reference_embedded() {
+	return isset( $_GET['blueworx-embed'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only picks how the page is drawn; nothing changes.
+}
+
+/**
  * Whether this request asked for the reference page.
  *
  * @return bool
@@ -181,10 +213,20 @@ function blueworx_design_reference_render() {
 	nocache_headers();
 	header( 'X-Robots-Tag: noindex, nofollow' );
 
+	// In the admin's frame the admin already has its own bar.
+	if ( blueworx_design_reference_embedded() ) {
+		add_filter( 'show_admin_bar', '__return_false' );
+	}
+
 	add_filter(
 		'body_class',
 		static function ( $classes ) {
 			$classes[] = 'bw-ref';
+
+			if ( blueworx_design_reference_embedded() ) {
+				$classes[] = 'bw-ref--embedded';
+			}
+
 			return $classes;
 		}
 	);
@@ -224,4 +266,59 @@ function blueworx_design_reference_enqueue() {
 	wp_enqueue_style( 'blueworx-design-reference', BLUEWORX_LABS_URL . 'assets/css/design-reference.css', array( 'blueworx-site' ), BLUEWORX_LABS_VERSION );
 	// The admin screens' copy button script: it only wires buttons to fields.
 	wp_enqueue_script( 'blueworx-labs-wordpress-copy-field', BLUEWORX_LABS_URL . 'assets/js/copy-field.js', array(), BLUEWORX_LABS_VERSION, true );
+}
+
+/**
+ * The Design system screen in the BlueWorx admin: the reference page, in a frame.
+ *
+ * The page is drawn with the site's own styles, which must not leak into the
+ * admin and must not be changed by it, so it sits in a frame rather than being
+ * printed into the screen. Same site, same sign-in, so the frame is allowed to
+ * load it.
+ *
+ * @return void
+ */
+function blueworx_render_design_reference_page() {
+	if ( ! current_user_can( blueworx_design_capability() ) ) {
+		wp_die( esc_html__( 'You do not have sufficient permissions to access this page.', 'blueworx-labs-wordpress' ) );
+	}
+
+	$actions = blueworx_ds_button(
+		array(
+			'label'   => __( 'Back to Design', 'blueworx-labs-wordpress' ),
+			'icon'    => 'arrow-left',
+			'href'    => admin_url( 'admin.php?page=blueworx-design' ),
+			'variant' => 'secondary',
+		)
+	)
+	. ' '
+	. blueworx_ds_button(
+		array(
+			'label' => __( 'Download design system', 'blueworx-labs-wordpress' ),
+			'icon'  => 'download',
+			'href'  => blueworx_design_download_url(),
+		)
+	);
+
+	echo wp_kses(
+		blueworx_ds_screen_open(
+			blueworx_ds_page_header(
+				array(
+					'title'      => __( 'Design system', 'blueworx-labs-wordpress' ),
+					'lede'       => __( 'Every colour, font, size and building block on the site, drawn as the site draws them. It follows the settings on the Design screen.', 'blueworx-labs-wordpress' ),
+					'actions'    => $actions,
+					'capability' => blueworx_design_capability(),
+				)
+			)
+		),
+		blueworx_ds_allowed_html()
+	);
+
+	printf(
+		'<iframe class="bw-ref-frame-embed" src="%1$s" title="%2$s" style="display:block;width:100%%;height:calc(100vh - 240px);min-height:520px;border:0;background:transparent"></iframe>',
+		esc_url( blueworx_design_reference_frame_url() ),
+		esc_attr__( 'The design system', 'blueworx-labs-wordpress' )
+	);
+
+	echo wp_kses( blueworx_ds_screen_close(), blueworx_ds_allowed_html() );
 }

@@ -288,7 +288,7 @@ function blueworx_get_feature_definitions() {
 		),
 		'email_log'             => array(
 			'label'       => __( 'Email log', 'blueworx-labs-wordpress' ),
-			'description' => __( 'Keeps a record of every email the site sends, whether the mailer accepted it, and what it said if not. Thirty days are kept. Shown under Theme as Email logs.', 'blueworx-labs-wordpress' ),
+			'description' => __( 'Keeps a record of every email the site sends, whether the mailer accepted it, and what it said if not. Thirty days are kept. Has its own Email logs page in the admin menu.', 'blueworx-labs-wordpress' ),
 			'section'     => 'notifications',
 			'detail'      => 'email_log',
 			// Off until chosen: it stores the full text of every message sent,

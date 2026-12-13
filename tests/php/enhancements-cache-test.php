@@ -32,16 +32,28 @@ namespace {
 	check( 'one purge', count( $GLOBALS['purges'] ), 1 );
 	check( 'named Enhancements', $GLOBALS['purges'][0], 'Enhancements' );
 
-	// The save handler must call it after the translation settings are written.
-	$handler = new ReflectionFunction( 'blueworx_save_feature_settings' );
-	$lines   = array_slice( file( $handler->getFileName() ), $handler->getStartLine() - 1, $handler->getEndLine() - $handler->getStartLine() + 1 );
-	$source  = implode( '', $lines );
+	// The save handler must call it, and before it redirects.
+	$source = '';
+	foreach ( array( 'blueworx_save_feature_settings' ) as $name ) {
+		$handler = new ReflectionFunction( $name );
+		$source  = implode( '', array_slice( file( $handler->getFileName() ), $handler->getStartLine() - 1, $handler->getEndLine() - $handler->getStartLine() + 1 ) );
+	}
 
-	$translate = strpos( $source, 'blueworx_translate_save_settings(' );
-	$refresh   = strpos( $source, 'blueworx_feature_settings_refresh_cache()' );
+	$refresh = strpos( $source, 'blueworx_feature_settings_refresh_cache()' );
 	check( 'the save handler clears the cache', false !== $refresh, true );
-	check( 'after translation settings are saved', false !== $translate && $refresh > $translate, true );
 	check( 'before it redirects', $refresh < strpos( $source, 'wp_safe_redirect(' ), true );
+
+	// Translation settings are saved on the Translation screen now, and clear the
+	// cache there once they are written.
+	require dirname( __DIR__, 2 ) . '/includes/feature-pages.php';
+
+	$handler = new ReflectionFunction( 'blueworx_handle_translation_screen_save' );
+	$source  = implode( '', array_slice( file( $handler->getFileName() ), $handler->getStartLine() - 1, $handler->getEndLine() - $handler->getStartLine() + 1 ) );
+	$saved   = strpos( $source, 'blueworx_translate_save_settings(' );
+	$cleared = strpos( $source, 'blueworx_feature_settings_refresh_cache()' );
+	check( 'the Translation screen clears the cache', false !== $cleared, true );
+	check( 'after translation settings are saved', false !== $saved && $cleared > $saved, true );
+	check( 'before it redirects', $cleared < strpos( $source, 'wp_safe_redirect(' ), true );
 
 	finish();
 }

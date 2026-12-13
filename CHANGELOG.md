@@ -8,6 +8,15 @@ Versions 1.x were the BlueWorx Labs | WordPress Enhancements plugin. Their
 history is in the plugin's own repository,
 [blueworx-io/blueworx_labs_wordpress](https://github.com/blueworx-io/blueworx_labs_wordpress/blob/main/CHANGELOG.md).
 
+## [2.40.0] - 2026-12-14
+
+### Added
+- The design system page now opens inside the BlueWorx admin, with the sidebar and top bar around it, instead of as a page of its own. "View design system" on the Design screen goes there.
+- Plugins and themes have "Enable auto-updates" switched on by themselves, and so does anything installed later. Turning it off for one by hand sticks.
+- Translation and the Google speed check each have a page of their own, with their own Save button. Their settings are kept as they were. They are still switched on and off from BlueWorx > Enhancements, which now has a button to each page.
+- Support access, Connect Claude, Tracking codes, Translation, Email logs and the Google speed check each have their own row in the admin menu instead of sitting under BlueWorx or Theme. The Claude changelog is opened from the Connect Claude page.
+- Plugin check lists SureRank and SureForms Pro. SureRank can be installed from the screen; SureForms Pro, being paid, still says "Install by hand".
+
 ## [2.39.0] - 2026-12-13
 
 ### Added

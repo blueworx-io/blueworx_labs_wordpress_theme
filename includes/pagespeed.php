@@ -1004,8 +1004,7 @@ function blueworx_psi_now() {
 	wp_safe_redirect(
 		add_query_arg(
 			array(
-				'page'           => 'blueworx-labs-wordpress',
-				'section'        => 'performance',
+				'page'           => 'blueworx-speed-check',
 				'blueworx_speed' => $result,
 			),
 			admin_url( 'admin.php' )
@@ -1421,7 +1420,7 @@ function blueworx_psi_detail_html() {
 				'attrs'   => array(
 					'name'           => 'blueworx_psi_now',
 					'value'          => '1',
-					'formaction'     => admin_url( 'admin.php?page=blueworx-labs-wordpress&section=performance' ),
+					'formaction'     => admin_url( 'admin.php?page=blueworx-speed-check' ),
 					'formmethod'     => 'post',
 					'formnovalidate' => true,
 					'data-testid'    => 'bw-psi-now',

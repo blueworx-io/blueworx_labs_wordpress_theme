@@ -367,7 +367,7 @@ function blueworx_render_design_page() {
 		array(
 			'label' => __( 'View design system', 'blueworx-labs-wordpress' ),
 			'icon'  => 'eye',
-			'href'  => blueworx_design_reference_url(),
+			'href'  => blueworx_design_reference_admin_url(),
 		)
 	)
 	. ' '

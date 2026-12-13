@@ -52,3 +52,77 @@ function blueworx_force_own_auto_update( $update, $item ) {
 	return true;
 }
 add_filter( 'auto_update_theme', 'blueworx_force_own_auto_update', 10, 2 );
+
+/**
+ * The names to switch auto-updates on for: everything installed that has not
+ * been seen before.
+ *
+ * "Seen" is the whole of what keeps a person's choice. The first time this
+ * runs, everything installed is new and gets switched on. After that only
+ * something newly installed does, so turning "Enable auto-updates" off for a
+ * plugin or theme by hand sticks.
+ *
+ * @param string[] $installed Plugin files or theme folders now installed.
+ * @param string[] $enabled   The ones with auto-updates already on.
+ * @param string[] $seen      The ones this has already dealt with.
+ * @return array {
+ *     @type string[] $enabled What the enabled list becomes.
+ *     @type string[] $seen    What the seen list becomes.
+ * }
+ */
+function blueworx_auto_update_plan( $installed, $enabled, $seen ) {
+	$installed = array_values( array_unique( array_map( 'strval', (array) $installed ) ) );
+	$enabled   = array_values( array_unique( array_map( 'strval', (array) $enabled ) ) );
+	$seen      = array_values( array_unique( array_map( 'strval', (array) $seen ) ) );
+	$new       = array_diff( $installed, $seen );
+
+	return array(
+		'enabled' => array_values( array_unique( array_merge( $enabled, $new ) ) ),
+		// Only what is still installed, so a plugin removed and put back later
+		// counts as new again.
+		'seen'    => $installed,
+	);
+}
+
+/**
+ * Switches on "Enable auto-updates" for plugins and themes, by itself.
+ *
+ * Writes the same two lists the Enable auto-updates links write, so the
+ * Plugins and Themes screens show the real state and anyone can still turn one
+ * off. Done in the admin, for people who can update, and only when something
+ * new has been installed.
+ *
+ * @return void
+ */
+function blueworx_auto_update_everything() {
+	if ( ! current_user_can( 'update_plugins' ) && ! current_user_can( 'update_themes' ) ) {
+		return;
+	}
+
+	if ( ! function_exists( 'get_plugins' ) ) {
+		require_once ABSPATH . 'wp-admin/includes/plugin.php';
+	}
+
+	// The same lists core's own links use. Site options, so a network keeps one.
+	$kinds = array(
+		'plugins' => array_keys( get_plugins() ),
+		'themes'  => array_keys( wp_get_themes() ),
+	);
+
+	foreach ( $kinds as $kind => $installed ) {
+		$plan = blueworx_auto_update_plan(
+			$installed,
+			get_site_option( 'auto_update_' . $kind, array() ),
+			get_site_option( 'blueworx_auto_update_seen_' . $kind, array() )
+		);
+
+		if ( $plan['enabled'] !== array_values( (array) get_site_option( 'auto_update_' . $kind, array() ) ) ) {
+			update_site_option( 'auto_update_' . $kind, $plan['enabled'] );
+		}
+
+		if ( $plan['seen'] !== array_values( (array) get_site_option( 'blueworx_auto_update_seen_' . $kind, array() ) ) ) {
+			update_site_option( 'blueworx_auto_update_seen_' . $kind, $plan['seen'] );
+		}
+	}
+}
+add_action( 'admin_init', 'blueworx_auto_update_everything' );

@@ -28,6 +28,8 @@ import { MU_DIR, standInMustLoad } from './fake-store.js';
 import { isHarness } from './test-target.js';
 
 const SETTINGS_PATH = '/wp-admin/admin.php?page=blueworx-labs-wordpress';
+// The Google speed check has a page of its own; its switch stays on Enhancements.
+const SPEED_PATH = '/wp-admin/admin.php?page=blueworx-speed-check';
 const ROUTE = '/?rest_route=/blueworx/v1/speed-check';
 const GOOGLE_FILE = path.join(MU_DIR, 'blueworx-test-fake-google.php');
 const HUB_KEY = 'playwright-collector-key-0123456789';
@@ -89,9 +91,14 @@ test.describe('Google speed checks', () => {
     await openSectionFor(page, 'pagespeed');
 
     await expect(page.locator('input.blueworx-feature-toggle[data-blueworx-feature="pagespeed"]')).toHaveCount(1);
-    await expect(page.locator('#blueworx_psi_threshold')).toHaveValue(/^\d+$/);
-    await expect(page.locator('[data-testid="bw-psi-now"]')).toHaveCount(1);
     await expect(page.locator('input.blueworx-feature-toggle[data-blueworx-feature="pagespeed_hub"]')).toHaveCount(1);
+    // The settings are on a page of their own, which Enhancements points at.
+    await expect(page.locator('#blueworx_psi_threshold')).toHaveCount(0);
+    await page.locator('[data-blueworx-detail="pagespeed"]').getByRole('link', { name: 'Open Google speed check page' }).click();
+    await expect(page).toHaveURL(/page=blueworx-speed-check/);
+    await expect(page.locator('#adminmenu a[href$="page=blueworx-speed-check"]')).toHaveCount(1);
+    await expect(page.locator('#blueworx_psi_threshold')).toHaveValue(/^[0-9]+$/);
+    await expect(page.locator('[data-testid="bw-psi-now"]')).toHaveCount(1);
     // A key is never written back into the page.
     await expect(page.locator('#blueworx_psi_api_key')).toHaveValue('');
     await expect(page.locator('#blueworx_psi_hub_site_key')).toHaveValue('');
@@ -100,13 +107,11 @@ test.describe('Google speed checks', () => {
   test('a site Google cannot reach says so and runs nothing', async ({ page }) => {
     // The local test site is on 127.0.0.1, which Google cannot reach.
     await login(page);
-    await page.goto(SETTINGS_PATH);
-    await openSectionFor(page, 'pagespeed');
+    await page.goto(SPEED_PATH);
     await expect(page.locator('[data-blueworx-detail="pagespeed"]')).toContainText('not on a public address');
 
     await page.locator('[data-testid="bw-psi-now"]').click();
     await page.waitForURL(/blueworx_speed=private/);
-    await openSectionFor(page, 'pagespeed');
     await expect(page.locator('[data-blueworx-detail="pagespeed"] .bw-notice').first()).toContainText('Google cannot reach this site');
   });
 
@@ -123,6 +128,7 @@ test.describe('Google speed checks', () => {
       await openSectionFor(page, 'pagespeed');
 
       const wasOn = await featureIsOn(page, 'pagespeed');
+      await page.goto(SPEED_PATH);
       const wasLevel = await page.locator('#blueworx_psi_threshold').inputValue();
       const wasPages = await page.locator('#blueworx_psi_pages').inputValue();
 
@@ -130,12 +136,14 @@ test.describe('Google speed checks', () => {
         [
           'run a round',
           async () => {
+            await page.goto(SETTINGS_PATH);
             await setFeature(page, 'pagespeed', true);
+            await save(page);
+
+            await page.goto(SPEED_PATH);
             await page.locator('#blueworx_psi_threshold').fill('70');
             await page.locator('#blueworx_psi_pages').fill('/sample-page');
             await save(page);
-
-            await openSectionFor(page, 'pagespeed');
             await expect(page.locator('#blueworx_psi_pages')).toHaveValue('/sample-page');
 
             await page.locator('[data-testid="bw-psi-now"]').click();
@@ -148,8 +156,7 @@ test.describe('Google speed checks', () => {
             for (let i = 0; i < 30 && !done; i += 1) {
               // No token: WordPress makes its own, and runs whatever is due.
               await cron.get('/wp-cron.php');
-              await page.goto(SETTINGS_PATH);
-              await openSectionFor(page, 'pagespeed');
+              await page.goto(SPEED_PATH);
               done = !(await detail.innerText()).includes('A speed check is running now');
             }
 
@@ -176,7 +183,7 @@ test.describe('Google speed checks', () => {
             const api = await request.newContext({ baseURL });
 
             try {
-              const res = await api.post(SETTINGS_PATH, {
+              const res = await api.post(SPEED_PATH, {
                 form: { blueworx_psi_now: '1', blueworx_psi_nonce: 'nope' },
                 maxRedirects: 0,
               });
@@ -190,10 +197,11 @@ test.describe('Google speed checks', () => {
         [
           'restore',
           async () => {
-            await page.goto(SETTINGS_PATH);
-            await setFeature(page, 'pagespeed', true);
+            await page.goto(SPEED_PATH);
             await page.locator('#blueworx_psi_threshold').fill(wasLevel);
             await page.locator('#blueworx_psi_pages').fill(wasPages);
+            await save(page);
+            await page.goto(SETTINGS_PATH);
             await setFeature(page, 'pagespeed', wasOn);
             await save(page);
           },
