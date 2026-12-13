@@ -131,18 +131,56 @@ echo "\nWhat is kept of an answer\n";
 $plain = blueworx_mcp_changelog_ability_plain(
 	(object) array(
 		'api_token' => 'abc',
+		'message'   => 'Deleted. Your key is sk-live-123',
+		'text'      => 'sk-live-456',
 		'id'        => 4,
+		'deleted'   => 1,
 	)
 );
 check(
-	'an object becomes an array, so its keys can be hidden',
+	'only the id and the outcome are kept, so a secret in free text is not',
 	$plain,
 	array(
-		'api_token' => 'abc',
-		'id'        => 4,
+		'deleted' => 1,
+		'id'      => 4,
 	)
 );
 check( 'text that cannot be checked by field name is not kept', blueworx_mcp_changelog_ability_plain( 'secret-token-abc' ), '[text not shown]' );
+
+/**
+ * An answer that cannot be turned into text.
+ */
+class Fake_Unreadable implements JsonSerializable {
+	/**
+	 * Always fails.
+	 *
+	 * @return mixed
+	 * @throws RuntimeException Always.
+	 */
+	public function jsonSerialize(): mixed {
+		throw new RuntimeException( 'no' );
+	}
+}
+
+echo "\nA record that fails never stops a delete\n";
+blueworx_mcp_changelog_ability_grant(
+	array(
+		'user_id'     => 3,
+		'grant_id'    => 'g9',
+		'client_name' => 'Claude',
+	)
+);
+$GLOBALS['rows'] = array();
+$threw           = false;
+try {
+	run_ability( 'surecart/delete-product', array( 'id' => 1 ), true, array(), new Fake_Unreadable() );
+} catch ( Throwable $error ) {
+	$threw = true;
+}
+check( 'an answer that cannot be read does not raise an error', $threw, false );
+check( 'and it is not kept', blueworx_mcp_changelog_ability_plain( new Fake_Unreadable() ), null );
+blueworx_mcp_changelog_ability_grant( false );
+$GLOBALS['rows'] = array();
 
 echo "\nNot inside Claude's connection: nothing is recorded\n";
 run_ability( 'surecart/delete-product', array( 'id' => 'prod_1' ) );

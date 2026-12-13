@@ -153,7 +153,7 @@ add_action(
 		// A site that an earlier theme version left with LatePoint's server on.
 		if ( 'seed_latepoint_server' === $_GET['bw_fake_plugins_probe'] ) {
 			update_option( 'bw_fake_latepoint', array( 'latepoint_mcp_server' => 'on' ) );
-			delete_option( 'blueworx_plugin_mcp_latepoint_server_off' );
+			update_option( 'blueworx_plugin_mcp_latepoint_server_off', 'pending' );
 			wp_send_json( array( 'seeded' => true ) );
 		}
 

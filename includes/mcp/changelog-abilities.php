@@ -151,22 +151,51 @@ function blueworx_mcp_changelog_ability_target( $name, $input ) {
 }
 
 /**
- * Turns an ability's input or answer into plain arrays, so keys can be checked.
+ * Keeps only the short, plain facts of an ability's input or answer.
  *
- * An object becomes an array (its secret fields are then hidden when stored).
- * Text cannot be checked by field name, so it is not kept at all.
+ * A secret can sit inside any free-text field (a message, some text, a
+ * reply), where no check by field name can find it. So only fields that say
+ * what was deleted or whether it worked are kept: the id, the name, the
+ * status and the outcome. Everything else is left out. Never throws: a value
+ * that cannot be read is not kept.
  *
  * @param mixed $value Input or answer.
  * @return mixed
  */
 function blueworx_mcp_changelog_ability_plain( $value ) {
-	if ( is_object( $value ) || is_array( $value ) ) {
-		$decoded = json_decode( (string) wp_json_encode( $value ), true );
-
-		return is_array( $decoded ) ? $decoded : null;
+	if ( ! is_object( $value ) && ! is_array( $value ) ) {
+		return is_string( $value ) ? '[text not shown]' : $value;
 	}
 
-	return is_string( $value ) ? '[text not shown]' : $value;
+	try {
+		$decoded = json_decode( (string) wp_json_encode( $value ), true );
+	} catch ( Throwable $error ) {
+		return null;
+	}
+
+	if ( ! is_array( $decoded ) ) {
+		return null;
+	}
+
+	$kept = array();
+
+	foreach ( array( 'success', 'deleted', 'count', 'force' ) as $field ) {
+		if ( isset( $decoded[ $field ] ) && is_scalar( $decoded[ $field ] ) ) {
+			$kept[ $field ] = is_string( $decoded[ $field ] ) ? blueworx_mcp_changelog_cut( $decoded[ $field ], 10 ) : $decoded[ $field ];
+		}
+	}
+
+	foreach ( array( 'id', 'slug', 'name', 'status', 'type' ) as $field ) {
+		if ( isset( $decoded[ $field ] ) && is_scalar( $decoded[ $field ] ) ) {
+			$kept[ $field ] = is_string( $decoded[ $field ] ) ? blueworx_mcp_changelog_cut( $decoded[ $field ], 100 ) : $decoded[ $field ];
+		}
+	}
+
+	if ( isset( $decoded['ids'] ) && is_array( $decoded['ids'] ) ) {
+		$kept['ids'] = array_slice( array_values( array_filter( $decoded['ids'], 'is_int' ) ), 0, 100 );
+	}
+
+	return $kept;
 }
 
 /**
@@ -237,11 +266,16 @@ function blueworx_mcp_changelog_ability_record( $name, $input, $worked, $result 
  * @return void
  */
 function blueworx_mcp_changelog_ability_before( $name, $input = null, $ability = null ) {
-	if ( null === blueworx_mcp_changelog_ability_grant() || ! blueworx_mcp_changelog_ability_is_delete( $name, $ability ) ) {
-		return;
-	}
+	try {
+		if ( null === blueworx_mcp_changelog_ability_grant() || ! blueworx_mcp_changelog_ability_is_delete( $name, $ability ) ) {
+			return;
+		}
 
-	blueworx_mcp_changelog_ability_state( 'start', (string) $name, $input );
+		blueworx_mcp_changelog_ability_state( 'start', (string) $name, $input );
+	} catch ( Throwable $error ) {
+		// The record must never stop the delete.
+		unset( $error );
+	}
 }
 
 /**
@@ -254,19 +288,24 @@ function blueworx_mcp_changelog_ability_before( $name, $input = null, $ability =
  * @return void
  */
 function blueworx_mcp_changelog_ability_after( $name, $input = null, $result = null, $ability = null ) {
-	if ( null === blueworx_mcp_changelog_ability_grant() || ! blueworx_mcp_changelog_ability_is_delete( $name, $ability ) ) {
-		return;
+	try {
+		if ( null === blueworx_mcp_changelog_ability_grant() || ! blueworx_mcp_changelog_ability_is_delete( $name, $ability ) ) {
+			return;
+		}
+
+		blueworx_mcp_changelog_ability_state( 'finish', (string) $name );
+
+		if ( blueworx_mcp_changelog_ability_result_failed( $result ) ) {
+			blueworx_mcp_changelog_ability_record( $name, $input, false, $result, 'The plugin answered that nothing was deleted.' );
+
+			return;
+		}
+
+		blueworx_mcp_changelog_ability_record( $name, $input, true, $result );
+	} catch ( Throwable $error ) {
+		// The record must never turn a finished delete into an error.
+		unset( $error );
 	}
-
-	blueworx_mcp_changelog_ability_state( 'finish', (string) $name );
-
-	if ( blueworx_mcp_changelog_ability_result_failed( $result ) ) {
-		blueworx_mcp_changelog_ability_record( $name, $input, false, $result, 'The plugin answered that nothing was deleted.' );
-
-		return;
-	}
-
-	blueworx_mcp_changelog_ability_record( $name, $input, true, $result );
 }
 
 /**
@@ -281,7 +320,11 @@ function blueworx_mcp_changelog_ability_flush_failed() {
 	$failed = blueworx_mcp_changelog_ability_state( 'take_failed' );
 
 	foreach ( (array) $failed as $item ) {
-		blueworx_mcp_changelog_ability_record( $item[0], $item[1], false );
+		try {
+			blueworx_mcp_changelog_ability_record( $item[0], $item[1], false );
+		} catch ( Throwable $error ) {
+			unset( $error );
+		}
 	}
 
 	return count( (array) $failed );
