@@ -199,8 +199,9 @@ See `front-end-sample-page.png`. Things Claude must know when it writes a page:
    route has no paging.
    So ask in small steps: first `/wp/v2/block-types/spectra` with `query`
    `{"_fields":"name"}` for the names, then `/wp/v2/block-types/spectra/container`
-   (one block at a time) for the settings of each block needed. That list gives
-   block names and settings, but not the editor-only
+   (one block at a time) for the settings of each block needed: the first
+   request returns names only, the second returns that block's settings. Together
+   they give block names and settings, but not the editor-only
    rules such as the Container setting in point 1, or how to build a row. So
    Claude still needs a written block guide to work fast, and a content-only
    connection needs the whole list written down.
