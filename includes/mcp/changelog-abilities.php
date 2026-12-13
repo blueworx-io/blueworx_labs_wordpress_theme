@@ -133,7 +133,9 @@ function blueworx_mcp_changelog_ability_is_delete( $name, $ability = null ) {
  * Returns a short id or slug that is safe to write down, or null.
  *
  * A secret can pass for an id, so only a short run of letters, digits, dashes
- * and underscores is kept, and nothing that starts like a key or token.
+ * and underscores is kept. Anything that starts like a key or token is left out,
+ * and so is a long run that looks random (mixed case with digits, or a long run
+ * of hex). Ordinary slugs such as skincare are kept.
  *
  * @param mixed $value The id or slug.
  * @return string|int|null
@@ -147,7 +149,13 @@ function blueworx_mcp_changelog_ability_safe_id( $value ) {
 		return null;
 	}
 
-	if ( 1 === preg_match( '/^(sk|pk|rk|whsec|ghp|gho|ghs|github_pat|xox[a-z]|bearer|eyJ)/i', $value ) ) {
+	if ( 1 === preg_match( '/^((sk|pk|rk|whsec|ghp|gho|ghs|github_pat|xox[a-z]|bearer)[-_]|eyJ)/i', $value ) ) {
+		return null;
+	}
+
+	$looks_random = 1 === preg_match( '/[0-9]/', $value ) && 1 === preg_match( '/[A-Z]/', $value ) && 1 === preg_match( '/[a-z]/', $value );
+
+	if ( strlen( $value ) >= 20 && ( $looks_random || 1 === preg_match( '/^[a-f0-9]+$/i', $value ) ) ) {
 		return null;
 	}
 
@@ -218,7 +226,7 @@ function blueworx_mcp_changelog_ability_read( $value ) {
 
 	foreach ( array( 'success', 'deleted', 'count', 'force' ) as $field ) {
 		if ( isset( $decoded[ $field ] ) && is_scalar( $decoded[ $field ] ) ) {
-			$kept[ $field ] = is_string( $decoded[ $field ] ) ? substr( $decoded[ $field ], 0, 10 ) : $decoded[ $field ];
+			$kept[ $field ] = is_string( $decoded[ $field ] ) ? blueworx_mcp_changelog_ability_short( $decoded[ $field ] ) : $decoded[ $field ];
 		}
 	}
 
@@ -235,6 +243,20 @@ function blueworx_mcp_changelog_ability_read( $value ) {
 	}
 
 	return array( true, $kept );
+}
+
+/**
+ * The first ten characters of a short text, never cut inside a character.
+ *
+ * @param string $text Text.
+ * @return string
+ */
+function blueworx_mcp_changelog_ability_short( $text ) {
+	if ( function_exists( 'mb_substr' ) ) {
+		return (string) mb_substr( (string) $text, 0, 10, 'UTF-8' );
+	}
+
+	return (string) preg_replace( '/^(.{0,10}).*$/us', '$1', (string) $text );
 }
 
 /**
@@ -257,6 +279,11 @@ function blueworx_mcp_changelog_ability_plain( $value ) {
  * @return bool
  */
 function blueworx_mcp_changelog_ability_plain_failed( $plain ) {
+	// A plain false answer means the plugin refused or found nothing.
+	if ( false === $plain ) {
+		return true;
+	}
+
 	if ( ! is_array( $plain ) ) {
 		return false;
 	}

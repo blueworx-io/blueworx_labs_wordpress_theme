@@ -125,6 +125,17 @@ check(
 	false
 );
 check( 'an answer with neither field is not a failure', blueworx_mcp_changelog_ability_result_failed( array( 'id' => 3 ) ), false );
+check( 'an answer of false is a failure', blueworx_mcp_changelog_ability_result_failed( false ), true );
+
+echo "\nIds and slugs that are safe to write down\n";
+check( 'an ordinary slug starting sk is kept', blueworx_mcp_changelog_ability_safe_id( 'skincare' ), 'skincare' );
+check( 'an ordinary id is kept', blueworx_mcp_changelog_ability_safe_id( 'prod_2' ), 'prod_2' );
+check( 'a prefixed key is dropped', blueworx_mcp_changelog_ability_safe_id( 'sk_live_abc123' ), null );
+check( 'a long unprefixed token is dropped', blueworx_mcp_changelog_ability_safe_id( 'a8F3kQ9zL2mX7vB4nR6tY1wE5' ), null );
+check( 'a long plain slug is kept', blueworx_mcp_changelog_ability_safe_id( 'summer-skincare-range-for-dry-skin' ), 'summer-skincare-range-for-dry-skin' );
+
+echo "\nShort text is cut on a whole character\n";
+check( 'an accented word is not split', blueworx_mcp_changelog_ability_plain( array( 'success' => 'ééééééé' ) ), array( 'success' => 'ééééééé' ) );
 check( 'text is left alone', blueworx_mcp_changelog_ability_result_failed( 'done' ), false );
 
 echo "\nWhat is kept of an answer\n";
