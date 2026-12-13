@@ -73,7 +73,7 @@ test.describe('Blog and posts', () => {
       await expect(card.locator('.blueworx-post__date')).not.toBeEmpty();
       await expect(card.locator('.blueworx-card__excerpt')).toHaveText('A short excerpt about rackets.');
       await expect(card.locator('.blueworx-card__title a')).toHaveAttribute('href', post.link);
-      await expect(page.locator('header.blueworx-header')).toBeVisible();
+      await expect(page.locator('footer.blueworx-site-footer')).toBeVisible();
 
       // The post: by-line, title, content, and the category it is in.
       await page.goto(cacheBust(post.link));

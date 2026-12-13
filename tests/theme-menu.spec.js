@@ -32,14 +32,19 @@ test.describe('Theme menu', () => {
     await expect(page.locator(`${THEME_ROW} > a .wp-menu-name`)).toHaveText('Theme');
   });
 
-  test('holds Design System, Header, Footer and Cache, and BlueWorx no longer does', async ({ page }) => {
+  test('holds Design System and Cache, with no Header or Footer screen, and BlueWorx no longer does', async ({ page }) => {
     await page.goto(DASH_PATH);
 
     const labels = await page
       .locator(`${THEME_ROW} .wp-submenu li > a`)
       .evaluateAll((els) => els.map((el) => el.textContent.trim()));
 
-    expect(labels).toEqual(['Design System', 'Header', 'Footer', 'Cache']);
+    expect(labels).toEqual(['Design System', 'Cache']);
+
+    // The header is built in Spectra Pro and the footer in the block editor.
+    for (const slug of ['blueworx-header', 'blueworx-footer']) {
+      await expect(page.locator(`${THEME_ROW} .wp-submenu a[href$="page=${slug}"]`)).toHaveCount(0);
+    }
 
     for (const slug of ['blueworx-design', 'blueworx-cache']) {
       await expect(page.locator(`${BLUEWORX_ROW} .wp-submenu a[href$="page=${slug}"]`)).toHaveCount(0);
@@ -49,8 +54,6 @@ test.describe('Theme menu', () => {
   test('the old addresses still open the screens, under Theme', async ({ page }) => {
     const screens = [
       ['/wp-admin/admin.php?page=blueworx-design', 'Design System'],
-      ['/wp-admin/admin.php?page=blueworx-header', 'Header'],
-      ['/wp-admin/admin.php?page=blueworx-footer', 'Footer'],
       ['/wp-admin/admin.php?page=blueworx-cache', 'Cache'],
     ];
 

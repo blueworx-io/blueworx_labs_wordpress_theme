@@ -82,7 +82,7 @@ test.describe('Legal and error pages', () => {
       await expect(page.locator('h1.blueworx-page__title')).toHaveText('Page not found');
       await expect(page.locator('.blueworx-404__search input[type="search"]')).toBeVisible();
       await expect(page.locator('.blueworx-404__links .blueworx-btn--primary')).toHaveText('Back to the home page');
-      await expect(page.locator('header.blueworx-header')).toBeVisible();
+      await expect(page.locator('footer.blueworx-site-footer')).toBeVisible();
     } finally {
       await restoreAll([
         ['legal pages', async () => { fixture('reset'); }],

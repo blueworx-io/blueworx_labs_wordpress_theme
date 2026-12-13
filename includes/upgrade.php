@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * @return int Current migration version.
  */
 function blueworx_get_labs_db_version() {
-	return 17;
+	return 18;
 }
 
 /**
@@ -822,6 +822,12 @@ function blueworx_run_pending_labs_migrations() {
 
 	if ( $stored_version < 17 ) {
 		blueworx_migrate_admin_menu_features_group();
+	}
+
+	// Notes what the old Theme > Header and Theme > Footer screens held, before
+	// anything reads it, so the new header and footer start from the same choices.
+	if ( $stored_version < 18 ) {
+		blueworx_frame_legacy_snapshot();
 	}
 
 	update_option( 'blueworx_labs_db_version', $current_version );

@@ -150,12 +150,21 @@ start with it on.
 
 ## The page frame
 
-With Site styles on the theme also draws the header and footer around every
-public page: the brand (the custom logo, or the site's name), the **Header
-menu** and **Footer menu** locations (the site's top-level pages stand in
-until a menu is set), the social links from the Design screen, the privacy
-policy page, and the copyright line. Everything in it is styled from the
-named styles in `assets/css/frame.css`; its own classes are `blueworx-*`.
+With Site styles on the theme draws a shared footer around every public page,
+and a skip link. The **header is not the theme's**: it is built in Spectra
+Pro's header builder. With Spectra Pro active the theme makes two header
+layouts there once (Standard and Bold), from blocks, and sets one as the
+default when the site has no header of its own.
+
+The footer is one synced block section (a `wp_block` post called "Site
+footer"), made once on install from the theme's footer layout, with the
+BlueWorx credit, and never written to again. Edit it in the block editor;
+every page changes. What changes by itself is drawn by shortcodes inside it:
+`[blueworx_copyright]`, `[blueworx_legal_links]`, `[blueworx_social_links]`
+and `[blueworx_footer_brand]`. The header layouts also carry
+`[blueworx_header_actions]` for the shop's Sign in and My account buttons.
+Everything is styled from the named styles in `assets/css/frame.css`; its own
+classes are `blueworx-*`.
 
 A plugin that renders complete pages of its own turns the frame off for
 those requests:
@@ -164,10 +173,9 @@ those requests:
 add_filter( 'blueworx_site_frame', fn( $on ) => is_singular( 'club_page' ) ? false : $on );
 ```
 
-Add a button to the header with `blueworx_header_actions( $actions )`, each
-a `label`, an `href` and a `variant` (`primary` or `secondary`); add a
+Add a button to the header's shortcode with `blueworx_header_actions( $actions )`,
+each a `label`, an `href` and a `variant` (`primary` or `secondary`); add a
 legal page to the footer with `blueworx_footer_legal_links( $links )`; and
-print something above or below either part on the `blueworx_header_before`,
-`blueworx_header_after`, `blueworx_footer_before` and `blueworx_footer_after`
-actions. Pages show their title above their content, except the front page;
-`blueworx_page_title_shown` changes that.
+print something above or below the footer on the `blueworx_footer_before` and
+`blueworx_footer_after` actions. Pages show their title above their content,
+except the front page; `blueworx_page_title_shown` changes that.
