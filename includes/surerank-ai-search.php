@@ -100,12 +100,14 @@ function blueworx_surerank_ai_search_apply( $again = false ) {
  *
  * Only the dashboard's own page load, as the Breeze set-up is: not Enhancements,
  * where an administrator may be on the way to switching it off, and not a
- * background request. Every other request does nothing.
+ * background request. Not the Network Admin dashboard either, which runs the
+ * same hook: opening it must not change a site's settings. Every other request
+ * does nothing.
  *
  * @return void
  */
 function blueworx_surerank_ai_search_maybe_apply() {
-	if ( ! current_user_can( 'manage_options' ) ) {
+	if ( ! is_blog_admin() || ! current_user_can( 'manage_options' ) ) {
 		return;
 	}
 

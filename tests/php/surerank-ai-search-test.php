@@ -54,6 +54,9 @@ namespace {
 	function current_user_can( $cap ) {
 		return $GLOBALS['can'] && 'manage_options' === $cap;
 	}
+	function is_blog_admin() {
+		return empty( $GLOBALS['network_admin'] );
+	}
 	function delete_option( $key ) {
 		unset( $GLOBALS['options'][ $key ] );
 		return true;
@@ -150,6 +153,13 @@ namespace {
 	$GLOBALS['enabled'] = true;
 	blueworx_surerank_ai_search_maybe_apply();
 	check( 'applied at the next dashboard visit', geo_on(), true );
+
+	echo "\nThe Network Admin dashboard\n";
+	fresh_site( array( 'enable_geo_features' => false ) );
+	$GLOBALS['network_admin'] = true;
+	blueworx_surerank_ai_search_maybe_apply();
+	check( 'changes nothing', geo_on(), false );
+	$GLOBALS['network_admin'] = false;
 
 	echo "\nWho can trigger it\n";
 	fresh_site( array( 'enable_geo_features' => false ) );
