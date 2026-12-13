@@ -28,13 +28,13 @@ if ( ! defined( 'ABSPATH' ) ) {
  * @return array Tool definitions.
  */
 function blueworx_mcp_sections_tool_definitions() {
-	$names = array_keys( blueworx_sections() );
+	$names = array_keys( blueworx_sections_all() );
 
 	return array(
 		array(
 			'name'        => 'list_sections',
 			'title'       => 'List starting sections',
-			'description' => 'Lists the starting sections a page can be built from (hero, card grid, FAQs, call to action, logo strip): name, title and what each is for. Give "names" to also get the block markup of those sections, ready to use as page content. They are made of standard blocks and use the site\'s named colours, fonts and sizes. Start a page from these instead of writing block markup by hand, then change the words.',
+			'description' => 'Lists the starting sections a page can be built from (hero, card grid, FAQs, call to action, logo strip): name, title and what each is for. Use "hero" first on a page, and "hero-home" only on the front page (a page title is its one main heading everywhere else). Give "names" to also get the block markup of those sections, ready to use as page content. They are made of standard blocks and use the site\'s named colours, fonts and sizes. Start a page from these instead of writing block markup by hand, then change the words.',
 			'inputSchema' => array(
 				'type'       => 'object',
 				'properties' => array(
@@ -56,7 +56,7 @@ function blueworx_mcp_sections_tool_definitions() {
 		array(
 			'name'        => 'insert_section',
 			'title'       => 'Insert starting sections',
-			'description' => 'Adds one or more starting sections to a page, in the order given, then returns the page. Use list_sections to see them. The sections arrive with placeholder words: change them afterwards with update_content (replace the words, keep the blocks). One hero per page, first on the page. The page lock applies as it does for the person who connected Claude: someone who is not an administrator cannot add sections to a locked page that already has them (a new page can be given its first layout once).',
+			'description' => 'Adds one or more starting sections to a page, in the order given, then returns the page. Use list_sections to see them. The sections arrive with placeholder words: change them afterwards with update_content (replace the words, keep the blocks). One hero per page, first on the page: "hero" for every page but the front page, "hero-home" for the front page. The page lock applies as it does for the person who connected Claude: someone who is not an administrator cannot add sections to a locked page that already has them (a new page can be given its first layout once).',
 			'inputSchema' => array(
 				'type'       => 'object',
 				'properties' => array(
@@ -109,6 +109,12 @@ function blueworx_mcp_sections_tool_handlers() {
  * @return string[]|WP_Error The names, or why they cannot be used.
  */
 function blueworx_mcp_sections_resolve( $names ) {
+	$blocked = blueworx_sections_blocked_reason();
+
+	if ( '' !== $blocked ) {
+		return new WP_Error( 'sections_unavailable', $blocked );
+	}
+
 	if ( ! is_array( $names ) || empty( $names ) ) {
 		return new WP_Error( 'no_sections', 'Give at least one section name. list_sections shows them.' );
 	}
@@ -136,7 +142,12 @@ function blueworx_mcp_sections_resolve( $names ) {
  * @return array|WP_Error Result.
  */
 function blueworx_mcp_tool_list_sections( $args ) {
-	$wanted = array();
+	$wanted  = array();
+	$blocked = blueworx_sections_blocked_reason();
+
+	if ( '' !== $blocked ) {
+		return new WP_Error( 'sections_unavailable', $blocked );
+	}
 
 	if ( ! empty( $args['names'] ) ) {
 		$wanted = blueworx_mcp_sections_resolve( $args['names'] );
@@ -172,7 +183,14 @@ function blueworx_mcp_tool_list_sections( $args ) {
  * @return array|WP_Error Result.
  */
 function blueworx_mcp_tool_insert_section( $args ) {
-	$id    = absint( $args['id'] ?? 0 );
+	$raw = $args['id'] ?? 0;
+	$id  = is_numeric( $raw ) ? (int) $raw : 0;
+
+	// Not absint(): it would turn -7 into page 7.
+	if ( $id <= 0 ) {
+		return new WP_Error( 'invalid_id', 'Give the page ID, a whole number above zero.' );
+	}
+
 	$names = blueworx_mcp_sections_resolve( $args['sections'] ?? array() );
 
 	if ( is_wp_error( $names ) ) {
@@ -217,7 +235,12 @@ function blueworx_mcp_tool_insert_section( $args ) {
 
 	$out             = blueworx_mcp_shape_item( $saved, false );
 	$out['inserted'] = $names;
-	$out['_log']     = array( 'updated', 'page #' . $out['id'] . ' ' . $out['title'] . ' (added ' . implode( ', ', $names ) . ')' );
+
+	if ( 'builder' === get_post_meta( $id, '_elementor_edit_mode', true ) ) {
+		$out['warning'] = 'This page is built with Elementor, so the sections are saved but will not show on the live page. Build the page in Elementor instead.';
+	}
+
+	$out['_log'] = array( 'updated', 'page #' . $out['id'] . ' ' . $out['title'] . ' (added ' . implode( ', ', $names ) . ')' );
 
 	return $out;
 }

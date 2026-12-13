@@ -2,10 +2,11 @@
 /**
  * Starting sections: the list, the markup, and what Claude can list and insert.
  *
- * Checks the five sections exist, every block comment in each is opened and
- * closed in order, none types in a colour, font or size, and list_sections and
- * insert_section answer as they should. Whether the editor accepts each
- * section's markup is tests/sections.spec.js.
+ * Checks the sections exist, every block comment in each is opened and closed
+ * in order, none types in a colour, font or size, what happens where a site
+ * cannot use them, and that list_sections and insert_section answer as they
+ * should. Whether the editor accepts each section's markup is
+ * tests/sections.spec.js.
  *
  * Run with: php tests/php/sections-test.php
  *
@@ -41,9 +42,27 @@ function sanitize_key( $key ) {
 function absint( $value ) {
 	return abs( (int) $value );
 }
+function blueworx_feature_enabled( $key ) {
+	return $GLOBALS['site_styles'];
+}
+function get_post_meta( $id, $key, $single = false ) {
+	return $GLOBALS['meta'][ $id ][ $key ] ?? '';
+}
 
-$GLOBALS['pages'] = array();
-$GLOBALS['saved'] = array();
+class WP_Block_Type_Registry {
+	public static function get_instance() {
+		return new self();
+	}
+	public function is_registered( $name ) {
+		return ! in_array( $name, $GLOBALS['missing_blocks'], true );
+	}
+}
+
+$GLOBALS['site_styles']    = true;
+$GLOBALS['missing_blocks'] = array();
+$GLOBALS['meta']           = array();
+$GLOBALS['pages']          = array();
+$GLOBALS['saved']          = array();
 
 function blueworx_mcp_surecart_page_locked_error( $id ) {
 	return null;
@@ -72,10 +91,10 @@ function blueworx_mcp_shape_item( $item, $full ) {
 require __DIR__ . '/../../includes/sections.php';
 require __DIR__ . '/../../includes/mcp/sections.php';
 
-$names = array( 'hero', 'card-grid', 'faqs', 'call-to-action', 'logo-strip' );
+$names = array( 'hero', 'hero-home', 'card-grid', 'faqs', 'call-to-action', 'logo-strip' );
 
 echo "The sections\n";
-check( 'five sections, in order', array_keys( blueworx_sections() ), $names );
+check( 'five sections and the home page hero, in order', array_keys( blueworx_sections() ), $names );
 check( 'a name that is not a section has no markup', blueworx_section_markup( 'carousel' ), '' );
 check( 'a path is not a section', blueworx_section_markup( '../sections' ), '' );
 
@@ -105,25 +124,49 @@ foreach ( $names as $name ) {
 	check( "$name: no raw PHP left in the markup", false !== strpos( $markup, '<?php' ), false );
 }
 
-check( 'only the hero has a main heading', array_map( fn( $n ) => false !== strpos( blueworx_section_markup( $n ), '"level":1' ), $names ), array( true, false, false, false, false ) );
+$hero = blueworx_section_markup( 'hero' );
+$home = blueworx_section_markup( 'hero-home' );
+
+check( 'only the home page hero has a main heading', array_map( fn( $n ) => false !== strpos( blueworx_section_markup( $n ), '<h1' ), $names ), array( false, true, false, false, false, false ) );
+check( 'the hero under a page title is an H2', 1 === preg_match( '/<h2 class="wp-block-heading[^>]*has-h1-font-size/', $hero ) && false === strpos( $hero, '"level":1' ), true );
+check( 'the home page hero is the H1', false !== strpos( $home, '<!-- wp:heading {"level":1,' ), true );
 check( 'the logo strip points at the theme\'s own placeholder', false !== strpos( blueworx_section_markup( 'logo-strip' ), BLUEWORX_LABS_URL . 'assets/img/logo-placeholder.svg' ), true );
 check( 'the placeholder logo is in the theme', is_file( BLUEWORX_LABS_PATH . 'assets/img/logo-placeholder.svg' ), true );
 
 echo "\nlist_sections\n";
 $list = blueworx_mcp_tool_list_sections( array() );
-check( 'lists all five', array_column( $list['sections'], 'name' ), $names );
+check( 'lists them all', array_column( $list['sections'], 'name' ), $names );
 check( 'no markup unless asked', array_filter( $list['sections'], fn( $s ) => isset( $s['content'] ) ), array() );
 $one = blueworx_mcp_tool_list_sections( array( 'names' => array( 'faqs' ) ) );
-check( 'markup for the one asked for', isset( $one['sections'][2]['content'] ) && false !== strpos( $one['sections'][2]['content'], 'wp:details' ), true );
+check( 'markup for the one asked for', isset( $one['sections'][3]['content'] ) && false !== strpos( $one['sections'][3]['content'], 'wp:details' ), true );
 check( 'and for no other', isset( $one['sections'][0]['content'] ), false );
 check( 'an unknown name is refused', is_wp_error( blueworx_mcp_tool_list_sections( array( 'names' => array( 'carousel' ) ) ) ), true );
+
+echo "\nWhat a site cannot use\n";
+$GLOBALS['missing_blocks'] = array( 'core/details' );
+check( 'without the Details block the FAQs are left out', array_keys( blueworx_sections() ), array( 'hero', 'hero-home', 'card-grid', 'call-to-action', 'logo-strip' ) );
+check( 'and cannot be asked for', is_wp_error( blueworx_mcp_tool_list_sections( array( 'names' => array( 'faqs' ) ) ) ), true );
+$GLOBALS['missing_blocks'] = array();
+$GLOBALS['site_styles']    = false;
+check( 'with Site styles off, no sections', blueworx_sections(), array() );
+check( 'and no markup', blueworx_section_markup( 'hero' ), '' );
+$off = blueworx_mcp_tool_list_sections( array() );
+check( 'Claude is told why', is_wp_error( $off ) && 'sections_unavailable' === $off->get_error_code() && false !== strpos( $off->get_error_message(), 'Site styles' ), true );
+$off = blueworx_mcp_tool_insert_section(
+	array(
+		'id'       => 7,
+		'sections' => array( 'hero' ),
+	)
+);
+check( 'and cannot insert', is_wp_error( $off ) && 'sections_unavailable' === $off->get_error_code(), true );
+$GLOBALS['site_styles'] = true;
 
 echo "\ninsert_section\n";
 $GLOBALS['pages'][7] = array(
 	'id'      => 7,
 	'content' => array( 'raw' => '' ),
 );
-$out = blueworx_mcp_tool_insert_section(
+$out                 = blueworx_mcp_tool_insert_section(
 	array(
 		'id'       => 7,
 		'sections' => array( 'hero', 'faqs' ),
@@ -132,6 +175,7 @@ $out = blueworx_mcp_tool_insert_section(
 check( 'inserted, in order', $out['inserted'], array( 'hero', 'faqs' ) );
 check( 'an empty page is just the sections', $GLOBALS['pages'][7]['content']['raw'], blueworx_section_markup( 'hero' ) . "\n\n" . blueworx_section_markup( 'faqs' ) );
 check( 'the answer says what was done, for the changelog', $out['_log'], array( 'updated', 'page #7 A page (added hero, faqs)' ) );
+check( 'a normal page gets no warning', isset( $out['warning'] ), false );
 
 blueworx_mcp_tool_insert_section(
 	array(
@@ -150,11 +194,37 @@ blueworx_mcp_tool_insert_section(
 );
 check( 'or before it', 0 === strpos( $GLOBALS['pages'][7]['content']['raw'], blueworx_section_markup( 'logo-strip' ) ), true );
 
-$before = count( $GLOBALS['saved'] );
-check( 'no sections given is refused', is_wp_error( blueworx_mcp_tool_insert_section( array( 'id' => 7 ) ) ), true );
-check( 'an unknown section is refused', is_wp_error( blueworx_mcp_tool_insert_section( array( 'id' => 7, 'sections' => array( 'hero', 'carousel' ) ) ) ), true );
-check( 'a page that is not there is refused', is_wp_error( blueworx_mcp_tool_insert_section( array( 'id' => 99, 'sections' => array( 'hero' ) ) ) ), true );
+$before   = count( $GLOBALS['saved'] );
+$refusals = array(
+	'no sections given'          => array( 7, array() ),
+	'an unknown section'         => array( 7, array( 'hero', 'carousel' ) ),
+	'a page that is not there'   => array( 99, array( 'hero' ) ),
+	'a negative ID (not page 7)' => array( -7, array( 'hero' ) ),
+	'an ID of zero'              => array( 0, array( 'hero' ) ),
+	'an ID that is not a number' => array( 'seven', array( 'hero' ) ),
+);
+
+foreach ( $refusals as $label => $call ) {
+	$refused = blueworx_mcp_tool_insert_section(
+		array(
+			'id'       => $call[0],
+			'sections' => $call[1],
+		)
+	);
+	check( "$label is refused", is_wp_error( $refused ), true );
+}
+
 check( 'nothing was saved by the refusals', count( $GLOBALS['saved'] ), $before );
+
+echo "\nAn Elementor page\n";
+$GLOBALS['meta'][7]['_elementor_edit_mode'] = 'builder';
+$elementor                                  = blueworx_mcp_tool_insert_section(
+	array(
+		'id'       => 7,
+		'sections' => array( 'faqs' ),
+	)
+);
+check( 'is warned that visitors will not see the sections', isset( $elementor['warning'] ) && false !== strpos( $elementor['warning'], 'Elementor' ), true );
 
 $tools = array_column( blueworx_mcp_sections_tool_definitions(), 'name' );
 check( 'both tools are described', $tools, array( 'list_sections', 'insert_section' ) );

@@ -373,9 +373,9 @@ function blueworx_mcp_changelog_snapshot( $name, $args, $result = null, $after =
 				return is_wp_error( $item ) ? null : blueworx_mcp_shape_item( $item, true );
 
 			case 'insert_section':
-				$id = null !== $result ? absint( $result['id'] ?? 0 ) : absint( $args['id'] ?? 0 );
+				$id = null !== $result ? absint( $result['id'] ?? 0 ) : ( is_numeric( $args['id'] ?? null ) ? (int) $args['id'] : 0 );
 
-				if ( ! $id ) {
+				if ( $id <= 0 ) {
 					return null;
 				}
 

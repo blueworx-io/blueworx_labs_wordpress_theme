@@ -12,7 +12,9 @@ import { test, expect, isPlaceholder, ADMIN_USER, ADMIN_PASS, baseURL, login } f
  * something Claude can list and insert through the Connect Claude connection.
  */
 
-const SECTIONS = ['hero', 'card-grid', 'faqs', 'call-to-action', 'logo-strip'];
+// The five sections, and the hero's second form for the front page.
+const SECTIONS = ['hero', 'hero-home', 'card-grid', 'faqs', 'call-to-action', 'logo-strip'];
+const FIVE = ['hero', 'card-grid', 'faqs', 'call-to-action', 'logo-strip'];
 const CONNECT = '/wp-admin/admin.php?page=blueworx-mcp';
 const MCP = `${baseURL}/blueworx-mcp`;
 const REDIRECT = 'https://mcp-client.invalid/callback';
@@ -166,6 +168,16 @@ test.describe('Starting sections', () => {
     expect(categories.map((category) => category.name)).toContain('blueworx-sections');
   });
 
+  test('only the front page hero carries a main heading, because a page title is the main heading everywhere else', async ({ page }) => {
+    await login(page);
+    const found = await patterns(page, { 'X-WP-Nonce': await restNonce(page) });
+
+    SECTIONS.forEach((name) => {
+      const mainHeadings = (found[name].content.match(/<h1[ >]/g) || []).length;
+      expect(mainHeadings, `${name}: main headings`).toBe(name === 'hero-home' ? 1 : 0);
+    });
+  });
+
   test('every section uses only the theme\'s named colours, fonts and sizes', async ({ page }) => {
     await login(page);
     const found = await patterns(page, { 'X-WP-Nonce': await restNonce(page) });
@@ -245,7 +257,10 @@ test.describe('Starting sections', () => {
       expect(listed.map((section) => section.name)).toEqual(SECTIONS);
       expect(listed.every((section) => section.title && section.description && !('content' in section))).toBe(true);
       const withMarkup = (await callTool(request, token, 'list_sections', { names: ['hero'] })).structuredContent.sections;
-      expect(withMarkup.find((section) => section.name === 'hero').content).toContain('<!-- wp:heading {"level":1');
+      const heroMarkup = (await callTool(request, token, 'list_sections', { names: ['hero', 'hero-home'] })).structuredContent.sections;
+      expect(heroMarkup.find((section) => section.name === 'hero-home').content).toContain('<!-- wp:heading {"level":1');
+      expect(heroMarkup.find((section) => section.name === 'hero').content).not.toContain('"level":1');
+      expect(withMarkup.find((section) => section.name === 'hero').content).toContain('<!-- wp:heading');
       expect(withMarkup.find((section) => section.name === 'faqs').content).toBeUndefined();
       const unknown = await callTool(request, token, 'list_sections', { names: ['carousel'] });
       expect(unknown.isError).toBe(true);
@@ -259,12 +274,16 @@ test.describe('Starting sections', () => {
       expect(refused.isError).toBe(true);
       expect(refused.content[0].text).toContain('Unknown section');
 
-      const inserted = await callTool(request, token, 'insert_section', { id, sections: SECTIONS });
+      const inserted = await callTool(request, token, 'insert_section', { id, sections: FIVE });
       expect(inserted.isError, JSON.stringify(inserted)).toBeFalsy();
-      expect(inserted.structuredContent.inserted).toEqual(SECTIONS);
+      expect(inserted.structuredContent.inserted).toEqual(FIVE);
+
+      // A page id that is not a plain positive number is refused, and no other page is touched.
+      const negative = await callTool(request, token, 'insert_section', { id: -id, sections: ['hero'] });
+      expect(negative.isError).toBe(true);
 
       const saved = (await callTool(request, token, 'get_content', { type: 'page', id })).structuredContent;
-      const order = SECTIONS.map((name) => saved.content.indexOf({
+      const order = FIVE.map((name) => saved.content.indexOf({
         hero: 'One clear promise',
         'card-grid': 'What you get',
         faqs: 'Questions and answers',
