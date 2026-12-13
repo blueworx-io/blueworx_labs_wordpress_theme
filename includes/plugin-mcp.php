@@ -17,7 +17,10 @@
  *
  * The plugins' own MCP servers (SureForms, SureRank, LatePoint) are NOT
  * switched on: the theme's Claude connection is the only way in, and the MCP
- * Adapter plugin that would serve them is not approved.
+ * Adapter plugin that would serve them is not approved. A LatePoint server that
+ * 2.38 or 2.39 switched on is left as it is: it does nothing without that
+ * plugin, and there is no telling it from one a site switched on itself for its
+ * own clients.
  *
  * Breeze and Object Cache Pro have no MCP settings. Spectra's AI > MCP Server
  * screen is not in any version on WordPress.org, so it cannot be switched here
@@ -152,49 +155,6 @@ function blueworx_switch_on_latepoint_mcp() {
 }
 
 /**
- * Marks a site that ran theme 2.38 or 2.39 for the LatePoint clean-up.
- *
- * Only those sites had the LatePoint server switched on by the theme (the
- * database version was 17 while they ran). A site that installs this theme
- * fresh, or arrives from before 2.38, may have switched the server on itself
- * for its own clients, so it is left alone.
- *
- * @param int $stored_version The database version before this update.
- * @return void
- */
-function blueworx_migrate_latepoint_server_cleanup( $stored_version ) {
-	if ( 17 === (int) $stored_version ) {
-		update_option( 'blueworx_plugin_mcp_latepoint_server_off', 'pending', false );
-	}
-}
-
-/**
- * Turns off the LatePoint MCP server that theme 2.38 and 2.39 switched on.
- *
- * Those versions saved latepoint_mcp_server as on, in LatePoint's own table,
- * and removing the switch-on would leave it on. Claude reaches the site only
- * through the theme's own connection, so on a marked site it is turned off.
- * Runs on an administrator's dashboard visit whether or not "AI access to
- * plugins" is on, and is done only once LatePoint confirms the setting is off:
- * until then the next visit tries again.
- *
- * @return void
- */
-function blueworx_switch_off_latepoint_server() {
-	if ( 'pending' !== get_option( 'blueworx_plugin_mcp_latepoint_server_off' ) || ! class_exists( 'OsSettingsHelper' ) || ! current_user_can( 'manage_options' ) ) {
-		return;
-	}
-
-	if ( OsSettingsHelper::is_on( 'latepoint_mcp_server' ) ) {
-		OsSettingsHelper::save_setting_by_name( 'latepoint_mcp_server', defined( 'LATEPOINT_VALUE_OFF' ) ? LATEPOINT_VALUE_OFF : 'off' );
-	}
-
-	if ( ! OsSettingsHelper::is_on( 'latepoint_mcp_server' ) ) {
-		update_option( 'blueworx_plugin_mcp_latepoint_server_off', 'done', false );
-	}
-}
-
-/**
  * Registers the switches.
  *
  * @return void
@@ -213,10 +173,6 @@ function blueworx_register_plugin_mcp_switches() {
 	add_filter( 'wp_register_ability_args', 'blueworx_admin_only_plugin_ability_args', 999, 2 );
 	add_action( 'admin_init', 'blueworx_switch_on_latepoint_mcp' );
 }
-
-// Not part of the switch: a site that turned "AI access to plugins" off still
-// needs the server the theme once switched on turned off.
-add_action( 'admin_init', 'blueworx_switch_off_latepoint_server' );
 
 if ( blueworx_feature_enabled( 'plugin_mcp' ) ) {
 	blueworx_register_plugin_mcp_switches();

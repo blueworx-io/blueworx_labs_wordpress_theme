@@ -140,7 +140,7 @@ function blueworx_mcp_changelog_ability_target( $name, $input ) {
 	$target = 'Ability ' . preg_replace( '/[^A-Za-z0-9_\/.-]/', '', (string) $name );
 
 	if ( is_array( $input ) ) {
-		foreach ( array( 'id', 'ids', 'slug', 'name' ) as $field ) {
+		foreach ( array( 'id', 'ids', 'slug' ) as $field ) {
 			if ( isset( $input[ $field ] ) && is_scalar( $input[ $field ] ) && ! blueworx_mcp_is_secret_key( $field ) ) {
 				return $target . ' (' . $field . ' ' . blueworx_mcp_changelog_cut( (string) $input[ $field ], 100 ) . ')';
 			}
@@ -155,8 +155,8 @@ function blueworx_mcp_changelog_ability_target( $name, $input ) {
  *
  * A secret can sit inside any free-text field (a message, some text, a
  * reply), where no check by field name can find it. So only fields that say
- * what was deleted or whether it worked are kept: the id, the name, the
- * status and the outcome. Everything else is left out. Never throws: a value
+ * what was deleted or whether it worked are kept: the id, the slug and
+ * the outcome. Everything else is left out. Never throws: a value
  * that cannot be read is not kept.
  *
  * @param mixed $value Input or answer.
@@ -185,7 +185,7 @@ function blueworx_mcp_changelog_ability_plain( $value ) {
 		}
 	}
 
-	foreach ( array( 'id', 'slug', 'name', 'status', 'type' ) as $field ) {
+	foreach ( array( 'id', 'slug' ) as $field ) {
 		if ( isset( $decoded[ $field ] ) && is_scalar( $decoded[ $field ] ) ) {
 			$kept[ $field ] = is_string( $decoded[ $field ] ) ? blueworx_mcp_changelog_cut( $decoded[ $field ], 100 ) : $decoded[ $field ];
 		}
@@ -294,6 +294,14 @@ function blueworx_mcp_changelog_ability_after( $name, $input = null, $result = n
 		}
 
 		blueworx_mcp_changelog_ability_state( 'finish', (string) $name );
+
+		// A reply that cannot be read may say the delete failed, so success is
+		// not claimed for it.
+		if ( ( is_object( $result ) || is_array( $result ) ) && null === blueworx_mcp_changelog_ability_plain( $result ) ) {
+			blueworx_mcp_changelog_ability_record( $name, $input, false, null, 'The answer from the plugin could not be read, so it is not known whether the delete happened.' );
+
+			return;
+		}
 
 		if ( blueworx_mcp_changelog_ability_result_failed( $result ) ) {
 			blueworx_mcp_changelog_ability_record( $name, $input, false, $result, 'The plugin answered that nothing was deleted.' );

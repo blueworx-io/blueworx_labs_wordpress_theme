@@ -19,34 +19,6 @@ function blueworx_feature_enabled( $key ) {
 function add_filter( $hook, $callback, $priority = 10, $args = 1 ) {}
 function add_action( $hook, $callback, $priority = 10, $args = 1 ) {}
 $GLOBALS['is_admin'] = false;
-
-/**
- * A stand-in for LatePoint's settings helper.
- */
-class OsSettingsHelper {
-	/**
-	 * Whether a setting is on.
-	 *
-	 * @param string $name Setting.
-	 * @return bool
-	 */
-	public static function is_on( $name ) {
-		return 'on' === ( $GLOBALS['latepoint'][ $name ] ?? '' );
-	}
-
-	/**
-	 * Saves a setting.
-	 *
-	 * @param string $name  Setting.
-	 * @param string $value Value.
-	 * @return void
-	 */
-	public static function save_setting_by_name( $name, $value ) {
-		if ( empty( $GLOBALS['latepoint_fail'] ) ) {
-			$GLOBALS['latepoint'][ $name ] = $value;
-		}
-	}
-}
 function current_user_can( $cap ) {
 	return $GLOBALS['is_admin'] && 'manage_options' === $cap;
 }
@@ -125,44 +97,5 @@ check( "the plugin's own check still applies to administrators", call_user_func(
 
 $core = array( 'permission_callback' => '__return_true' );
 check( 'a core ability is left alone', blueworx_admin_only_plugin_ability_args( $core, 'core/get-site-info' ), $core );
-
-
-echo "\nLatePoint's server, left on by theme 2.38 and 2.39, is turned off\n";
-$GLOBALS['latepoint'] = array(
-	'latepoint_mcp_server'    => 'on',
-	'latepoint_abilities_api' => 'on',
-);
-$GLOBALS['options'] = array();
-
-$GLOBALS['is_admin'] = true;
-
-blueworx_migrate_latepoint_server_cleanup( 0 );
-check( 'a fresh install is not marked', $GLOBALS['options']['blueworx_plugin_mcp_latepoint_server_off'] ?? null, null );
-blueworx_migrate_latepoint_server_cleanup( 14 );
-check( 'nor is a site from before 2.38', $GLOBALS['options']['blueworx_plugin_mcp_latepoint_server_off'] ?? null, null );
-blueworx_switch_off_latepoint_server();
-check( 'so a server the site switched on itself is left on', $GLOBALS['latepoint']['latepoint_mcp_server'], 'on' );
-
-blueworx_migrate_latepoint_server_cleanup( 17 );
-check( 'a site that ran 2.38 or 2.39 is marked', $GLOBALS['options']['blueworx_plugin_mcp_latepoint_server_off'], 'pending' );
-
-$GLOBALS['is_admin'] = false;
-blueworx_switch_off_latepoint_server();
-check( 'not for somebody who is not an administrator', $GLOBALS['latepoint']['latepoint_mcp_server'], 'on' );
-
-$GLOBALS['is_admin']       = true;
-$GLOBALS['latepoint_fail'] = true;
-blueworx_switch_off_latepoint_server();
-check( 'when LatePoint does not save it, it is still pending', $GLOBALS['options']['blueworx_plugin_mcp_latepoint_server_off'], 'pending' );
-
-$GLOBALS['latepoint_fail'] = false;
-blueworx_switch_off_latepoint_server();
-check( 'the next visit turns it off', $GLOBALS['latepoint']['latepoint_mcp_server'], 'off' );
-check( 'and leaves the abilities on', $GLOBALS['latepoint']['latepoint_abilities_api'], 'on' );
-check( 'and is then done', $GLOBALS['options']['blueworx_plugin_mcp_latepoint_server_off'], 'done' );
-
-$GLOBALS['latepoint']['latepoint_mcp_server'] = 'on';
-blueworx_switch_off_latepoint_server();
-check( 'switched on again by hand, it is left alone', $GLOBALS['latepoint']['latepoint_mcp_server'], 'on' );
 
 finish();

@@ -14,10 +14,10 @@ history is in the plugin's own repository,
 - One shared place for every saved key (Klaviyo, the SureCart webhook secret, single sign-on, PageSpeed and the product feed). A key set in wp-config.php always wins and cannot be changed or removed from the dashboard. Otherwise it is saved as a site setting that is not loaded on every page. Keys saved before keep working.
 - The single sign-on client secret can now be set in wp-config.php with a BLUEWORX_SSO_CLIENT_SECRET line, like the other keys.
 - Key boxes show only the last few characters of a saved key. Leave a box empty to keep the key, or tick the box to remove it. The single sign-on and PageSpeed screens now have the remove tick box too.
-- Every delete an AI tool makes through a plugin's own abilities (SureCart, SureForms, LatePoint and the rest) now shows in the Claude changelog, with who, which session and what was deleted. A delete the plugin says did not happen is listed as failed, and only the id and outcome of an answer are kept, never its free text.
+- Every delete an AI tool makes through a plugin's own abilities (SureCart, SureForms, LatePoint and the rest) now shows in the Claude changelog, with who, which session and what was deleted. A delete the plugin says did not happen is listed as failed, and only the id, slug and outcome of an answer are kept, never its free text. An answer that cannot be read is listed as failed.
 
 ### Removed
-- The theme no longer switches on the MCP servers of SureForms, SureRank and LatePoint. Claude reaches the site through the Claude connection only. The abilities of those plugins stay available there, for administrators only. On a site that ran 2.38 or 2.39, the LatePoint server those versions switched on is turned off on an administrator's next dashboard visit. A server switched on by the site itself is left alone.
+- The theme no longer switches on the MCP servers of SureForms, SureRank and LatePoint. Claude reaches the site through the Claude connection only. The abilities of those plugins stay available there, for administrators only. A LatePoint server that 2.38 or 2.39 switched on is left as it is: it does nothing without the MCP Adapter plugin, which is not approved.
 
 ## [2.39.0] - 2026-12-13
 

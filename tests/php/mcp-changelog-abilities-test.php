@@ -179,6 +179,18 @@ try {
 }
 check( 'an answer that cannot be read does not raise an error', $threw, false );
 check( 'and it is not kept', blueworx_mcp_changelog_ability_plain( new Fake_Unreadable() ), null );
+check( 'the delete is not recorded as a success', array( $GLOBALS['rows'][0]['outcome'], $GLOBALS['rows'][0]['action'] ), array( 'failed', 'tried to delete' ) );
+check(
+	'names and statuses are not kept either',
+	blueworx_mcp_changelog_ability_plain(
+		array(
+			'name'   => 'token sk-live-1',
+			'status' => 'sk-live-2',
+			'id'     => 7,
+		)
+	),
+	array( 'id' => 7 )
+);
 blueworx_mcp_changelog_ability_grant( false );
 $GLOBALS['rows'] = array();
 

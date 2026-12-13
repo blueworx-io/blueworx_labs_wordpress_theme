@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * @return int Current migration version.
  */
 function blueworx_get_labs_db_version() {
-	return 18;
+	return 17;
 }
 
 /**
@@ -822,12 +822,6 @@ function blueworx_run_pending_labs_migrations() {
 
 	if ( $stored_version < 17 ) {
 		blueworx_migrate_admin_menu_features_group();
-	}
-
-	// Marks a site that ran 2.38 or 2.39, so LatePoint's server the theme switched
-	// on is turned off. Needs the version as it was before this update.
-	if ( $stored_version < 18 && function_exists( 'blueworx_migrate_latepoint_server_cleanup' ) ) {
-		blueworx_migrate_latepoint_server_cleanup( $stored_version );
 	}
 
 	update_option( 'blueworx_labs_db_version', $current_version );
