@@ -56,6 +56,39 @@ check( 'Breeze clears Varnish when it clears', $varnish['auto-purge-varnish'], '
 check( 'a custom Varnish address is kept', $varnish['breeze-varnish-server-ip'], '10.0.0.1' );
 check( 'an empty setting gets the usual address', blueworx_breeze_standard_varnish( '' )['breeze-varnish-server-ip'], '127.0.0.1' );
 
+/**
+ * Whether Breeze 2.6.7 would leave this address out of its cache, for a list of
+ * never-cache rules. A copy of the two passes in Breeze's execute-cache.php
+ * (is_excluded_page), so the rules are tested against how Breeze reads them.
+ *
+ * @param string   $url   Full address of the request.
+ * @param string[] $rules Breeze's never-cache list.
+ * @return bool True when Breeze does not cache it.
+ */
+function breeze_would_skip( $url, $rules ) {
+	foreach ( $rules as $rule ) {
+		if ( false !== strpos( $rule, '(.*)' ) && preg_match( '/' . str_replace( 'REG_EXP_ALL', '(.*)', preg_quote( str_replace( '(.*)', 'REG_EXP_ALL', $rule ), '/' ) ) . '/', $url ) ) {
+			return true;
+		}
+	}
+
+	foreach ( $rules as $rule ) {
+		$rule = trim( $rule );
+
+		if ( preg_match( '/(\&?\/?\(\.?\*\)|\/\*|\*)$/', $rule, $m ) ) {
+			$pattern = substr( $rule, 0, strpos( $rule, $m[0] ) );
+
+			if ( '' !== $pattern && ( '/' === $rule[0] ? preg_match( '@' . $pattern . '@', $url ) : false !== strpos( $url, $pattern ) ) ) {
+				return true;
+			}
+		} elseif ( '/' !== $rule[0] && ( strtolower( ltrim( $rule, 'https:' ) ) === strtolower( ltrim( $url, 'https:' ) ) || strtolower( rtrim( ltrim( $rule, 'https:' ), '/' ) ) === strtolower( rtrim( ltrim( $url, 'https:' ), '/' ) ) ) ) {
+			return true;
+		}
+	}
+
+	return false;
+}
+
 echo "\nStore pages are never kept by Breeze\n";
 $never = blueworx_cache_never_urls(
 	array( 7, 8, 9, 10, 11 ),
@@ -68,21 +101,42 @@ $never = blueworx_cache_never_urls(
 	)
 );
 check(
-	'checkout, account and nested cart by full address, home page not, plain permalink as it is',
-	$never,
-	array( 'https://example.com/checkout/(.*)', 'https://example.com/my-account/(.*)', 'https://example.com/shop/cart/(.*)', 'https://example.com/?page_id=11' )
+	'checkout: the page, with a query and underneath; home page not; plain permalink as it is',
+	array_slice( $never, 0, 3 ),
+	array( 'https://example.com/checkout/', 'https://example.com/checkout/?(.*)', 'https://example.com/checkout/(.*)/' )
 );
-check( 'the rule cannot catch a page that only starts the same', preg_match( '/' . preg_quote( 'https://example.com/checkout/', '/' ) . '(.*)/', 'https://example.com/checkout-guide/' ), 0 );
-check( 'nor a page of the same name deeper down', preg_match( '/' . preg_quote( 'https://example.com/checkout/', '/' ) . '(.*)/', 'https://example.com/blog/checkout/' ), 0 );
+check( 'plain permalink listed as it is', in_array( 'https://example.com/?page_id=11', $never, true ), true );
+check( 'the home page is not listed', in_array( 'https://example.com/', $never, true ), false );
+check( 'the page itself is skipped by Breeze', breeze_would_skip( 'https://example.com/checkout/', $never ), true );
+check( 'the page without its slash is skipped', breeze_would_skip( 'https://example.com/checkout', $never ), true );
+check( 'the page with a query is skipped', breeze_would_skip( 'https://example.com/checkout/?sc_product=1', $never ), true );
+check( 'a page under it is skipped', breeze_would_skip( 'https://example.com/my-account/orders/12/', $never ), true );
+check( 'a nested cart is skipped', breeze_would_skip( 'https://example.com/shop/cart/', $never ), true );
+check( 'a page that only starts the same stays cached', breeze_would_skip( 'https://example.com/checkout-guide/', $never ), false );
+check( 'a page of the same name deeper down stays cached', breeze_would_skip( 'https://example.com/blog/checkout/', $never ), false );
+check( 'an ordinary page stays cached', breeze_would_skip( 'https://example.com/about/', $never ), false );
+check( 'the home page stays cached', breeze_would_skip( 'https://example.com/', $never ), false );
 check( 'a page with no address is skipped', blueworx_cache_never_urls( array( 1 ), array() ), array() );
+
+$old = blueworx_cache_never_old_urls(
+	array( 7, 9 ),
+	array(
+		7 => 'https://example.com/checkout/',
+		9 => 'https://example.com/',
+	)
+);
+check( 'the two forms earlier versions wrote', $old, array( 'checkout/(.*)', 'https://example.com/checkout/(.*)' ) );
 $adv = blueworx_breeze_standard_advanced(
 	array(
-		'breeze-exclude-urls' => array( 'thank-you/(.*)', 'https://example.com/checkout/(.*)' ),
+		'breeze-exclude-urls' => array( 'thank-you/(.*)', 'checkout/(.*)', 'https://example.com/checkout/(.*)' ),
 		'breeze-wp-emoji'     => '1',
 	),
-	$never
+	$never,
+	$old
 );
-check( 'our entries added once, theirs kept', $adv['breeze-exclude-urls'], array( 'thank-you/(.*)', 'https://example.com/checkout/(.*)', 'https://example.com/my-account/(.*)', 'https://example.com/shop/cart/(.*)', 'https://example.com/?page_id=11' ) );
+check( 'the old rules are replaced, theirs kept', array_slice( $adv['breeze-exclude-urls'], 0, 2 ), array( 'thank-you/(.*)', 'https://example.com/checkout/' ) );
+check( 'the old rules are gone', array_intersect( $old, $adv['breeze-exclude-urls'] ), array() );
+check( 'on a site upgraded, the old page rule no longer holds back /blog/checkout/', breeze_would_skip( 'https://example.com/blog/checkout/', $adv['breeze-exclude-urls'] ), false );
 check( 'another advanced setting kept', $adv['breeze-wp-emoji'], '1' );
 check( 'an empty setting is fine', blueworx_breeze_standard_advanced( '', $never )['breeze-exclude-urls'], $never );
 
@@ -116,7 +170,7 @@ $good  = array(
 );
 check( 'as the standard: no change', blueworx_cache_safety_drifted( $good, $adv, $roles, $never ), false );
 check( 'a role cached again', blueworx_cache_safety_drifted( array( 'breeze-disable-admin' => array( 'subscriber' => 1 ) ), $adv, $roles, $never ), true );
-check( 'a store page dropped from the list', blueworx_cache_safety_drifted( $good, array( 'breeze-exclude-urls' => array( 'https://example.com/checkout/(.*)' ) ), $roles, $never ), true );
+check( 'a store page dropped from the list', blueworx_cache_safety_drifted( $good, array( 'breeze-exclude-urls' => array( 'https://example.com/checkout/' ) ), $roles, $never ), true );
 check( 'nothing saved yet, store pages missing', blueworx_cache_safety_drifted( '', '', $roles, $never ), true );
 check( 'nothing saved yet, no store pages', blueworx_cache_safety_drifted( '', '', $roles, array() ), false );
 check( 'a lazy-load change by hand is not our business', blueworx_cache_safety_drifted( $good + array( 'breeze-lazy-load' => '0' ), $adv, $roles, $never ), false );
