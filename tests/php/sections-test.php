@@ -1,0 +1,163 @@
+<?php
+/**
+ * Starting sections: the list, the markup, and what Claude can list and insert.
+ *
+ * Checks the five sections exist, every block comment in each is opened and
+ * closed in order, none types in a colour, font or size, and list_sections and
+ * insert_section answer as they should. Whether the editor accepts each
+ * section's markup is tests/sections.spec.js.
+ *
+ * Run with: php tests/php/sections-test.php
+ *
+ * @package BlueWorxLabs
+ */
+
+// phpcs:disable Squiz.Commenting.FunctionComment.Missing, Squiz.Commenting.ClassComment.Missing, Generic.Files.OneObjectStructurePerFile.MultipleFound, WordPress.NamingConventions.PrefixAllGlobals -- Test stand-ins.
+
+require __DIR__ . '/stubs.php';
+
+define( 'BLUEWORX_LABS_PATH', dirname( __DIR__, 2 ) . '/' );
+define( 'BLUEWORX_LABS_URL', 'https://example.test/wp-content/themes/blueworx/' );
+
+function add_action( $hook, $callback, $priority = 10, $args = 1 ) {}
+function _x( $text, $context, $domain = '' ) {
+	return $text;
+}
+function esc_html_x( $text, $context, $domain = '' ) {
+	return htmlspecialchars( $text );
+}
+function esc_attr_x( $text, $context, $domain = '' ) {
+	return htmlspecialchars( $text );
+}
+function esc_url( $url ) {
+	return $url;
+}
+function esc_attr( $text ) {
+	return htmlspecialchars( $text );
+}
+function sanitize_key( $key ) {
+	return preg_replace( '/[^a-z0-9_\-]/', '', strtolower( (string) $key ) );
+}
+function absint( $value ) {
+	return abs( (int) $value );
+}
+
+$GLOBALS['pages'] = array();
+$GLOBALS['saved'] = array();
+
+function blueworx_mcp_surecart_page_locked_error( $id ) {
+	return null;
+}
+function blueworx_mcp_rest( $method, $route, $params = array() ) {
+	$id = (int) substr( $route, strrpos( $route, '/' ) + 1 );
+
+	if ( ! isset( $GLOBALS['pages'][ $id ] ) ) {
+		return new WP_Error( 'rest_post_invalid_id', 'Invalid post ID.' );
+	}
+
+	if ( 'POST' === $method ) {
+		$GLOBALS['pages'][ $id ]['content']['raw'] = $params['content'];
+		$GLOBALS['saved'][]                        = $params['content'];
+	}
+
+	return $GLOBALS['pages'][ $id ];
+}
+function blueworx_mcp_shape_item( $item, $full ) {
+	return array(
+		'id'    => $item['id'],
+		'title' => 'A page',
+	);
+}
+
+require __DIR__ . '/../../includes/sections.php';
+require __DIR__ . '/../../includes/mcp/sections.php';
+
+$names = array( 'hero', 'card-grid', 'faqs', 'call-to-action', 'logo-strip' );
+
+echo "The sections\n";
+check( 'five sections, in order', array_keys( blueworx_sections() ), $names );
+check( 'a name that is not a section has no markup', blueworx_section_markup( 'carousel' ), '' );
+check( 'a path is not a section', blueworx_section_markup( '../sections' ), '' );
+
+foreach ( $names as $name ) {
+	$markup = blueworx_section_markup( $name );
+
+	// Every block comment opens and closes in order.
+	preg_match_all( '/<!--\s+(\/?)wp:([a-z0-9\/-]+)(?:\s+(\{.*?\}))?\s+(\/?)-->/s', $markup, $found, PREG_SET_ORDER );
+	$stack = array();
+	$ok    = ! empty( $found );
+
+	foreach ( $found as $comment ) {
+		if ( '/' === $comment[4] ) {
+			continue; // Self-closing.
+		}
+		if ( '/' === $comment[1] ) {
+			$ok = $ok && array_pop( $stack ) === $comment[2];
+		} else {
+			$stack[] = $comment[2];
+		}
+	}
+
+	check( "$name: every block opened is closed", $ok && empty( $stack ), true );
+	check( "$name: standard blocks only", count( array_filter( $found, fn( $c ) => false !== strpos( $c[2], '/' ) ) ), 0 );
+	check( "$name: no colour typed in", 1 === preg_match( '/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/i', $markup ), false );
+	check( "$name: no font or size typed in", 1 === preg_match( '/font-family\s*:|font-size\s*:|"fontSize":"?\d/i', $markup ), false );
+	check( "$name: no raw PHP left in the markup", false !== strpos( $markup, '<?php' ), false );
+}
+
+check( 'only the hero has a main heading', array_map( fn( $n ) => false !== strpos( blueworx_section_markup( $n ), '"level":1' ), $names ), array( true, false, false, false, false ) );
+check( 'the logo strip points at the theme\'s own placeholder', false !== strpos( blueworx_section_markup( 'logo-strip' ), BLUEWORX_LABS_URL . 'assets/img/logo-placeholder.svg' ), true );
+check( 'the placeholder logo is in the theme', is_file( BLUEWORX_LABS_PATH . 'assets/img/logo-placeholder.svg' ), true );
+
+echo "\nlist_sections\n";
+$list = blueworx_mcp_tool_list_sections( array() );
+check( 'lists all five', array_column( $list['sections'], 'name' ), $names );
+check( 'no markup unless asked', array_filter( $list['sections'], fn( $s ) => isset( $s['content'] ) ), array() );
+$one = blueworx_mcp_tool_list_sections( array( 'names' => array( 'faqs' ) ) );
+check( 'markup for the one asked for', isset( $one['sections'][2]['content'] ) && false !== strpos( $one['sections'][2]['content'], 'wp:details' ), true );
+check( 'and for no other', isset( $one['sections'][0]['content'] ), false );
+check( 'an unknown name is refused', is_wp_error( blueworx_mcp_tool_list_sections( array( 'names' => array( 'carousel' ) ) ) ), true );
+
+echo "\ninsert_section\n";
+$GLOBALS['pages'][7] = array(
+	'id'      => 7,
+	'content' => array( 'raw' => '' ),
+);
+$out = blueworx_mcp_tool_insert_section(
+	array(
+		'id'       => 7,
+		'sections' => array( 'hero', 'faqs' ),
+	)
+);
+check( 'inserted, in order', $out['inserted'], array( 'hero', 'faqs' ) );
+check( 'an empty page is just the sections', $GLOBALS['pages'][7]['content']['raw'], blueworx_section_markup( 'hero' ) . "\n\n" . blueworx_section_markup( 'faqs' ) );
+check( 'the answer says what was done, for the changelog', $out['_log'], array( 'updated', 'page #7 A page (added hero, faqs)' ) );
+
+blueworx_mcp_tool_insert_section(
+	array(
+		'id'       => 7,
+		'sections' => array( 'call-to-action' ),
+	)
+);
+check( 'added after what is there by default', 0 === strpos( $GLOBALS['pages'][7]['content']['raw'], blueworx_section_markup( 'hero' ) ) && substr( $GLOBALS['pages'][7]['content']['raw'], -strlen( blueworx_section_markup( 'call-to-action' ) ) ) === blueworx_section_markup( 'call-to-action' ), true );
+
+blueworx_mcp_tool_insert_section(
+	array(
+		'id'       => 7,
+		'sections' => array( 'logo-strip' ),
+		'position' => 'start',
+	)
+);
+check( 'or before it', 0 === strpos( $GLOBALS['pages'][7]['content']['raw'], blueworx_section_markup( 'logo-strip' ) ), true );
+
+$before = count( $GLOBALS['saved'] );
+check( 'no sections given is refused', is_wp_error( blueworx_mcp_tool_insert_section( array( 'id' => 7 ) ) ), true );
+check( 'an unknown section is refused', is_wp_error( blueworx_mcp_tool_insert_section( array( 'id' => 7, 'sections' => array( 'hero', 'carousel' ) ) ) ), true );
+check( 'a page that is not there is refused', is_wp_error( blueworx_mcp_tool_insert_section( array( 'id' => 99, 'sections' => array( 'hero' ) ) ) ), true );
+check( 'nothing was saved by the refusals', count( $GLOBALS['saved'] ), $before );
+
+$tools = array_column( blueworx_mcp_sections_tool_definitions(), 'name' );
+check( 'both tools are described', $tools, array( 'list_sections', 'insert_section' ) );
+check( 'and both have a handler', array_keys( blueworx_mcp_sections_tool_handlers() ), $tools );
+
+finish();

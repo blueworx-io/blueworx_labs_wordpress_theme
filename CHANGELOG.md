@@ -8,6 +8,12 @@ Versions 1.x were the BlueWorx Labs | WordPress Enhancements plugin. Their
 history is in the plugin's own repository,
 [blueworx-io/blueworx_labs_wordpress](https://github.com/blueworx-io/blueworx_labs_wordpress/blob/main/CHANGELOG.md).
 
+## [2.40.0] - 2026-12-13
+
+### Added
+- Five starting sections to build a page from: Hero, Card grid, FAQs, Call to action and Logo strip. They show in the block editor under "BlueWorx sections" in the pattern list, are made of standard blocks, and use the site's own colours, fonts and sizes from the Design screen.
+- Claude can list the starting sections and add them to a page (two new Connect Claude tools, "list_sections" and "insert_section"), so a page starts from tested pieces instead of hand-written markup. Each addition is recorded in the Claude changelog.
+
 ## [2.39.0] - 2026-12-13
 
 ### Added

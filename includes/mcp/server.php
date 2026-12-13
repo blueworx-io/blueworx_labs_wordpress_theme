@@ -509,7 +509,7 @@ function blueworx_mcp_tool_definitions() {
 	);
 
 	// Forge's project and task tools, listed only while Forge is running.
-	return array_merge( $tools, blueworx_mcp_forge_tool_definitions(), blueworx_mcp_surecart_tool_definitions(), blueworx_mcp_site_tool_definitions() );
+	return array_merge( $tools, blueworx_mcp_sections_tool_definitions(), blueworx_mcp_forge_tool_definitions(), blueworx_mcp_surecart_tool_definitions(), blueworx_mcp_site_tool_definitions() );
 }
 
 /**
@@ -529,6 +529,7 @@ function blueworx_mcp_tool_handlers() {
 			'list_terms'     => 'blueworx_mcp_tool_list_terms',
 			'create_term'    => 'blueworx_mcp_tool_create_term',
 		),
+		blueworx_mcp_sections_tool_handlers(),
 		blueworx_mcp_forge_tool_handlers(),
 		blueworx_mcp_surecart_tool_handlers(),
 		blueworx_mcp_site_tool_handlers()
