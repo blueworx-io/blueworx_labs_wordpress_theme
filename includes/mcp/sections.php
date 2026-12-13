@@ -28,13 +28,11 @@ if ( ! defined( 'ABSPATH' ) ) {
  * @return array Tool definitions.
  */
 function blueworx_mcp_sections_tool_definitions() {
-	// What this site can use now, so a section it would refuse is not offered. With
-	// none usable (Site styles off) all are named, and each call says why.
-	$names = array_keys( blueworx_sections() );
-
-	if ( empty( $names ) ) {
-		$names = array_keys( blueworx_sections_all() );
-	}
+	// What this site can use now, so a section it would refuse is not offered.
+	// With none usable (Site styles off) no names are listed, and each call says why.
+	$names   = array_keys( blueworx_sections() );
+	$choices = empty( $names ) ? array() : array( 'enum' => $names );
+	$example = array_values( array_intersect( array( 'hero', 'card-grid', 'faqs', 'call-to-action' ), $names ) );
 
 	return array(
 		array(
@@ -46,10 +44,7 @@ function blueworx_mcp_sections_tool_definitions() {
 				'properties' => array(
 					'names' => array(
 						'type'        => 'array',
-						'items'       => array(
-							'type' => 'string',
-							'enum' => $names,
-						),
+						'items'       => array_merge( array( 'type' => 'string' ), $choices ),
 						'description' => 'Sections whose block markup to include.',
 					),
 				),
@@ -73,11 +68,8 @@ function blueworx_mcp_sections_tool_definitions() {
 					'sections' => array(
 						'type'        => 'array',
 						'minItems'    => 1,
-						'items'       => array(
-							'type' => 'string',
-							'enum' => $names,
-						),
-						'description' => 'Section names, in the order they should appear, e.g. ["hero","card-grid","faqs","call-to-action"].',
+						'items'       => array_merge( array( 'type' => 'string' ), $choices ),
+						'description' => 'Section names, in the order they should appear' . ( $example ? ', e.g. ' . wp_json_encode( $example ) : '' ) . '. list_sections gives the names.',
 					),
 					'position' => array(
 						'type'        => 'string',
@@ -192,13 +184,18 @@ function blueworx_mcp_tool_list_sections( $args ) {
  * @return int The ID, or 0 when it is not one.
  */
 function blueworx_mcp_sections_page_id( $raw ) {
-	if ( is_float( $raw ) && floor( $raw ) === $raw ) {
-		$raw = (int) $raw;
+	// A float is exact only up to 2^53; past that, or past what an integer holds,
+	// a cast lands on a different number.
+	if ( is_float( $raw ) ) {
+		$raw = floor( $raw ) === $raw && abs( $raw ) < 9007199254740992.0 ? (int) $raw : 0;
 	}
 
 	if ( is_string( $raw ) ) {
-		$raw = trim( $raw );
-		$raw = 1 === preg_match( '/^[0-9]+$/', $raw ) ? (int) $raw : 0;
+		$raw   = ltrim( trim( $raw ), '0' );
+		$whole = 1 === preg_match( '/^[0-9]+$/', $raw );
+
+		// A number too big for an integer would be cut down to PHP_INT_MAX.
+		$raw = $whole && (string) (int) $raw === $raw ? (int) $raw : 0;
 	}
 
 	return is_int( $raw ) && $raw > 0 ? $raw : 0;
@@ -207,12 +204,17 @@ function blueworx_mcp_sections_page_id( $raw ) {
 /**
  * Whether a page's title is drawn above its content, as its main heading.
  *
- * The same answer page.php gives: every page but the front page.
+ * The same answer page.php gives: every page but the front page. The Legal
+ * page template draws its title on every page, the front page too.
  *
  * @param int $id Page ID.
  * @return bool
  */
 function blueworx_mcp_sections_page_shows_title( $id ) {
+	if ( BLUEWORX_LEGAL_TEMPLATE === get_page_template_slug( $id ) ) {
+		return true;
+	}
+
 	$is_front = 'page' === get_option( 'show_on_front' ) && (int) get_option( 'page_on_front', 0 ) === (int) $id;
 
 	return blueworx_frame_shows_title( $is_front );
@@ -240,17 +242,8 @@ function blueworx_mcp_tool_insert_section( $args ) {
 	// A page that shows its title already has its one main heading, and a page
 	// that does not has none: the hero is chosen to match.
 	$shows_title = blueworx_mcp_sections_page_shows_title( $id );
-
-	if ( $shows_title && in_array( 'hero-home', $names, true ) ) {
-		return new WP_Error( 'hero_home_not_here', 'This page shows its title as its main heading, so "hero-home" would give it a second one. Use "hero" instead; "hero-home" is for the front page only.' );
-	}
-
-	if ( ! $shows_title && in_array( 'hero', $names, true ) ) {
-		return new WP_Error( 'hero_needs_home', 'This page does not show its title, so it has no main heading and "hero" would leave it without one. Use "hero-home" instead.' );
-	}
-
-	$position = isset( $args['position'] ) && 'start' === $args['position'] ? 'start' : 'end';
-	$locked   = blueworx_mcp_surecart_page_locked_error( $id );
+	$position    = isset( $args['position'] ) && 'start' === $args['position'] ? 'start' : 'end';
+	$locked      = blueworx_mcp_surecart_page_locked_error( $id );
 
 	if ( $locked ) {
 		return $locked;
@@ -264,6 +257,18 @@ function blueworx_mcp_tool_insert_section( $args ) {
 
 	$existing = isset( $page['content']['raw'] ) ? trim( (string) $page['content']['raw'] ) : '';
 	$added    = array();
+
+	// A page has one main heading: its title where that is shown, or one already
+	// in its content. The hero is chosen to match.
+	$has_main = $shows_title || 1 === preg_match( '/<h1[\s>]/i', $existing );
+
+	if ( $has_main && in_array( 'hero-home', $names, true ) ) {
+		return new WP_Error( 'hero_home_not_here', 'This page already has its main heading (its title, or a heading in its content), so "hero-home" would give it a second one. Use "hero" instead; "hero-home" is for a front page with no main heading yet.' );
+	}
+
+	if ( ! $has_main && in_array( 'hero', $names, true ) ) {
+		return new WP_Error( 'hero_needs_home', 'This page does not show its title and has no main heading, so "hero" would leave it without one. Use "hero-home" instead.' );
+	}
 
 	foreach ( $names as $name ) {
 		$added[] = blueworx_section_markup( $name );

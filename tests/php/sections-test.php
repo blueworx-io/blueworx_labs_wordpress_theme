@@ -48,6 +48,9 @@ function blueworx_feature_enabled( $key ) {
 function blueworx_frame_shows_title( $is_front ) {
 	return ! $is_front;
 }
+function get_page_template_slug( $id ) {
+	return $GLOBALS['template'][ $id ] ?? '';
+}
 function get_post_meta( $id, $key, $single = false ) {
 	return $GLOBALS['meta'][ $id ][ $key ] ?? '';
 }
@@ -61,6 +64,9 @@ class WP_Block_Type_Registry {
 	}
 }
 
+define( 'BLUEWORX_LEGAL_TEMPLATE', 'template-legal.php' );
+
+$GLOBALS['template']       = array();
 $GLOBALS['site_styles']    = true;
 $GLOBALS['missing_blocks'] = array();
 $GLOBALS['meta']           = array();
@@ -208,6 +214,8 @@ $refusals = array(
 	'a fractional ID (not page 7)'                 => array( 7.9, array( 'hero' ) ),
 	'a fractional ID as text'                      => array( '7.9', array( 'hero' ) ),
 	'an ID in scientific form'                     => array( '7e0', array( 'hero' ) ),
+	'an ID too big for a number'                   => array( '9223372036854775808', array( 'hero' ) ),
+	'a huge number as a float'                     => array( 1.0e30, array( 'hero' ) ),
 	'the home hero on a page that shows its title' => array( 7, array( 'hero-home' ) ),
 );
 
@@ -237,13 +245,49 @@ $home_page                           = blueworx_mcp_tool_insert_section(
 	)
 );
 check( 'the front page takes the home hero', $home_page['inserted'] ?? null, array( 'hero-home', 'card-grid' ) );
-$plain_hero = blueworx_mcp_tool_insert_section(
+$GLOBALS['pages'][8]['content']['raw'] = '';
+$plain_hero                            = blueworx_mcp_tool_insert_section(
 	array(
 		'id'       => 8,
 		'sections' => array( 'hero' ),
 	)
 );
 check( 'and not the plain one, which would leave it without a main heading', is_wp_error( $plain_hero ) && 'hero_needs_home' === $plain_hero->get_error_code(), true );
+$GLOBALS['pages'][9]                 = array(
+	'id'      => 9,
+	'content' => array( 'raw' => '<!-- wp:heading {"level":1} --><h1 class="wp-block-heading">Already here</h1><!-- /wp:heading -->' ),
+);
+$GLOBALS['options']['page_on_front'] = 9;
+$has_h1                              = blueworx_mcp_tool_insert_section(
+	array(
+		'id'       => 9,
+		'sections' => array( 'hero' ),
+	)
+);
+check( 'a front page that already has a main heading takes the plain hero', $has_h1['inserted'] ?? null, array( 'hero' ) );
+$second_h1 = blueworx_mcp_tool_insert_section(
+	array(
+		'id'       => 9,
+		'sections' => array( 'hero-home' ),
+	)
+);
+check( 'and is refused the home hero, which would be a second', is_wp_error( $second_h1 ) && 'hero_home_not_here' === $second_h1->get_error_code(), true );
+
+$GLOBALS['pages'][10]                = array(
+	'id'      => 10,
+	'content' => array( 'raw' => '' ),
+);
+$GLOBALS['options']['page_on_front'] = 10;
+$GLOBALS['template'][10]             = 'template-legal.php';
+$legal                               = blueworx_mcp_tool_insert_section(
+	array(
+		'id'       => 10,
+		'sections' => array( 'hero-home' ),
+	)
+);
+check( 'the Legal template draws its title even on the front page, so no home hero', is_wp_error( $legal ) && 'hero_home_not_here' === $legal->get_error_code(), true );
+$GLOBALS['options']['page_on_front'] = 8;
+
 check( 'a whole number as text is a page ID', blueworx_mcp_sections_page_id( ' 7 ' ), 7 );
 check( 'and a whole number as a float', blueworx_mcp_sections_page_id( 7.0 ), 7 );
 
@@ -261,7 +305,13 @@ $tools                     = array_column( blueworx_mcp_sections_tool_definition
 $GLOBALS['missing_blocks'] = array( 'core/details' );
 $offered                   = blueworx_mcp_sections_tool_definitions()[1]['inputSchema']['properties']['sections']['items']['enum'];
 check( 'a section this site cannot use is not offered to Claude', in_array( 'faqs', $offered, true ), false );
+$example = blueworx_mcp_sections_tool_definitions()[1]['inputSchema']['properties']['sections']['description'];
+check( 'and the example does not name it', false !== strpos( $example, 'faqs' ), false );
 $GLOBALS['missing_blocks'] = array();
+$GLOBALS['site_styles']    = false;
+$none                      = blueworx_mcp_sections_tool_definitions()[1]['inputSchema']['properties']['sections']['items'];
+check( 'with Site styles off no section names are offered', isset( $none['enum'] ), false );
+$GLOBALS['site_styles'] = true;
 
 check( 'both tools are described', $tools, array( 'list_sections', 'insert_section' ) );
 check( 'and both have a handler', array_keys( blueworx_mcp_sections_tool_handlers() ), $tools );
