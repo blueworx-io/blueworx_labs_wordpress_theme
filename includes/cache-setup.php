@@ -137,11 +137,14 @@ function blueworx_breeze_standard_varnish( $current ) {
  * - the address with a query string, https://example.com/checkout/?(.*);
  * - anything under it, https://example.com/checkout/(.*)/ (pages end in a slash).
  *
- * A site whose addresses do not end in a slash lists one rule, a pattern that
- * starts at the host, so it holds only the page, a query string on it, and what is
- * under it: //example.com/checkout(/|[?]|$). Breeze reads a rule that starts with
- * a slash as a pattern. No backslash is used, so Breeze's own settings screen
- * does not change it when it saves.
+ * A site whose addresses do not end in a slash lists one rule, a pattern. Breeze
+ * reads a rule that starts with a slash as a pattern, so it begins with the slash
+ * of the "://", then insists the address starts with http:// or https:// (so a
+ * link to the page inside another address's query string is not caught), ignores
+ * capital letters (a host can be written either way), and holds only the page, a
+ * query string on it, and what is under it. Breeze's own settings screen trims the
+ * leading slash when somebody saves it there, which turns the pattern into a plain
+ * rule that matches nothing; the theme writes it back on the next administrator visit.
  *
  * Nothing else is caught: not /checkout-guide/, not /blog/checkout/.
  * A page on plain permalinks (?page_id=7) is listed as it is, for an exact match.
@@ -183,7 +186,7 @@ function blueworx_cache_never_urls( $page_ids, $links ) {
 		$bare = preg_replace( '#^[a-z][a-z0-9+.-]*:#i', '', $link );
 
 		if ( preg_match( '#^//[A-Za-z0-9.:-]+/[A-Za-z0-9._~%/-]+$#', (string) $bare ) ) {
-			$urls[] = $bare . '(/|[?]|$)';
+			$urls[] = '/(?<=^https://|^http://)(?i)' . str_replace( '.', '[.]', substr( (string) $bare, 2 ) ) . '(/|[?]|$)';
 		} else {
 			$urls[] = $link;
 		}
@@ -240,16 +243,41 @@ function blueworx_cache_never_stale( $written, $entries ) {
 }
 
 /**
+ * The rules that are the theme's own: the ones it added, not ones already there.
+ *
+ * A rule somebody had put in Breeze before the theme wanted the same one stays
+ * theirs, so it is never taken out when a page moves.
+ *
+ * @param mixed    $written  Saved BLUEWORX_CACHE_NEVER_WRITTEN_OPTION.
+ * @param string[] $entries  Entries the theme wants now.
+ * @param string[] $existing Rules in Breeze before this write.
+ * @return string[] Entries the theme owns.
+ */
+function blueworx_cache_never_owned( $written, $entries, $existing ) {
+	$owned = array();
+
+	foreach ( (array) $entries as $entry ) {
+		if ( in_array( $entry, (array) $written, true ) || ! in_array( $entry, (array) $existing, true ) ) {
+			$owned[] = (string) $entry;
+		}
+	}
+
+	return $owned;
+}
+
+/**
  * Puts the never-cache rules into Breeze, taking out the theme's own stale ones.
  *
  * @param string[] $entries Entries from blueworx_cache_never_site_urls().
  * @return void
  */
 function blueworx_cache_never_write( $entries ) {
-	$stale = blueworx_cache_never_stale( get_option( BLUEWORX_CACHE_NEVER_WRITTEN_OPTION, array() ), $entries );
+	$written  = get_option( BLUEWORX_CACHE_NEVER_WRITTEN_OPTION, array() );
+	$advanced = get_option( 'breeze_advanced_settings', array() );
+	$existing = is_array( $advanced ) && isset( $advanced['breeze-exclude-urls'] ) ? (array) $advanced['breeze-exclude-urls'] : array();
 
-	update_option( 'breeze_advanced_settings', blueworx_breeze_standard_advanced( get_option( 'breeze_advanced_settings', array() ), $entries, $stale ) );
-	update_option( BLUEWORX_CACHE_NEVER_WRITTEN_OPTION, array_values( $entries ), false );
+	update_option( 'breeze_advanced_settings', blueworx_breeze_standard_advanced( $advanced, $entries, blueworx_cache_never_stale( $written, $entries ) ) );
+	update_option( BLUEWORX_CACHE_NEVER_WRITTEN_OPTION, blueworx_cache_never_owned( $written, $entries, $existing ), false );
 }
 
 /**
@@ -304,9 +332,10 @@ function blueworx_breeze_standard_advanced( $current, $entries, $stale = array()
  * @param mixed    $advanced Saved breeze_advanced_settings.
  * @param string[] $roles    Every role slug on the site.
  * @param string[] $entries  Entries from blueworx_cache_never_urls().
+ * @param string[] $stale    Rules the theme wrote for a page that has gone or moved.
  * @return bool True when one is off the standard.
  */
-function blueworx_cache_safety_drifted( $basic, $advanced, $roles, $entries ) {
+function blueworx_cache_safety_drifted( $basic, $advanced, $roles, $entries, $stale = array() ) {
 	$basic = is_array( $basic ) ? $basic : array();
 	$kept  = isset( $basic['breeze-disable-admin'] ) && is_array( $basic['breeze-disable-admin'] ) ? $basic['breeze-disable-admin'] : array();
 
@@ -318,7 +347,7 @@ function blueworx_cache_safety_drifted( $basic, $advanced, $roles, $entries ) {
 
 	$have = is_array( $advanced ) && isset( $advanced['breeze-exclude-urls'] ) ? (array) $advanced['breeze-exclude-urls'] : array();
 
-	return array() !== array_diff( (array) $entries, $have );
+	return array() !== array_diff( (array) $entries, $have ) || array() !== array_intersect( (array) $stale, $have );
 }
 
 /**
@@ -438,7 +467,9 @@ function blueworx_keep_cache_safe() {
 	$basic   = get_option( 'breeze_basic_settings', array() );
 	$adv     = get_option( 'breeze_advanced_settings', array() );
 
-	if ( ! blueworx_cache_safety_drifted( $basic, $adv, $roles, $entries ) ) {
+	$stale = blueworx_cache_never_stale( get_option( BLUEWORX_CACHE_NEVER_WRITTEN_OPTION, array() ), $entries );
+
+	if ( ! blueworx_cache_safety_drifted( $basic, $adv, $roles, $entries, $stale ) ) {
 		return;
 	}
 

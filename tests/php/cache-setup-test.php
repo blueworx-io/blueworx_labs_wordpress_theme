@@ -130,18 +130,23 @@ $slashless = blueworx_cache_never_urls(
 		3 => 'https://example.com/odd page',
 	)
 );
-check( 'a site without trailing slashes lists one pattern, and a page it cannot pattern whole', $slashless, array( '//example.com/checkout(/|[?]|$)', 'https://example.com/odd page' ) );
-check( 'no backslash for Breeze to change', false === strpos( $slashless[0], chr( 92 ) ), true );
+check( 'a site without trailing slashes lists one pattern, and a page it cannot pattern whole', $slashless, array( '/(?<=^https://|^http://)(?i)example[.]com/checkout(/|[?]|$)', 'https://example.com/odd page' ) );
 check( 'slashless: the page is skipped', breeze_would_skip( 'https://example.com/checkout', $slashless ), true );
 check( 'slashless: a query on it is skipped', breeze_would_skip( 'https://example.com/checkout?currency=USD', $slashless ), true );
 check( 'slashless: a page under it is skipped', breeze_would_skip( 'https://example.com/checkout/step-two', $slashless ), true );
 check( 'slashless: a page that only starts the same stays cached', breeze_would_skip( 'https://example.com/checkout-guide', $slashless ), false );
 check( 'slashless: a page of the same name deeper down stays cached', breeze_would_skip( 'https://example.com/blog/checkout', $slashless ), false );
+check( 'slashless: a capital letter in the host is still skipped', breeze_would_skip( 'https://EXAMPLE.com/Checkout/step-two', $slashless ), true );
+check( 'slashless: a link to the page inside another address stays cached', breeze_would_skip( 'https://example.com/products?next=https://example.com/checkout', $slashless ), false );
 check( 'slashless: an address on another host stays cached', breeze_would_skip( 'https://other.example.org/checkout', $slashless ), false );
 
 $written = $never;
 $moved   = blueworx_cache_never_urls( array( 7 ), array( 7 => 'https://example.com/new-checkout/' ) );
 check( 'a page that moved: its old rules are stale', blueworx_cache_never_stale( $written, $moved ), array_values( array_diff( $never, $moved ) ) );
+check( 'a rule the owner already had is not for the theme to remove', blueworx_cache_never_owned( array(), array( 'a', 'b' ), array( 'a', 'x' ) ), array( 'b' ) );
+check( 'a rule the theme wrote stays its own', blueworx_cache_never_owned( array( 'a' ), array( 'a', 'b' ), array( 'a' ) ), array( 'a', 'b' ) );
+check( 'a store page removed: its rules are drift', blueworx_cache_safety_drifted( array( 'breeze-disable-admin' => array() ), array( 'breeze-exclude-urls' => array( 'a', 'b' ) ), array(), array( 'a' ), array( 'b' ) ), true );
+check( 'a store page removed and its rules already gone: no drift', blueworx_cache_safety_drifted( array( 'breeze-disable-admin' => array() ), array( 'breeze-exclude-urls' => array( 'a' ) ), array(), array( 'a' ), array( 'b' ) ), false );
 check( 'nothing moved: nothing stale', blueworx_cache_never_stale( $never, $never ), array() );
 $adv_moved = blueworx_breeze_standard_advanced(
 	array(

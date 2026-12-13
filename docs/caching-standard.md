@@ -53,7 +53,7 @@ site at a time.
 | Basic | Desktop and mobile cache | On | Both are kept. |
 | Basic | Cache lifespan (`breeze-b-ttl`) | 1440 minutes (a day) | Changes empty the cache anyway; a day is the back-stop. |
 | Basic | "Cache for signed-in roles" (`breeze-disable-admin`) | Off for **every** role | Someone signed in sees their own admin bar, cart and account. |
-| Advanced | Never cache these URLs (`breeze-exclude-urls`) | The SureCart checkout, cart, account and order pages. On a site whose addresses end in a slash (the usual), each page has three rules: `https://example.com/checkout/`, `https://example.com/checkout/?(.*)` and `https://example.com/checkout/(.*)/`. On a site without trailing slashes, one pattern: `//example.com/checkout(/|[?]|$)` | Breeze does not know SureCart, only WooCommerce and a few others. A rule ending in `/(.*)` is not used: Breeze also reads it as "starts with", which would catch `/checkout-guide/`. These rules leave `/checkout-guide/` and `/blog/checkout/` cached. |
+| Advanced | Never cache these URLs (`breeze-exclude-urls`) | The SureCart checkout, cart, account and order pages. On a site whose addresses end in a slash (the usual), each page has three rules: `https://example.com/checkout/`, `https://example.com/checkout/?(.*)` and `https://example.com/checkout/(.*)/`. On a site without trailing slashes, one pattern (starts with a slash, which Breeze reads as a pattern) that matches the page, a query on it and anything under it, in any letter case, and only when the address itself starts with http(s):// | Breeze does not know SureCart, only WooCommerce and a few others. A rule ending in `/(.*)` is not used: Breeze also reads it as "starts with", which would catch `/checkout-guide/`. These rules leave `/checkout-guide/` and `/blog/checkout/` cached. If somebody saves Breeze's Advanced tab by hand, the pattern loses its leading slash and stops working; the theme writes it back on the next administrator visit. |
 | Varnish | Auto purge Varnish (`auto-purge-varnish`) | On | When Breeze clears, Varnish clears too. |
 | Varnish | Server address | `127.0.0.1` unless already set | Where Cloudways Varnish listens. |
 
@@ -66,10 +66,10 @@ On every administrator visit the theme checks two things, and puts them back if
 somebody changed them (and clears the cache, as Breeze does when it is saved):
 
 - no role is cached when signed in;
-- every SureCart personal page is on the never-cache list. A SureCart page added
-  or moved later is picked up.
+- every SureCart personal page is on the never-cache list, and a page that has
+  gone has none left. A SureCart page added, moved or removed later is picked up.
 
-The theme remembers the never-cache rules it wrote. When a store page moves, the rules for its old address are taken out; a rule somebody added by hand is never removed. Only those two are repaired: a lifetime, mobile cache or lazy-load choice made by hand is never reset. Any other Breeze setting changed by hand stays as it was, until the standard
+The theme remembers the never-cache rules it added. When a store page moves or is removed, the rules for its old address are taken out and the cache is cleared; a rule somebody added by hand is never removed, even if it is the same text as one the theme wants. Only those two are repaired: a lifetime, mobile cache or lazy-load choice made by hand is never reset. Any other Breeze setting changed by hand stays as it was, until the standard
 itself changes. When it does, its version number goes up in
 `blueworx_cache_setup_version()` and the new standard is applied once to every site.
 
