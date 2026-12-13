@@ -107,16 +107,19 @@ function blueworx_design_editor_supports() {
 	$t = blueworx_design_tokens();
 
 	$colors = array(
-		'primary' => array( __( 'Main colour', 'blueworx-labs-wordpress' ), '--color-primary' ),
-		'accent'  => array( __( 'Second colour', 'blueworx-labs-wordpress' ), '--color-accent' ),
-		'third'   => array( __( 'Third colour', 'blueworx-labs-wordpress' ), '--color-third' ),
-		'fourth'  => array( __( 'Fourth colour', 'blueworx-labs-wordpress' ), '--color-fourth' ),
+		'primary'     => array( __( 'Main colour', 'blueworx-labs-wordpress' ), '--color-primary' ),
+		'accent'      => array( __( 'Second colour', 'blueworx-labs-wordpress' ), '--color-accent' ),
+		'third'       => array( __( 'Third colour', 'blueworx-labs-wordpress' ), '--color-third' ),
+		'fourth'      => array( __( 'Fourth colour', 'blueworx-labs-wordpress' ), '--color-fourth' ),
+		// Soft fills behind the third and fourth colours.
+		'third-tint'  => array( __( 'Third colour, tint', 'blueworx-labs-wordpress' ), '--color-third-tint' ),
+		'fourth-tint' => array( __( 'Fourth colour, tint', 'blueworx-labs-wordpress' ), '--color-fourth-tint' ),
 		// Not "text": core puts has-text-color on every block with a text colour,
 		// and a palette colour with that slug would repaint all of them.
-		'ink'     => array( __( 'Text', 'blueworx-labs-wordpress' ), '--color-text' ),
-		'muted'   => array( __( 'Secondary text', 'blueworx-labs-wordpress' ), '--color-text-muted' ),
-		'surface' => array( __( 'Panel', 'blueworx-labs-wordpress' ), '--color-surface' ),
-		'bg'      => array( __( 'Background', 'blueworx-labs-wordpress' ), '--color-bg' ),
+		'ink'         => array( __( 'Text', 'blueworx-labs-wordpress' ), '--color-text' ),
+		'muted'       => array( __( 'Secondary text', 'blueworx-labs-wordpress' ), '--color-text-muted' ),
+		'surface'     => array( __( 'Panel', 'blueworx-labs-wordpress' ), '--color-surface' ),
+		'bg'          => array( __( 'Background', 'blueworx-labs-wordpress' ), '--color-bg' ),
 	);
 
 	$palette = array();

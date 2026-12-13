@@ -12,12 +12,13 @@ history is in the plugin's own repository,
 
 ### Added
 - The Design screen has a third font, the Label font, for labels and small text such as tags, numbers and captions. It uses the body font until you pick another.
-- Two more colours on the Design screen: a Third colour and a Fourth colour, each with a light tint. Leave them empty and they are picked to go with the main colour. Both show in the block editor's colour list next to the main and second colours.
+- Two more colours on the Design screen: a Third colour and a Fourth colour, each with a light tint. Leave them empty and they are picked to go with the main colour. Both colours and both tints show in the block editor's colour list.
 - JetBrains Mono, a monospace font, is now in the font lists. It loads from the site itself, like Sora and Inter.
 - With Site styles on, the block editor's font picker offers the Heading, Body and Label fonts, and they follow the Design screen.
 
 ### Fixed
 - "Get Pro" links are now hidden for the renamed Spectra plugin (Spectra Blocks and Spectra Blocks Pro) on the Plugins page, as they already were for the old Spectra.
+- AI tools can use the renamed Spectra (Spectra Blocks and Spectra Blocks Pro) only when signed in as an administrator, as with the other approved plugins.
 
 ## [2.38.0] - 2026-12-12
 
