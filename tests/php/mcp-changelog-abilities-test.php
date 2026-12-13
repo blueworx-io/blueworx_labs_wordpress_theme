@@ -47,6 +47,8 @@ class Fake_Ability {
 	private $meta;
 
 	/**
+	 * Keeps the meta.
+	 *
 	 * @param array $meta Meta.
 	 */
 	public function __construct( $meta = array() ) {
@@ -54,6 +56,8 @@ class Fake_Ability {
 	}
 
 	/**
+	 * Gives the meta back.
+	 *
 	 * @return array
 	 */
 	public function get_meta() {
@@ -70,14 +74,15 @@ require __DIR__ . '/../../includes/mcp/changelog-abilities.php';
  * @param mixed  $input   Input.
  * @param bool   $finish  Whether it finishes (false: it errored, no after hook).
  * @param array  $meta    Meta.
+ * @param mixed  $answer  What it answers.
  * @return void
  */
-function run_ability( $name, $input, $finish = true, $meta = array() ) {
+function run_ability( $name, $input, $finish = true, $meta = array(), $answer = array( 'deleted' => true ) ) {
 	$ability = new Fake_Ability( $meta );
 	call_user_func( $GLOBALS['hooks']['wp_before_execute_ability'], $name, $input, $ability );
 
 	if ( $finish ) {
-		call_user_func( $GLOBALS['hooks']['wp_after_execute_ability'], $name, $input, array( 'deleted' => true ), $ability );
+		call_user_func( $GLOBALS['hooks']['wp_after_execute_ability'], $name, $input, $answer, $ability );
 	}
 }
 
@@ -95,6 +100,49 @@ check( 'a read is not a delete', blueworx_mcp_changelog_ability_is_delete( 'sure
 check( 'an update is not a delete', blueworx_mcp_changelog_ability_is_delete( 'surecart/update-product' ), false );
 check( 'a read-only ability is never a delete, whatever its name says', blueworx_mcp_changelog_ability_is_delete( 'x/delete-preview', new Fake_Ability( array( 'annotations' => array( 'readonly' => true ) ) ) ), false );
 check( 'a word that only contains the verb is not one', blueworx_mcp_changelog_ability_is_delete( 'x/undeleted-count' ), false );
+
+echo "\nThe answer decides whether it worked\n";
+check(
+	'success false is a failure',
+	blueworx_mcp_changelog_ability_result_failed(
+		array(
+			'success' => false,
+			'deleted' => 0,
+		)
+	),
+	true
+);
+check( 'nothing deleted is a failure', blueworx_mcp_changelog_ability_result_failed( array( 'deleted' => 0 ) ), true );
+check( 'an object answer is read the same way', blueworx_mcp_changelog_ability_result_failed( (object) array( 'success' => false ) ), true );
+check(
+	'a deleted answer is not a failure',
+	blueworx_mcp_changelog_ability_result_failed(
+		array(
+			'success' => true,
+			'deleted' => 1,
+		)
+	),
+	false
+);
+check( 'an answer with neither field is not a failure', blueworx_mcp_changelog_ability_result_failed( array( 'id' => 3 ) ), false );
+check( 'text is left alone', blueworx_mcp_changelog_ability_result_failed( 'done' ), false );
+
+echo "\nWhat is kept of an answer\n";
+$plain = blueworx_mcp_changelog_ability_plain(
+	(object) array(
+		'api_token' => 'abc',
+		'id'        => 4,
+	)
+);
+check(
+	'an object becomes an array, so its keys can be hidden',
+	$plain,
+	array(
+		'api_token' => 'abc',
+		'id'        => 4,
+	)
+);
+check( 'text that cannot be checked by field name is not kept', blueworx_mcp_changelog_ability_plain( 'secret-token-abc' ), '[text not shown]' );
 
 echo "\nNot inside Claude's connection: nothing is recorded\n";
 run_ability( 'surecart/delete-product', array( 'id' => 'prod_1' ) );
@@ -128,6 +176,19 @@ check( 'a delete that never finished is not recorded yet', $GLOBALS['rows'], arr
 check( 'it is written down as failed when the call ends', blueworx_mcp_changelog_ability_flush_failed(), 1 );
 check( 'with the outcome failed', array( $GLOBALS['rows'][0]['outcome'], $GLOBALS['rows'][0]['kind'] ), array( 'failed', 'delete' ) );
 check( 'and nothing is written twice', blueworx_mcp_changelog_ability_flush_failed(), 0 );
+
+$GLOBALS['rows'] = array();
+run_ability(
+	'sureforms/delete-form',
+	array( 'id' => 5 ),
+	true,
+	array(),
+	array(
+		'success' => false,
+		'deleted' => 0,
+	)
+);
+check( 'a delete the plugin says did not happen is a failure', array( $GLOBALS['rows'][0]['outcome'], $GLOBALS['rows'][0]['action'] ), array( 'failed', 'tried to delete' ) );
 
 echo "\nA key in the input is not written down\n";
 $GLOBALS['rows'] = array();

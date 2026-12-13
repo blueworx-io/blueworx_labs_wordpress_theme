@@ -153,6 +153,20 @@ test.describe('Approved plugins', () => {
     });
   });
 
+  test("LatePoint's own server, left on by earlier versions, is turned off once", async ({ page }) => {
+    await login(page);
+    await page.request.get('/?bw_fake_plugins_probe=seed_latepoint_server');
+    expect((await probe(page)).latepoint.latepoint_mcp_server).toBe('on');
+
+    await page.goto('/wp-admin/index.php');
+    const after = await probe(page);
+    expect(after.latepoint.latepoint_mcp_server).toBe('off');
+    // The abilities switches are still on.
+    expect(after.latepoint.latepoint_abilities_api).toBe('on');
+
+    await page.request.get('/?bw_fake_plugins_probe=reset');
+  });
+
   test("only an administrator gets through a plugin's abilities", async ({ page }) => {
     await login(page);
 

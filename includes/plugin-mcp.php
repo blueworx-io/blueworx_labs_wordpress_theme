@@ -152,6 +152,28 @@ function blueworx_switch_on_latepoint_mcp() {
 }
 
 /**
+ * Turns off the LatePoint MCP server that theme 2.38 and 2.39 switched on.
+ *
+ * Those versions saved latepoint_mcp_server as on, in LatePoint's own table,
+ * and removing the switch-on would leave it on. Claude reaches the site only
+ * through the theme's own connection, so it is turned off once, and only when
+ * found on. Runs on an administrator's dashboard visit, like the switch-on did.
+ *
+ * @return void
+ */
+function blueworx_switch_off_latepoint_server() {
+	if ( ! class_exists( 'OsSettingsHelper' ) || ! current_user_can( 'manage_options' ) || '1' === get_option( 'blueworx_plugin_mcp_latepoint_server_off' ) ) {
+		return;
+	}
+
+	if ( OsSettingsHelper::is_on( 'latepoint_mcp_server' ) ) {
+		OsSettingsHelper::save_setting_by_name( 'latepoint_mcp_server', defined( 'LATEPOINT_VALUE_OFF' ) ? LATEPOINT_VALUE_OFF : 'off' );
+	}
+
+	update_option( 'blueworx_plugin_mcp_latepoint_server_off', '1', false );
+}
+
+/**
  * Registers the switches.
  *
  * @return void
@@ -169,6 +191,7 @@ function blueworx_register_plugin_mcp_switches() {
 	add_filter( 'default_option_srfm_mcp_settings_options', 'blueworx_plugin_mcp_sureforms_grouped', 999 );
 	add_filter( 'wp_register_ability_args', 'blueworx_admin_only_plugin_ability_args', 999, 2 );
 	add_action( 'admin_init', 'blueworx_switch_on_latepoint_mcp' );
+	add_action( 'admin_init', 'blueworx_switch_off_latepoint_server' );
 }
 
 if ( blueworx_feature_enabled( 'plugin_mcp' ) ) {

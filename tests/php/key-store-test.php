@@ -36,12 +36,12 @@ require __DIR__ . '/../../includes/mcp/surecart.php';
 
 echo "Keys saved before the store existed keep working\n";
 $GLOBALS['options'] = array(
-	'blueworx_klaviyo_private_key'         => 'pk_old_key_0123456789abcdef',
+	'blueworx_klaviyo_private_key'          => 'pk_old_key_0123456789abcdef',
 	'blueworx_klaviyo_store_webhook_secret' => 'whsec_old_0123456789',
-	'blueworx_klaviyo_feed_secret'         => 'feedsecretfeedsecretfeedsecret12',
-	'blueworx_sso_client_secret'           => 'sso-old-secret-0123456789',
-	'blueworx_psi_api_key'                 => 'AIzaOldKey0123456789',
-	'blueworx_psi_hub_site_key'            => 'hub-old-key-0123456789',
+	'blueworx_klaviyo_feed_secret'          => 'feedsecretfeedsecretfeedsecret12',
+	'blueworx_sso_client_secret'            => 'sso-old-secret-0123456789',
+	'blueworx_psi_api_key'                  => 'AIzaOldKey0123456789',
+	'blueworx_psi_hub_site_key'             => 'hub-old-key-0123456789',
 );
 check( 'Klaviyo private key', blueworx_key_get( 'klaviyo_private_key' ), 'pk_old_key_0123456789abcdef' );
 check( 'SureCart webhook secret', blueworx_key_get( 'klaviyo_webhook_secret' ), 'whsec_old_0123456789' );
@@ -88,7 +88,7 @@ check( 'the front of a key is never shown', false !== strpos( blueworx_key_mask(
 
 echo "\nA wp-config.php line comes first\n";
 $GLOBALS['options'] = array(
-	'blueworx_sso_client_secret' => 'saved-in-database',
+	'blueworx_sso_client_secret'  => 'saved-in-database',
 );
 check( 'no line yet: the saved key', blueworx_key_get( 'sso_client_secret' ), 'saved-in-database' );
 define( 'BLUEWORX_SSO_CLIENT_SECRET', 'from-wp-config-0123456789' );
@@ -116,7 +116,7 @@ foreach ( blueworx_key_store_registry() as $name => $entry ) {
 	check( $name . ' is saved without autoload', $GLOBALS['autoload_given'][ $entry['option'] ] ?? null, false );
 }
 $GLOBALS['options'] = array(
-	'blueworx_klaviyo_private_key' => 'pk_x',
+	'blueworx_klaviyo_private_key'  => 'pk_x',
 );
 blueworx_key_store_stop_autoload();
 check( 'a key saved by an earlier version stops being autoloaded', $GLOBALS['autoload']['blueworx_klaviyo_private_key'], false );

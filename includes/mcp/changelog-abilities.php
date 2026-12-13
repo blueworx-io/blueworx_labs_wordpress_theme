@@ -107,6 +107,12 @@ function blueworx_mcp_changelog_ability_state( $action = null, $name = '', $inpu
  * @return bool
  */
 function blueworx_mcp_changelog_ability_is_delete( $name, $ability = null ) {
+	// WordPress passes the ability to the hooks only from 7.1; before that it
+	// is looked up by name.
+	if ( ! is_object( $ability ) && function_exists( 'wp_get_ability' ) ) {
+		$ability = wp_get_ability( (string) $name );
+	}
+
 	$meta        = is_object( $ability ) && method_exists( $ability, 'get_meta' ) ? $ability->get_meta() : array();
 	$annotations = is_array( $meta ) && isset( $meta['annotations'] ) && is_array( $meta['annotations'] ) ? $meta['annotations'] : array();
 
@@ -145,15 +151,58 @@ function blueworx_mcp_changelog_ability_target( $name, $input ) {
 }
 
 /**
+ * Turns an ability's input or answer into plain arrays, so keys can be checked.
+ *
+ * An object becomes an array (its secret fields are then hidden when stored).
+ * Text cannot be checked by field name, so it is not kept at all.
+ *
+ * @param mixed $value Input or answer.
+ * @return mixed
+ */
+function blueworx_mcp_changelog_ability_plain( $value ) {
+	if ( is_object( $value ) || is_array( $value ) ) {
+		$decoded = json_decode( (string) wp_json_encode( $value ), true );
+
+		return is_array( $decoded ) ? $decoded : null;
+	}
+
+	return is_string( $value ) ? '[text not shown]' : $value;
+}
+
+/**
+ * Whether an ability's answer says the delete did not happen.
+ *
+ * Some plugins answer a refused or empty delete with success false, or with
+ * nothing deleted, without raising an error.
+ *
+ * @param mixed $result What the ability answered.
+ * @return bool
+ */
+function blueworx_mcp_changelog_ability_result_failed( $result ) {
+	$result = blueworx_mcp_changelog_ability_plain( $result );
+
+	if ( ! is_array( $result ) ) {
+		return false;
+	}
+
+	if ( array_key_exists( 'success', $result ) && ( false === $result['success'] || 0 === $result['success'] || '0' === $result['success'] || 'false' === $result['success'] ) ) {
+		return true;
+	}
+
+	return array_key_exists( 'deleted', $result ) && ( false === $result['deleted'] || 0 === $result['deleted'] || '0' === $result['deleted'] );
+}
+
+/**
  * Writes the record of one delete made through an ability.
  *
  * @param string $name    Ability name.
  * @param mixed  $input   The ability's input.
  * @param bool   $worked  Whether it finished.
  * @param mixed  $result  What it answered, when it finished.
+ * @param string $message Why it failed, when it did.
  * @return void
  */
-function blueworx_mcp_changelog_ability_record( $name, $input, $worked, $result = null ) {
+function blueworx_mcp_changelog_ability_record( $name, $input, $worked, $result = null, $message = '' ) {
 	$grant = blueworx_mcp_changelog_ability_grant();
 
 	if ( null === $grant ) {
@@ -167,14 +216,14 @@ function blueworx_mcp_changelog_ability_record( $name, $input, $worked, $result 
 			'args'    => array(),
 			'kind'    => 'delete',
 			'outcome' => $worked ? 'worked' : 'failed',
-			'message' => $worked ? '' : 'The ability did not finish, so the delete may not have happened.',
+			'message' => $worked ? '' : ( '' !== $message ? $message : 'The ability did not finish, so the delete may not have happened.' ),
 			'action'  => $worked ? 'deleted' : 'tried to delete',
 			'target'  => blueworx_mcp_changelog_ability_target( $name, $input ),
 			'before'  => array(
 				'ability' => (string) $name,
-				'input'   => $input,
+				'input'   => blueworx_mcp_changelog_ability_plain( $input ),
 			),
-			'after'   => $worked ? array( 'result' => $result ) : null,
+			'after'   => null === $result ? null : array( 'result' => blueworx_mcp_changelog_ability_plain( $result ) ),
 		)
 	);
 }
@@ -210,6 +259,13 @@ function blueworx_mcp_changelog_ability_after( $name, $input = null, $result = n
 	}
 
 	blueworx_mcp_changelog_ability_state( 'finish', (string) $name );
+
+	if ( blueworx_mcp_changelog_ability_result_failed( $result ) ) {
+		blueworx_mcp_changelog_ability_record( $name, $input, false, $result, 'The plugin answered that nothing was deleted.' );
+
+		return;
+	}
+
 	blueworx_mcp_changelog_ability_record( $name, $input, true, $result );
 }
 
