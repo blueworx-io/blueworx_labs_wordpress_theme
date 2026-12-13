@@ -45,6 +45,9 @@ function absint( $value ) {
 function blueworx_feature_enabled( $key ) {
 	return $GLOBALS['site_styles'];
 }
+function blueworx_frame_shows_title( $is_front ) {
+	return ! $is_front;
+}
 function get_post_meta( $id, $key, $single = false ) {
 	return $GLOBALS['meta'][ $id ][ $key ] ?? '';
 }
@@ -196,12 +199,16 @@ check( 'or before it', 0 === strpos( $GLOBALS['pages'][7]['content']['raw'], blu
 
 $before   = count( $GLOBALS['saved'] );
 $refusals = array(
-	'no sections given'          => array( 7, array() ),
-	'an unknown section'         => array( 7, array( 'hero', 'carousel' ) ),
-	'a page that is not there'   => array( 99, array( 'hero' ) ),
-	'a negative ID (not page 7)' => array( -7, array( 'hero' ) ),
-	'an ID of zero'              => array( 0, array( 'hero' ) ),
-	'an ID that is not a number' => array( 'seven', array( 'hero' ) ),
+	'no sections given'                            => array( 7, array() ),
+	'an unknown section'                           => array( 7, array( 'hero', 'carousel' ) ),
+	'a page that is not there'                     => array( 99, array( 'hero' ) ),
+	'a negative ID (not page 7)'                   => array( -7, array( 'hero' ) ),
+	'an ID of zero'                                => array( 0, array( 'hero' ) ),
+	'an ID that is not a number'                   => array( 'seven', array( 'hero' ) ),
+	'a fractional ID (not page 7)'                 => array( 7.9, array( 'hero' ) ),
+	'a fractional ID as text'                      => array( '7.9', array( 'hero' ) ),
+	'an ID in scientific form'                     => array( '7e0', array( 'hero' ) ),
+	'the home hero on a page that shows its title' => array( 7, array( 'hero-home' ) ),
 );
 
 foreach ( $refusals as $label => $call ) {
@@ -216,6 +223,30 @@ foreach ( $refusals as $label => $call ) {
 
 check( 'nothing was saved by the refusals', count( $GLOBALS['saved'] ), $before );
 
+echo "\nThe hero that fits the page\n";
+$GLOBALS['pages'][8]                 = array(
+	'id'      => 8,
+	'content' => array( 'raw' => '' ),
+);
+$GLOBALS['options']['show_on_front'] = 'page';
+$GLOBALS['options']['page_on_front'] = 8;
+$home_page                           = blueworx_mcp_tool_insert_section(
+	array(
+		'id'       => 8,
+		'sections' => array( 'hero-home', 'card-grid' ),
+	)
+);
+check( 'the front page takes the home hero', $home_page['inserted'] ?? null, array( 'hero-home', 'card-grid' ) );
+$plain_hero = blueworx_mcp_tool_insert_section(
+	array(
+		'id'       => 8,
+		'sections' => array( 'hero' ),
+	)
+);
+check( 'and not the plain one, which would leave it without a main heading', is_wp_error( $plain_hero ) && 'hero_needs_home' === $plain_hero->get_error_code(), true );
+check( 'a whole number as text is a page ID', blueworx_mcp_sections_page_id( ' 7 ' ), 7 );
+check( 'and a whole number as a float', blueworx_mcp_sections_page_id( 7.0 ), 7 );
+
 echo "\nAn Elementor page\n";
 $GLOBALS['meta'][7]['_elementor_edit_mode'] = 'builder';
 $elementor                                  = blueworx_mcp_tool_insert_section(
@@ -226,7 +257,12 @@ $elementor                                  = blueworx_mcp_tool_insert_section(
 );
 check( 'is warned that visitors will not see the sections', isset( $elementor['warning'] ) && false !== strpos( $elementor['warning'], 'Elementor' ), true );
 
-$tools = array_column( blueworx_mcp_sections_tool_definitions(), 'name' );
+$tools                     = array_column( blueworx_mcp_sections_tool_definitions(), 'name' );
+$GLOBALS['missing_blocks'] = array( 'core/details' );
+$offered                   = blueworx_mcp_sections_tool_definitions()[1]['inputSchema']['properties']['sections']['items']['enum'];
+check( 'a section this site cannot use is not offered to Claude', in_array( 'faqs', $offered, true ), false );
+$GLOBALS['missing_blocks'] = array();
+
 check( 'both tools are described', $tools, array( 'list_sections', 'insert_section' ) );
 check( 'and both have a handler', array_keys( blueworx_mcp_sections_tool_handlers() ), $tools );
 

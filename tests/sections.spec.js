@@ -271,6 +271,11 @@ test.describe('Starting sections', () => {
       id = created.structuredContent.id;
 
       const refused = await callTool(request, token, 'insert_section', { id, sections: ['carousel'] });
+      const fractional = await callTool(request, token, 'insert_section', { id: id + 0.5, sections: ['hero'] });
+      expect(fractional.isError).toBe(true);
+      const homeHero = await callTool(request, token, 'insert_section', { id, sections: ['hero-home'] });
+      expect(homeHero.isError).toBe(true);
+      expect(homeHero.content[0].text).toContain('second one');
       expect(refused.isError).toBe(true);
       expect(refused.content[0].text).toContain('Unknown section');
 

@@ -28,13 +28,19 @@ if ( ! defined( 'ABSPATH' ) ) {
  * @return array Tool definitions.
  */
 function blueworx_mcp_sections_tool_definitions() {
-	$names = array_keys( blueworx_sections_all() );
+	// What this site can use now, so a section it would refuse is not offered. With
+	// none usable (Site styles off) all are named, and each call says why.
+	$names = array_keys( blueworx_sections() );
+
+	if ( empty( $names ) ) {
+		$names = array_keys( blueworx_sections_all() );
+	}
 
 	return array(
 		array(
 			'name'        => 'list_sections',
 			'title'       => 'List starting sections',
-			'description' => 'Lists the starting sections a page can be built from (hero, card grid, FAQs, call to action, logo strip): name, title and what each is for. Use "hero" first on a page, and "hero-home" only on the front page (a page title is its one main heading everywhere else). Give "names" to also get the block markup of those sections, ready to use as page content. They are made of standard blocks and use the site\'s named colours, fonts and sizes. Start a page from these instead of writing block markup by hand, then change the words.',
+			'description' => 'Lists the starting sections a page can be built from (the list this site can use: a hero, a card grid, a call to action and so on): name, title and what each is for. Use "hero" first on a page, and "hero-home" only on the front page (a page title is its one main heading everywhere else). Give "names" to also get the block markup of those sections, ready to use as page content. They are made of standard blocks and use the site\'s named colours, fonts and sizes. Start a page from these instead of writing block markup by hand, then change the words.',
 			'inputSchema' => array(
 				'type'       => 'object',
 				'properties' => array(
@@ -177,17 +183,51 @@ function blueworx_mcp_tool_list_sections( $args ) {
 }
 
 /**
+ * A page ID, only if it is a whole number above zero.
+ *
+ * Not absint() or a cast: they would turn -7 into page 7 and 7.9 into page 7,
+ * and sections would go on the wrong page.
+ *
+ * @param mixed $raw What was given.
+ * @return int The ID, or 0 when it is not one.
+ */
+function blueworx_mcp_sections_page_id( $raw ) {
+	if ( is_float( $raw ) && floor( $raw ) === $raw ) {
+		$raw = (int) $raw;
+	}
+
+	if ( is_string( $raw ) ) {
+		$raw = trim( $raw );
+		$raw = 1 === preg_match( '/^[0-9]+$/', $raw ) ? (int) $raw : 0;
+	}
+
+	return is_int( $raw ) && $raw > 0 ? $raw : 0;
+}
+
+/**
+ * Whether a page's title is drawn above its content, as its main heading.
+ *
+ * The same answer page.php gives: every page but the front page.
+ *
+ * @param int $id Page ID.
+ * @return bool
+ */
+function blueworx_mcp_sections_page_shows_title( $id ) {
+	$is_front = 'page' === get_option( 'show_on_front' ) && (int) get_option( 'page_on_front', 0 ) === (int) $id;
+
+	return blueworx_frame_shows_title( $is_front );
+}
+
+/**
  * Tool: insert_section.
  *
  * @param array $args Arguments.
  * @return array|WP_Error Result.
  */
 function blueworx_mcp_tool_insert_section( $args ) {
-	$raw = $args['id'] ?? 0;
-	$id  = is_numeric( $raw ) ? (int) $raw : 0;
+	$id = blueworx_mcp_sections_page_id( $args['id'] ?? 0 );
 
-	// Not absint(): it would turn -7 into page 7.
-	if ( $id <= 0 ) {
+	if ( 0 === $id ) {
 		return new WP_Error( 'invalid_id', 'Give the page ID, a whole number above zero.' );
 	}
 
@@ -195,6 +235,18 @@ function blueworx_mcp_tool_insert_section( $args ) {
 
 	if ( is_wp_error( $names ) ) {
 		return $names;
+	}
+
+	// A page that shows its title already has its one main heading, and a page
+	// that does not has none: the hero is chosen to match.
+	$shows_title = blueworx_mcp_sections_page_shows_title( $id );
+
+	if ( $shows_title && in_array( 'hero-home', $names, true ) ) {
+		return new WP_Error( 'hero_home_not_here', 'This page shows its title as its main heading, so "hero-home" would give it a second one. Use "hero" instead; "hero-home" is for the front page only.' );
+	}
+
+	if ( ! $shows_title && in_array( 'hero', $names, true ) ) {
+		return new WP_Error( 'hero_needs_home', 'This page does not show its title, so it has no main heading and "hero" would leave it without one. Use "hero-home" instead.' );
 	}
 
 	$position = isset( $args['position'] ) && 'start' === $args['position'] ? 'start' : 'end';
