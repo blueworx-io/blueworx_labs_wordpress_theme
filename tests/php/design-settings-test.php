@@ -88,6 +88,42 @@ $layouts = blueworx_design_sanitize(
 check( 'unknown layouts fall back', array( $layouts['header'], $layouts['header_photo'], $layouts['footer'] ), array( 'standard', 'never', 'standard' ) );
 
 check( 'empty accent is kept as automatic', blueworx_design_sanitize( array( 'accent' => '' ) )['accent'], '' );
+
+// The third and fourth colours and the label font, added in 2.39.0.
+check( 'the third and fourth colours start automatic', array( blueworx_design_defaults()['third'], blueworx_design_defaults()['fourth'] ), array( '', '' ) );
+check( 'the label font starts as the body font', blueworx_design_defaults()['label_font'], '' );
+$extra = blueworx_design_sanitize(
+	array(
+		'third'      => '#0A7D5C',
+		'fourth'     => '7c3aed',
+		'label_font' => 'jetbrains-mono',
+	)
+);
+check( 'a third colour is kept', $extra['third'], '#0a7d5c' );
+check( 'a fourth colour is kept', $extra['fourth'], '#7c3aed' );
+check( 'a label font is kept', $extra['label_font'], 'jetbrains-mono' );
+$extra = blueworx_design_sanitize(
+	array(
+		'third'      => 'javascript:alert(1)',
+		'fourth'     => '',
+		'label_font' => 'comic',
+	)
+);
+check( 'a bad third colour falls back to automatic', $extra['third'], '' );
+check( 'an empty fourth colour is kept as automatic', $extra['fourth'], '' );
+check( 'an unknown label font follows the body font', $extra['label_font'], '' );
+check( 'the label font can be set back to the body font', blueworx_design_sanitize( array( 'label_font' => '' ) )['label_font'], '' );
+check( 'the label font can be any font on offer', blueworx_design_sanitize( array( 'label_font' => 'sora' ) )['label_font'], 'sora' );
+$old = blueworx_design_sanitize(
+	array(
+		'primary'      => '#d1202f',
+		'accent'       => '#ffcc00',
+		'heading_font' => 'serif',
+		'body_font'    => 'system',
+	)
+);
+check( 'settings saved before 2.39.0 get the new keys', array( $old['third'], $old['fourth'], $old['label_font'] ), array( '', '', '' ) );
+check( 'settings saved before 2.39.0 keep their own', array( $old['primary'], $old['accent'], $old['body_font'] ), array( '#d1202f', '#ffcc00', 'system' ) );
 check( 'a good link is kept', blueworx_design_sanitize( array( 'social' => array( 'instagram' => 'https://instagram.com/site' ) ) )['social'], array( 'instagram' => 'https://instagram.com/site' ) );
 check( 'a non-array stored value is survived', blueworx_design_sanitize( array( 'social' => 'oops' ) )['social'], array() );
 
@@ -101,6 +137,12 @@ check( 'save stores a clean copy', $GLOBALS['options']['blueworx_design']['prima
 $fonts = blueworx_design_fonts();
 check( 'Sora ships with the theme', $fonts['sora']['files'][700], BLUEWORX_LABS_URL . 'assets/fonts/sora-700.woff2' );
 check( 'the system font has no files', $fonts['system']['files'], array() );
+check( 'JetBrains Mono ships with the theme', $fonts['jetbrains-mono']['files'][400], BLUEWORX_LABS_URL . 'assets/fonts/jetbrains-mono-400.woff2' );
+check( 'JetBrains Mono is a monospace stack', false !== strpos( $fonts['jetbrains-mono']['stack'], 'monospace' ), true );
+foreach ( array( 400, 500, 700 ) as $weight ) {
+	check( "the JetBrains Mono $weight file is in the theme", is_readable( dirname( __DIR__, 2 ) . "/assets/fonts/jetbrains-mono-$weight.woff2" ), true );
+}
+check( 'the JetBrains Mono licence ships with it', is_readable( dirname( __DIR__, 2 ) . '/assets/fonts/JetBrainsMono-OFL.txt' ), true );
 
 $GLOBALS['filters']['blueworx_design_fonts'] = function ( $fonts ) {
 	$fonts['syne'] = array(
@@ -148,6 +190,7 @@ check( 'preset applies', blueworx_design_apply_preset( 'court' ), true );
 check( 'preset colour saved', blueworx_design_settings()['primary'], '#c6f24e' );
 check( 'preset bad value cleaned', blueworx_design_settings()['corners'], 'rounded' );
 check( 'preset untouched keys are defaults', blueworx_design_settings()['body_font'], 'inter' );
+check( 'a preset without the new colours has them worked out', array( blueworx_design_settings()['third'], blueworx_design_settings()['fourth'], blueworx_design_settings()['label_font'] ), array( '', '', '' ) );
 check( 'preset recorded', blueworx_design_settings()['preset'], 'court' );
 check( 'preset keeps the logos', blueworx_design_settings()['logo_dark'], 12 );
 check( 'preset keeps the social links', blueworx_design_settings()['social'], array( 'x' => 'https://x.com/site' ) );

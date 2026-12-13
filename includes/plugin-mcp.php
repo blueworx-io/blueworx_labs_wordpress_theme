@@ -95,7 +95,7 @@ function blueworx_plugin_mcp_sureforms_grouped( $value ) {
 function blueworx_is_plugin_ability( $name ) {
 	$namespace = strtok( (string) $name, '/' );
 
-	return in_array( $namespace, array( 'surecart', 'sureforms', 'surerank', 'surecookie', 'latepoint', 'spectra', 'uagb' ), true );
+	return in_array( $namespace, array( 'surecart', 'sureforms', 'surerank', 'surecookie', 'latepoint', 'spectra', 'spectra-blocks', 'spectra-pro', 'spectra-blocks-pro', 'uagb' ), true );
 }
 
 /**

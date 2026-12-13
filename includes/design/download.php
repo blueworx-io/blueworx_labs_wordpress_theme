@@ -106,11 +106,17 @@ function blueworx_design_download_manifest( $settings = null ) {
 
 	$files['tokens/colours.json'] = array( 'content' => wp_json_encode( $colours, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ) . "\n" );
 
-	// Fonts: the chosen two, from their files on this site.
+	// Fonts: the chosen ones, from their files on this site, with any licence.
 	$faces = '';
 
-	foreach ( array_unique( array( $s['heading_font'], $s['body_font'] ) ) as $id ) {
-		$font = $fonts[ $id ];
+	foreach ( blueworx_design_chosen_fonts( $s ) as $id ) {
+		$font    = $fonts[ $id ];
+		$licence = '' !== $font['licence'] ? blueworx_design_local_path( $font['licence'] ) : '';
+
+		// A licence is a text file; anything else a plugin points at stays out.
+		if ( '' !== $licence && in_array( strtolower( pathinfo( $licence, PATHINFO_EXTENSION ) ), array( 'txt', 'md' ), true ) ) {
+			$files[ 'fonts/' . basename( $licence ) ] = array( 'file' => $licence );
+		}
 
 		foreach ( $font['files'] as $weight => $url ) {
 			$path = blueworx_design_local_path( $url );
@@ -181,13 +187,14 @@ function blueworx_design_download_readme( $name, $s, $logos, $missing ) {
 		'- `tokens/tokens.css`: every named style, ready to paste into a stylesheet. Use the names (`var(--color-primary)`), never the values.',
 		'- `tokens/tokens.json`: the same values for design tools. `root` is every style; `phone` is the type sizes below 640px.',
 		'- `tokens/colours.json`: the palette, with what each colour is for.',
-		'- `fonts/`: the font files and `fonts.css`, which loads them.',
+		'- `fonts/`: the font files, any licences that came with them, and `fonts.css`, which loads them.',
 		'- `logos/`: the logos, and `LOGO-USAGE.md` on how to use them.',
 		'',
 		'## Fonts',
 		'',
 		'- Headings: ' . $fonts[ $s['heading_font'] ]['label'],
 		'- Body: ' . $fonts[ $s['body_font'] ]['label'],
+		'- Labels: ' . $fonts[ blueworx_design_label_font( $s ) ]['label'],
 	);
 
 	if ( $missing ) {

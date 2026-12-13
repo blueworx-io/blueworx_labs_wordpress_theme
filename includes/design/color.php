@@ -315,14 +315,17 @@ function blueworx_color_is_legible( $color, $bg, $ink ) {
  * which reliably clashes. Lightness is kept where text still reads on it, and
  * otherwise nudged the shortest way to where it does.
  *
+ * The third and fourth colours use the same rule with a different turn.
+ *
  * @param string $primary The main colour.
  * @param string $bg      The site's background.
  * @param string $ink     The site's text colour.
+ * @param float  $turn    How far round the colour wheel, in degrees.
  * @return string A colour.
  */
-function blueworx_color_partner( $primary, $bg, $ink ) {
+function blueworx_color_partner( $primary, $bg, $ink, $turn = 150 ) {
 	list( $h, $s, $l ) = blueworx_color_to_hsl( $primary );
-	$h                += 150;
+	$h                += $turn;
 
 	$candidate = blueworx_color_from_hsl( $h, $s, $l );
 

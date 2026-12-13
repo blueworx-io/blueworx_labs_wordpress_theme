@@ -89,6 +89,9 @@ namespace {
 	);
 	check( 'plugin row keeps Settings, drops the pitch', blueworx_remove_plugin_upsell_links( $links, 'surerank/surerank.php' ), array( 'settings' => '<a href="admin.php?page=surerank">Settings</a>' ) );
 	check( 'a plugin that is not on the list is left alone', blueworx_remove_plugin_upsell_links( $links, 'other/other.php' ), $links );
+	foreach ( array( 'spectra-blocks', 'spectra-blocks-pro', 'ultimate-addons-for-gutenberg' ) as $folder ) {
+		check( "Spectra's row is tidied: $folder", blueworx_remove_plugin_upsell_links( $links, "$folder/$folder.php" ), array( 'settings' => '<a href="admin.php?page=surerank">Settings</a>' ) );
+	}
 
 	finish();
 }

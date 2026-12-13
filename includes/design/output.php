@@ -107,14 +107,19 @@ function blueworx_design_editor_supports() {
 	$t = blueworx_design_tokens();
 
 	$colors = array(
-		'primary' => array( __( 'Main colour', 'blueworx-labs-wordpress' ), '--color-primary' ),
-		'accent'  => array( __( 'Second colour', 'blueworx-labs-wordpress' ), '--color-accent' ),
+		'primary'     => array( __( 'Main colour', 'blueworx-labs-wordpress' ), '--color-primary' ),
+		'accent'      => array( __( 'Second colour', 'blueworx-labs-wordpress' ), '--color-accent' ),
+		'third'       => array( __( 'Third colour', 'blueworx-labs-wordpress' ), '--color-third' ),
+		'fourth'      => array( __( 'Fourth colour', 'blueworx-labs-wordpress' ), '--color-fourth' ),
+		// Soft fills behind the third and fourth colours.
+		'third-tint'  => array( __( 'Third colour, tint', 'blueworx-labs-wordpress' ), '--color-third-tint' ),
+		'fourth-tint' => array( __( 'Fourth colour, tint', 'blueworx-labs-wordpress' ), '--color-fourth-tint' ),
 		// Not "text": core puts has-text-color on every block with a text colour,
 		// and a palette colour with that slug would repaint all of them.
-		'ink'     => array( __( 'Text', 'blueworx-labs-wordpress' ), '--color-text' ),
-		'muted'   => array( __( 'Secondary text', 'blueworx-labs-wordpress' ), '--color-text-muted' ),
-		'surface' => array( __( 'Panel', 'blueworx-labs-wordpress' ), '--color-surface' ),
-		'bg'      => array( __( 'Background', 'blueworx-labs-wordpress' ), '--color-bg' ),
+		'ink'         => array( __( 'Text', 'blueworx-labs-wordpress' ), '--color-text' ),
+		'muted'       => array( __( 'Secondary text', 'blueworx-labs-wordpress' ), '--color-text-muted' ),
+		'surface'     => array( __( 'Panel', 'blueworx-labs-wordpress' ), '--color-surface' ),
+		'bg'          => array( __( 'Background', 'blueworx-labs-wordpress' ), '--color-bg' ),
 	);
 
 	$palette = array();
@@ -150,6 +155,52 @@ function blueworx_design_editor_supports() {
 	add_theme_support( 'editor-font-sizes', $font_sizes );
 }
 add_action( 'after_setup_theme', 'blueworx_design_editor_supports' );
+
+/**
+ * Offers the site's three fonts in the block editor's font picker.
+ *
+ * Each points at its named style, so text set in the label font follows the
+ * Design screen when the font there changes. Block plugins that use the
+ * editor's own font picker get them too.
+ *
+ * Only with Site styles on, for the same reason as blueworx_design_editor_supports().
+ *
+ * @param WP_Theme_JSON_Data $theme_json The theme's settings.
+ * @return WP_Theme_JSON_Data
+ */
+function blueworx_design_font_families( $theme_json ) {
+	if ( ! blueworx_feature_enabled( 'site_styles' ) ) {
+		return $theme_json;
+	}
+
+	return $theme_json->update_with(
+		array(
+			'version'  => 3,
+			'settings' => array(
+				'typography' => array(
+					'fontFamilies' => array(
+						array(
+							'name'       => __( 'Heading font', 'blueworx-labs-wordpress' ),
+							'slug'       => 'heading',
+							'fontFamily' => 'var(--font-heading)',
+						),
+						array(
+							'name'       => __( 'Body font', 'blueworx-labs-wordpress' ),
+							'slug'       => 'body',
+							'fontFamily' => 'var(--font-body)',
+						),
+						array(
+							'name'       => __( 'Label font', 'blueworx-labs-wordpress' ),
+							'slug'       => 'label',
+							'fontFamily' => 'var(--font-label)',
+						),
+					),
+				),
+			),
+		)
+	);
+}
+add_filter( 'wp_theme_json_data_theme', 'blueworx_design_font_families' );
 
 /**
  * Replaces WordPress's own button colours and block gap with the site's.

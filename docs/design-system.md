@@ -47,6 +47,10 @@ The list only grows; a name is never renamed or removed.
 | `--color-accent-text` | The second colour when it must be text | worked out |
 | `--color-accent-tint` | Offer banners | worked out |
 | `--color-on-accent` | Text on the second colour | worked out |
+| `--color-third`, `--color-fourth` | Third and fourth colours: tags, charts, categories | worked out (60° either side of the main colour) |
+| `--color-third-text`, `--color-fourth-text` | The same when they must be text | worked out |
+| `--color-third-tint`, `--color-fourth-tint` | Light fills behind them | worked out |
+| `--color-on-third`, `--color-on-fourth` | Text on them | worked out |
 | `--color-bg` | Page background | `#ffffff` |
 | `--color-surface` | Panels, alternate bands | worked out |
 | `--color-border` | Lines and card borders | worked out |
@@ -58,6 +62,7 @@ The list only grows; a name is never renamed or removed.
 | `--color-success`, `-warning`, `-error`, `-info` | Messages | worked out |
 | `--color-success-tint` etc. | Message backgrounds | worked out |
 | `--font-heading`, `--font-body` | Font stacks | Sora, Inter |
+| `--font-label` | Labels and small text: tags, numbers, captions | the body font |
 | `--text-display`, `--text-h1` … `--text-h6` | Heading sizes (smaller below 640px) | 64, 48, 36, 28, 22, 18, 14px |
 | `--text-lead`, `--text-body`, `--text-small`, `--text-caption` | Text sizes | 19, 16, 14, 12px |
 | `--space-1`, `-2`, `-3`, `-4`, `-6`, `-8`, `-12`, `-16`, `-24` | Spacing | 4 … 96px |
@@ -88,6 +93,9 @@ add_filter( 'blueworx_design_fonts', function ( $fonts ) {
 } );
 ```
 
+Add `'licence' => plugins_url( 'fonts/OFL.txt', __FILE__ )` and the licence
+goes into the design download with the font files.
+
 **Offer a preset.** A ready-made set of choices, shown on the Design screen.
 Anything left out takes the default. This is how Clubhouse V2 supplies its
 skins; the theme ships none.
@@ -107,8 +115,9 @@ add_filter( 'blueworx_design_presets', function ( $presets ) {
 } );
 ```
 
-Settings a preset can set: `primary`, `accent` (empty for automatic),
-`background`, `text`, `heading_font`, `body_font`, `type_scale`
+Settings a preset can set: `primary`, `accent`, `third`, `fourth` (each
+empty for automatic), `background`, `text`, `heading_font`, `body_font`,
+`label_font` (empty for the body font), `type_scale`
 (compact, standard, large), `spacing` (compact, standard, roomy), `corners`
 (square, subtle, rounded, round), `buttons` (square, rounded, pill).
 
@@ -128,6 +137,11 @@ pull quotes, separators, the table block, media and text, and lists. The same
 rules reach the block editor's canvas, so a page looks the same while editing
 as it does live, and wide and full width are offered. Those rules carry no
 weight, so a plugin's own styles always win.
+
+The switch also gives the block editor the site's colours (main, second,
+third, fourth, text, secondary text, panel, background), its type sizes, and
+its three fonts (Heading, Body, Label) in the font picker, so block plugins
+such as Spectra can pick them and follow the Design screen.
 
 Sites that had the theme before 2.1.0 start with the switch off, and stay off
 until somebody turns it on: a live site's look must never change because the

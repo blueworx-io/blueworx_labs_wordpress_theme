@@ -141,6 +141,18 @@ test.describe('Design system reference page', () => {
     }
   });
 
+  test('shows the third and fourth colours and the label font', async ({ page }) => {
+    await login(page);
+    await page.goto(cacheBust(REFERENCE_PATH));
+
+    await expect(page.locator('#colours [data-token="--color-third"] .bw-ref-hex')).toHaveText(/^#[0-9a-f]{6}$/);
+    await expect(page.locator('#colours [data-token="--color-fourth-tint"] .bw-ref-hex')).toHaveText(/^#[0-9a-f]{6}$/);
+    // Three font cards: headings, body and labels, the last following the body font by default.
+    await expect(page.locator('#typography .bw-ref-font')).toHaveCount(3);
+    await expect(page.locator('#typography .bw-ref-font').nth(2)).toContainText('Labels');
+    await expect(page.locator('#typography .bw-ref-font').nth(2)).toContainText('Inter');
+  });
+
   test('with no logo, the site\'s first letter stands in', async ({ page }) => {
     await login(page);
     await page.goto(cacheBust(REFERENCE_PATH));

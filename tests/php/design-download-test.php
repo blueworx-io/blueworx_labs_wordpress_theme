@@ -115,6 +115,14 @@ check( 'logo guidance', isset( $m['logos/LOGO-USAGE.md'] ), true );
 check( 'no logo file when none is set', array_values( preg_grep( '#^logos/logo\.#', array_keys( $m ) ) ), array() );
 check( 'the README says no logo is set', false !== stripos( $m['README.md']['content'], 'no logo' ), true );
 
+check( 'the README names the label font', false !== strpos( $m['README.md']['content'], '- Labels: Inter' ), true );
+$mono = blueworx_design_download_manifest( array_merge( blueworx_design_defaults(), array( 'label_font' => 'jetbrains-mono' ) ) );
+check( 'a chosen label font goes in', $mono['fonts/jetbrains-mono-400.woff2']['file'], BLUEWORX_LABS_PATH . 'assets/fonts/jetbrains-mono-400.woff2' );
+check( 'fonts.css loads the label font', false !== strpos( $mono['fonts/fonts.css']['content'], 'font-family: "JetBrains Mono"' ), true );
+check( 'the label font licence goes in with it', $mono['fonts/JetBrainsMono-OFL.txt']['file'], BLUEWORX_LABS_PATH . 'assets/fonts/JetBrainsMono-OFL.txt' );
+check( 'the README names a chosen label font', false !== strpos( $mono['README.md']['content'], '- Labels: JetBrains Mono' ), true );
+check( 'colours.json has the third and fourth colours', array_intersect( array( '--color-third', '--color-fourth' ), array_column( $colours['brand'], 'token' ) ), array( '--color-third', '--color-fourth' ) );
+
 $device = blueworx_design_download_manifest(
 	array_merge(
 		blueworx_design_defaults(),
@@ -142,6 +150,18 @@ $GLOBALS['filters']['blueworx_design_fonts'] = function ( $fonts ) {
 };
 $remote                                      = blueworx_design_download_manifest( array_merge( blueworx_design_defaults(), array( 'heading_font' => 'remote' ) ) );
 check( 'a font from another site is not fetched', isset( $remote['fonts/remote.woff2'] ), false );
+$GLOBALS['filters']['blueworx_design_fonts'] = function ( $fonts ) {
+	$fonts['sneaky'] = array(
+		'label'   => 'Sneaky',
+		'family'  => 'Sneaky',
+		'stack'   => '"Sneaky", sans-serif',
+		'files'   => array(),
+		'licence' => BLUEWORX_LABS_URL . 'functions.php',
+	);
+	return $fonts;
+};
+$sneaky                                      = blueworx_design_download_manifest( array_merge( blueworx_design_defaults(), array( 'heading_font' => 'sneaky' ) ) );
+check( 'a licence that is not a text file stays out', isset( $sneaky['fonts/functions.php'] ), false );
 check( 'the README names a font it left out', false !== strpos( $remote['README.md']['content'], 'Remote Sans' ), true );
 
 check( 'a theme URL maps to its file', blueworx_design_local_path( BLUEWORX_LABS_URL . 'assets/fonts/inter-400.woff2' ), BLUEWORX_LABS_PATH . 'assets/fonts/inter-400.woff2' );

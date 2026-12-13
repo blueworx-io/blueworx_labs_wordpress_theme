@@ -428,7 +428,8 @@ function blueworx_render_design_page() {
 		)
 	);
 
-	$notices = blueworx_design_saved_notice() . blueworx_design_readability_notice( blueworx_design_tokens( $s ) );
+	$tokens  = blueworx_design_tokens( $s );
+	$notices = blueworx_design_saved_notice() . blueworx_design_readability_notice( $tokens );
 
 	if ( ! blueworx_feature_enabled( 'site_styles' ) ) {
 		$notices .= blueworx_ds_notice(
@@ -524,7 +525,7 @@ function blueworx_render_design_page() {
 	$html .= blueworx_ds_card(
 		array(
 			'title' => __( 'Colours', 'blueworx-labs-wordpress' ),
-			'note'  => __( 'Every other shade is worked out from these four, so text stays readable.', 'blueworx-labs-wordpress' ),
+			'note'  => __( 'Every other shade is worked out from these, so text stays readable.', 'blueworx-labs-wordpress' ),
 			'body'  => '<div class="bw-fields">'
 				. blueworx_ds_field(
 					array(
@@ -540,6 +541,22 @@ function blueworx_render_design_page() {
 						'for'     => 'blueworx_design_accent_hex',
 						'control' => blueworx_design_color_control( 'accent', $s['accent'], $s['primary'], __( 'Automatic', 'blueworx-labs-wordpress' ) ),
 						'help'    => __( 'Badges and offers. Leave it empty and one is picked to go with the main colour.', 'blueworx-labs-wordpress' ),
+					)
+				)
+				. blueworx_ds_field(
+					array(
+						'label'   => __( 'Third colour', 'blueworx-labs-wordpress' ),
+						'for'     => 'blueworx_design_third_hex',
+						'control' => blueworx_design_color_control( 'third', $s['third'], $tokens['--color-third'], __( 'Automatic', 'blueworx-labs-wordpress' ) ),
+						'help'    => __( 'Tags, charts and anything that needs one more colour. Leave it empty and one is picked to go with the main colour.', 'blueworx-labs-wordpress' ),
+					)
+				)
+				. blueworx_ds_field(
+					array(
+						'label'   => __( 'Fourth colour', 'blueworx-labs-wordpress' ),
+						'for'     => 'blueworx_design_fourth_hex',
+						'control' => blueworx_design_color_control( 'fourth', $s['fourth'], $tokens['--color-fourth'], __( 'Automatic', 'blueworx-labs-wordpress' ) ),
+						'help'    => __( 'The same, when three are not enough. Leave it empty and one is picked for you.', 'blueworx-labs-wordpress' ),
 					)
 				)
 				. blueworx_ds_field(
@@ -582,6 +599,14 @@ function blueworx_render_design_page() {
 						'label'   => __( 'Body font', 'blueworx-labs-wordpress' ),
 						'for'     => 'blueworx_design_body_font',
 						'control' => blueworx_design_select_control( 'body_font', $fonts, $s['body_font'] ),
+					)
+				)
+				. blueworx_ds_field(
+					array(
+						'label'   => __( 'Label font', 'blueworx-labs-wordpress' ),
+						'for'     => 'blueworx_design_label_font',
+						'control' => blueworx_design_select_control( 'label_font', array( '' => __( 'Same as the body font', 'blueworx-labs-wordpress' ) ) + $fonts, $s['label_font'] ),
+						'help'    => __( 'Labels and small text: tags, numbers, captions.', 'blueworx-labs-wordpress' ),
 					)
 				)
 				. blueworx_ds_field(

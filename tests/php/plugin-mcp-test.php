@@ -63,6 +63,9 @@ check( 'SureForms', blueworx_is_plugin_ability( 'sureforms/create-form' ), true 
 check( 'SureRank', blueworx_is_plugin_ability( 'surerank/get-robots-txt' ), true );
 check( 'SureCookie', blueworx_is_plugin_ability( 'surecookie/site-health' ), true );
 check( 'LatePoint', blueworx_is_plugin_ability( 'latepoint/list-bookings' ), true );
+check( 'Spectra Blocks', blueworx_is_plugin_ability( 'spectra-blocks/insert-block' ), true );
+check( 'Spectra Blocks Pro', blueworx_is_plugin_ability( 'spectra-pro/get-popups' ), true );
+check( 'Spectra Blocks Pro, by its plugin name', blueworx_is_plugin_ability( 'spectra-blocks-pro/get-settings' ), true );
 check( 'WordPress core is not ours to fence', blueworx_is_plugin_ability( 'core/get-site-info' ), false );
 
 echo "\nOnly administrators get through\n";

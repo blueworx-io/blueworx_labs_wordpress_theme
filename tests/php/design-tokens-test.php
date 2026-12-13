@@ -71,6 +71,14 @@ $named = array(
 	'--color-accent-text',
 	'--color-accent-tint',
 	'--color-on-accent',
+	'--color-third',
+	'--color-third-text',
+	'--color-third-tint',
+	'--color-on-third',
+	'--color-fourth',
+	'--color-fourth-text',
+	'--color-fourth-tint',
+	'--color-on-fourth',
 	'--color-bg',
 	'--color-surface',
 	'--color-border',
@@ -89,6 +97,7 @@ $named = array(
 	'--color-info-tint',
 	'--font-heading',
 	'--font-body',
+	'--font-label',
 	'--text-display',
 	'--text-h1',
 	'--text-h2',
@@ -162,6 +171,28 @@ $auto = blueworx_design_tokens( with( array( 'accent' => '' ) ) )['--color-accen
 check( 'empty accent is worked out', blueworx_color_normalize( $auto ), $auto );
 check( 'worked-out accent differs from primary', '#2f5bea' !== $auto, true );
 
+// The third and fourth colours: worked out when empty, like the second.
+check( 'a third colour passes through', blueworx_design_tokens( with( array( 'third' => '#0a7d5c' ) ) )['--color-third'], '#0a7d5c' );
+check( 'a fourth colour passes through', blueworx_design_tokens( with( array( 'fourth' => '#7c3aed' ) ) )['--color-fourth'], '#7c3aed' );
+$brand = array( $t['--color-primary'], $t['--color-accent'], $t['--color-third'], $t['--color-fourth'] );
+check( 'the worked-out third colour is a colour', blueworx_color_normalize( $t['--color-third'] ), $t['--color-third'] );
+check( 'the worked-out fourth colour is a colour', blueworx_color_normalize( $t['--color-fourth'] ), $t['--color-fourth'] );
+check( 'the four brand colours all differ', count( array_unique( $brand ) ), 4 );
+check( 'the third colour follows the main colour', blueworx_design_tokens( with( array( 'primary' => '#d1202f' ) ) )['--color-third'] === $t['--color-third'], false );
+check( 'the third colour has a tint', $t['--color-third-tint'], blueworx_color_mix( $t['--color-third'], '#ffffff', 0.12 ) );
+check( 'the fourth colour has a tint', $t['--color-fourth-tint'], blueworx_color_mix( $t['--color-fourth'], '#ffffff', 0.12 ) );
+$readable = array_column( blueworx_design_readability( $t ), 'label' );
+foreach ( array( 'Text on the third colour', 'Third colour as text on the background', 'Text on the fourth colour', 'Fourth colour as text on the background' ) as $pair ) {
+	check( "the report checks: $pair", in_array( $pair, $readable, true ), true );
+}
+
+// The label font follows the body font until one is picked.
+check( 'the label font is the body font by default', $t['--font-label'], $t['--font-body'] );
+check( 'the label font follows a new body font', blueworx_design_tokens( with( array( 'body_font' => 'serif' ) ) )['--font-label'], blueworx_design_tokens( with( array( 'body_font' => 'serif' ) ) )['--font-body'] );
+$mono = blueworx_design_tokens( with( array( 'label_font' => 'jetbrains-mono' ) ) );
+check( 'a chosen label font is used', 0 === strpos( $mono['--font-label'], '"JetBrains Mono"' ), true );
+check( 'a chosen label font leaves the body alone', 0 === strpos( $mono['--font-body'], '"Inter"' ), true );
+
 $looks = array(
 	'defaults' => array(),
 	'yellow'   => array( 'primary' => '#f5d90a' ),
@@ -203,6 +234,10 @@ check( 'css carries the primary', false !== strpos( $css, '--color-primary:#2f5b
 
 check( 'only the chosen fonts load', substr_count( blueworx_design_font_face_css( blueworx_design_defaults() ), '@font-face' ), 6 );
 check( 'one font for both loads once', substr_count( blueworx_design_font_face_css( with( array( 'body_font' => 'sora' ) ) ), '@font-face' ), 3 );
+$mono_faces = blueworx_design_font_face_css( with( array( 'label_font' => 'jetbrains-mono' ) ) );
+check( 'a chosen label font loads too', substr_count( $mono_faces, '@font-face' ), 9 );
+check( 'the label font loads from the theme', false !== strpos( $mono_faces, 'assets/fonts/jetbrains-mono-500.woff2' ), true );
+check( 'a label font that is the heading font loads once', substr_count( blueworx_design_font_face_css( with( array( 'label_font' => 'sora' ) ) ), '@font-face' ), 6 );
 check(
 	'device fonts load nothing',
 	blueworx_design_font_face_css(
