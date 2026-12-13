@@ -125,6 +125,15 @@ add_action(
 			return;
 		}
 
+		// The pages the form test makes, taken away on reset and before they are made again.
+		$bw_remove_pages = static function () {
+			foreach ( array( 'bw-form-page', 'bw-plain-page' ) as $slug ) {
+				foreach ( get_posts( array( 'name' => $slug, 'post_type' => 'page', 'post_status' => 'any', 'numberposts' => -1 ) ) as $old ) {
+					wp_delete_post( $old->ID, true );
+				}
+			}
+		};
+
 		if ( 'reset' === $_GET['bw_fake_plugins_probe'] ) {
 			delete_option( 'blueworx_cache_setup_applied' );
 			delete_option( 'bw_fake_breeze_calls' );
@@ -132,18 +141,13 @@ add_action(
 			update_option( 'breeze_basic_settings', array( 'breeze-active' => '0', 'breeze-lazy-load' => '1' ) );
 			delete_option( 'breeze_varnish_cache' );
 			delete_option( 'breeze_advanced_settings' );
+			$bw_remove_pages();
 			wp_send_json( array( 'reset' => true ) );
-		}
-
-		// Pages these probes make are made fresh each time, so a slug is never taken.
-		foreach ( array( 'bw-form-page', 'bw-plain-page' ) as $slug ) {
-			foreach ( get_posts( array( 'name' => $slug, 'post_type' => 'page', 'post_status' => 'any', 'numberposts' => -1 ) ) as $old ) {
-				wp_delete_post( $old->ID, true );
-			}
 		}
 
 		// A page that holds a SureForms form block, and a plain one.
 		if ( 'seed_pages' === $_GET['bw_fake_plugins_probe'] ) {
+			$bw_remove_pages();
 			$form  = wp_insert_post( array( 'post_title' => 'BW Form Page', 'post_name' => 'bw-form-page', 'post_status' => 'publish', 'post_type' => 'page', 'post_content' => "<!-- wp:paragraph --><p>Write to us</p><!-- /wp:paragraph -->
 <!-- wp:srfm/form {\"id\":1} /-->" ) );
 			$plain = wp_insert_post( array( 'post_title' => 'BW Plain Page', 'post_name' => 'bw-plain-page', 'post_status' => 'publish', 'post_type' => 'page', 'post_content' => '<!-- wp:paragraph --><p>Hello</p><!-- /wp:paragraph -->' ) );

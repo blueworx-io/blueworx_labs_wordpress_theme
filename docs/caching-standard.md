@@ -28,7 +28,8 @@ A page is **never kept** when it:
 
 - is for somebody signed in, or someone with a cart, comment, password or session cookie;
 - is a SureCart **checkout, cart, account (dashboard) or order-confirmation** page;
-- holds a **SureForms** form, a **LatePoint** form, or a SureCart checkout or
+- holds a **SureForms** form, a **LatePoint** form, a SureCart saved form
+  (`[sc_form]` or the SureCart form block), or a SureCart checkout or
   account block. These pages carry a one-time security token (a nonce) inside the
   page. A kept copy holds a token that stops working after twelve hours or so, and
   the next visitor's form fails. SureForms says the same in its own guide to
@@ -52,7 +53,7 @@ site at a time.
 | Basic | Desktop and mobile cache | On | Both are kept. |
 | Basic | Cache lifespan (`breeze-b-ttl`) | 1440 minutes (a day) | Changes empty the cache anyway; a day is the back-stop. |
 | Basic | "Cache for signed-in roles" (`breeze-disable-admin`) | Off for **every** role | Someone signed in sees their own admin bar, cart and account. |
-| Advanced | Never cache these URLs (`breeze-exclude-urls`) | The SureCart checkout, cart, account and order pages, as `page-address/(.*)` | Breeze does not know SureCart, only WooCommerce and a few others. |
+| Advanced | Never cache these URLs (`breeze-exclude-urls`) | The SureCart checkout, cart, account and order pages, each by its full address followed by `/(.*)`, e.g. `https://example.com/checkout/(.*)` | Breeze does not know SureCart, only WooCommerce and a few others. The full address means `/checkout/` and what is under it are covered, but `/checkout-guide/` and `/blog/checkout/` stay cached. |
 | Varnish | Auto purge Varnish (`auto-purge-varnish`) | On | When Breeze clears, Varnish clears too. |
 | Varnish | Server address | `127.0.0.1` unless already set | Where Cloudways Varnish listens. |
 
@@ -68,7 +69,7 @@ somebody changed them (and clears the cache, as Breeze does when it is saved):
 - every SureCart personal page is on the never-cache list. A SureCart page added
   or moved later is picked up.
 
-Any other Breeze setting changed by hand stays as it was, until the standard
+Only those two are repaired: a lifetime, mobile cache or lazy-load choice made by hand is never reset. Any other Breeze setting changed by hand stays as it was, until the standard
 itself changes. When it does, its version number goes up in
 `blueworx_cache_setup_version()` and the new standard is applied once to every site.
 

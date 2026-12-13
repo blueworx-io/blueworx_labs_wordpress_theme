@@ -35,7 +35,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 function blueworx_cache_never_block_starts() {
 	return (array) apply_filters(
 		'blueworx_cache_never_blocks',
-		array( 'srfm/', 'surecart/checkout', 'surecart/dashboard', 'surecart/customer', 'surecart/order' )
+		array( 'srfm/', 'surecart/checkout', 'surecart/form', 'surecart/dashboard', 'surecart/customer', 'surecart/order' )
 	);
 }
 
@@ -45,7 +45,7 @@ function blueworx_cache_never_block_starts() {
  * @return string[] Name starts, e.g. 'latepoint'.
  */
 function blueworx_cache_never_shortcode_starts() {
-	return (array) apply_filters( 'blueworx_cache_never_shortcodes', array( 'sureforms', 'latepoint' ) );
+	return (array) apply_filters( 'blueworx_cache_never_shortcodes', array( 'sureforms', 'latepoint', 'sc_form', 'sc_checkout', 'sc_customer' ) );
 }
 
 /**

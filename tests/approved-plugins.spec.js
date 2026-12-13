@@ -144,8 +144,10 @@ test.describe('Approved plugins', () => {
     await page.goto('/wp-admin/index.php');
     let state = await probe(page);
     // The checkout, account and order pages the test site's store set-up made (tests/global-setup.js).
+    // By full address, so /checkout-fixture/ cannot catch a page that only starts the same.
+    const never = (slug) => expect.stringMatching(new RegExp(`^https?://[^/]+/${slug}/\\(\\.\\*\\)$`));
     expect(state.breeze_advanced['breeze-exclude-urls']).toEqual(
-      expect.arrayContaining(['checkout-fixture/(.*)', 'dashboard-fixture/(.*)', 'thanks-fixture/(.*)'])
+      expect.arrayContaining([never('checkout-fixture'), never('dashboard-fixture'), never('thanks-fixture')])
     );
     const calls = state.breeze_calls.length;
 
@@ -153,7 +155,7 @@ test.describe('Approved plugins', () => {
     await page.request.get('/?bw_fake_plugins_probe=drift');
     await page.goto('/wp-admin/index.php');
     state = await probe(page);
-    expect(state.breeze_advanced['breeze-exclude-urls']).toContain('checkout-fixture/(.*)');
+    expect(state.breeze_advanced['breeze-exclude-urls']).toEqual(expect.arrayContaining([never('checkout-fixture')]));
     expect(Object.values(state.breeze_basic['breeze-disable-admin']).every((v) => v === 0)).toBe(true);
     expect(state.breeze_calls.length).toBeGreaterThan(calls);
 
@@ -173,7 +175,7 @@ test.describe('Approved plugins', () => {
       expect(form.ok()).toBe(true);
       const formControl = form.headers()['cache-control'] || '';
       expect(formControl).toMatch(/no-cache/);
-      expect(formControl).not.toMatch(/public/);
+      expect(formControl).not.toMatch(/\bpublic\b/);
 
       const plain = await guest.get('/bw-plain-page/');
       expect(plain.ok()).toBe(true);

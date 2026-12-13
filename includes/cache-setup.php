@@ -83,6 +83,29 @@ function blueworx_breeze_standard_basic( $current, $roles ) {
 }
 
 /**
+ * Breeze's page cache settings with only the signed-in rule put back.
+ *
+ * For repairing drift: a lifetime, mobile cache or lazy-load choice somebody made
+ * on purpose is not touched.
+ *
+ * @param mixed $current Saved breeze_basic_settings.
+ * @param array $roles   Every role slug on the site.
+ * @return array Settings to save.
+ */
+function blueworx_breeze_safe_basic( $current, $roles ) {
+	$current   = is_array( $current ) ? $current : array();
+	$signed_in = array();
+
+	foreach ( (array) $roles as $role ) {
+		$signed_in[ (string) $role ] = 0;
+	}
+
+	$current['breeze-disable-admin'] = $signed_in;
+
+	return $current;
+}
+
+/**
  * Breeze's Varnish settings with the standard laid over them.
  *
  * Cloudways puts Varnish in front of every site. When Breeze clears its cache
@@ -104,26 +127,37 @@ function blueworx_breeze_standard_varnish( $current ) {
 /**
  * Breeze never-cache entries for the SureCart pages that belong to one person.
  *
- * Breeze keeps a page by its address, so these are listed by address, written
- * the way Breeze stores its "never cache these URLs" list: no leading slash,
- * and a (.*) on the end so the page and anything under it are covered.
+ * Breeze compares these with the whole address of the request, and a rule with
+ * (.*) on the end matches that text anywhere in it. So each page is listed by its
+ * full address, ending in /(.*): the page and everything under it are covered,
+ * and nothing else (/checkout/ does not catch /checkout-guide/ or /blog/checkout/).
+ * A page on plain permalinks (?page_id=7) is listed as it is, for an exact match.
  *
- * @param int[] $page_ids Page IDs of the checkout, cart, account and order pages.
- * @param array $paths    Address path of each page, keyed by page ID, e.g. '/checkout/'.
+ * @param int[]    $page_ids Page IDs of the checkout, cart, account and order pages.
+ * @param string[] $links    Full address of each page, keyed by page ID.
  * @return string[] Breeze never-cache entries.
  */
-function blueworx_cache_never_urls( $page_ids, $paths ) {
+function blueworx_cache_never_urls( $page_ids, $links ) {
 	$urls = array();
 
 	foreach ( (array) $page_ids as $id ) {
-		$path = isset( $paths[ $id ] ) ? trim( (string) $paths[ $id ], '/' ) : '';
+		$link = isset( $links[ $id ] ) ? trim( (string) $links[ $id ] ) : '';
 
-		// A page on the home address would list the whole site.
-		if ( '' === $path || false !== strpos( $path, '(' ) || false !== strpos( $path, '*' ) ) {
+		if ( '' === $link || false !== strpos( $link, '(' ) || false !== strpos( $link, '*' ) ) {
 			continue;
 		}
 
-		$urls[] = $path . '/(.*)';
+		if ( false !== strpos( $link, '?' ) ) {
+			$urls[] = $link;
+			continue;
+		}
+
+		// Whatever follows the host. A page on the home address would list the whole site.
+		$path = trim( (string) preg_replace( '#^[a-z][a-z0-9+.-]*://[^/]*#i', '', $link ), '/' );
+
+		if ( '' !== $path ) {
+			$urls[] = rtrim( $link, '/' ) . '/(.*)';
+		}
 	}
 
 	return array_values( array_unique( $urls ) );
@@ -155,17 +189,17 @@ function blueworx_cache_never_page_ids() {
  */
 function blueworx_cache_never_site_urls() {
 	$ids   = blueworx_cache_never_page_ids();
-	$paths = array();
+	$links = array();
 
 	foreach ( $ids as $id ) {
 		$link = get_permalink( $id );
 
 		if ( $link ) {
-			$paths[ $id ] = (string) wp_parse_url( $link, PHP_URL_PATH );
+			$links[ $id ] = (string) $link;
 		}
 	}
 
-	return blueworx_cache_never_urls( $ids, $paths );
+	return blueworx_cache_never_urls( $ids, $links );
 }
 
 /**
@@ -174,14 +208,14 @@ function blueworx_cache_never_site_urls() {
  * What somebody already listed is kept; ours is added once.
  *
  * @param mixed    $current Saved breeze_advanced_settings.
- * @param string[] $never   Entries from blueworx_cache_never_urls().
+ * @param string[] $entries Entries from blueworx_cache_never_urls().
  * @return array Settings to save.
  */
-function blueworx_breeze_standard_advanced( $current, $never ) {
+function blueworx_breeze_standard_advanced( $current, $entries ) {
 	$current = is_array( $current ) ? $current : array();
 	$list    = isset( $current['breeze-exclude-urls'] ) ? array_values( array_filter( array_map( 'strval', (array) $current['breeze-exclude-urls'] ) ) ) : array();
 
-	$current['breeze-exclude-urls'] = array_values( array_unique( array_merge( $list, array_map( 'strval', (array) $never ) ) ) );
+	$current['breeze-exclude-urls'] = array_values( array_unique( array_merge( $list, array_map( 'strval', $entries ) ) ) );
 
 	return $current;
 }
@@ -196,10 +230,10 @@ function blueworx_breeze_standard_advanced( $current, $never ) {
  * @param mixed    $basic    Saved breeze_basic_settings.
  * @param mixed    $advanced Saved breeze_advanced_settings.
  * @param string[] $roles    Every role slug on the site.
- * @param string[] $never    Entries from blueworx_cache_never_urls().
+ * @param string[] $entries  Entries from blueworx_cache_never_urls().
  * @return bool True when one is off the standard.
  */
-function blueworx_cache_safety_drifted( $basic, $advanced, $roles, $never ) {
+function blueworx_cache_safety_drifted( $basic, $advanced, $roles, $entries ) {
 	$basic = is_array( $basic ) ? $basic : array();
 	$kept  = isset( $basic['breeze-disable-admin'] ) && is_array( $basic['breeze-disable-admin'] ) ? $basic['breeze-disable-admin'] : array();
 
@@ -211,7 +245,7 @@ function blueworx_cache_safety_drifted( $basic, $advanced, $roles, $never ) {
 
 	$have = is_array( $advanced ) && isset( $advanced['breeze-exclude-urls'] ) ? (array) $advanced['breeze-exclude-urls'] : array();
 
-	return array() !== array_diff( (array) $never, $have );
+	return array() !== array_diff( (array) $entries, $have );
 }
 
 /**
@@ -326,17 +360,17 @@ function blueworx_keep_cache_safe() {
 		return;
 	}
 
-	$roles = function_exists( 'breeze_all_wp_user_roles' ) ? breeze_all_wp_user_roles() : array_keys( wp_roles()->get_names() );
-	$never = blueworx_cache_never_site_urls();
-	$basic = get_option( 'breeze_basic_settings', array() );
-	$adv   = get_option( 'breeze_advanced_settings', array() );
+	$roles   = function_exists( 'breeze_all_wp_user_roles' ) ? breeze_all_wp_user_roles() : array_keys( wp_roles()->get_names() );
+	$entries = blueworx_cache_never_site_urls();
+	$basic   = get_option( 'breeze_basic_settings', array() );
+	$adv     = get_option( 'breeze_advanced_settings', array() );
 
-	if ( ! blueworx_cache_safety_drifted( $basic, $adv, $roles, $never ) ) {
+	if ( ! blueworx_cache_safety_drifted( $basic, $adv, $roles, $entries ) ) {
 		return;
 	}
 
-	update_option( 'breeze_basic_settings', blueworx_breeze_standard_basic( $basic, $roles ) );
-	update_option( 'breeze_advanced_settings', blueworx_breeze_standard_advanced( $adv, $never ) );
+	update_option( 'breeze_basic_settings', blueworx_breeze_safe_basic( $basic, $roles ) );
+	update_option( 'breeze_advanced_settings', blueworx_breeze_standard_advanced( $adv, $entries ) );
 	blueworx_breeze_rebuild( false );
 }
 
