@@ -101,7 +101,7 @@ function blueworx_get_feature_definitions() {
 		),
 		'plugin_mcp'            => array(
 			'label'       => __( 'AI access to plugins', 'blueworx-labs-wordpress' ),
-			'description' => __( 'Keeps the MCP settings of SureCart, SureForms, SureRank, SureCookie and LatePoint switched on, so an AI agent can work in those parts of the site too. Administrators only: everyone else is turned away, whatever the plugin allows.', 'blueworx-labs-wordpress' ),
+			'description' => __( 'Keeps the abilities of SureCart, SureForms, SureRank, SureCookie and LatePoint switched on, so Claude can work in those parts of the site too, through the Claude connection. Administrators only: everyone else is turned away, whatever the plugin allows.', 'blueworx-labs-wordpress' ),
 			'section'     => 'security',
 			'detail'      => null,
 			'guide'       => false,

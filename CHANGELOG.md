@@ -8,6 +8,17 @@ Versions 1.x were the BlueWorx Labs | WordPress Enhancements plugin. Their
 history is in the plugin's own repository,
 [blueworx-io/blueworx_labs_wordpress](https://github.com/blueworx-io/blueworx_labs_wordpress/blob/main/CHANGELOG.md).
 
+## [2.40.0] - 2026-12-13
+
+### Added
+- One shared place for every saved key (Klaviyo, the SureCart webhook secret, single sign-on, PageSpeed and the product feed). A key set in wp-config.php always wins and cannot be changed or removed from the dashboard. Otherwise it is saved as a site setting that is not loaded on every page. Keys saved before keep working.
+- The single sign-on client secret can now be set in wp-config.php with a BLUEWORX_SSO_CLIENT_SECRET line, like the other keys.
+- Key boxes show only the last few characters of a saved key. Leave a box empty to keep the key, or tick the box to remove it. The single sign-on and PageSpeed screens now have the remove tick box too.
+- Every delete an AI tool makes through a plugin's own abilities (SureCart, SureForms, LatePoint and the rest) now shows in the Claude changelog, with who, which session and what was deleted.
+
+### Removed
+- The theme no longer switches on the MCP servers of SureForms, SureRank and LatePoint. Claude reaches the site through the Claude connection only. The abilities of those plugins stay available there, for administrators only.
+
 ## [2.39.0] - 2026-12-13
 
 ### Added

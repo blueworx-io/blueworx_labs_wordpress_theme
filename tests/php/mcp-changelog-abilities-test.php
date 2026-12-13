@@ -1,0 +1,150 @@
+<?php
+/**
+ * Connect Claude changelog: a delete made through a plugin's ability is recorded.
+ *
+ * WordPress runs an ability between two hooks. These checks drive those hooks
+ * the way the abilities API does and look at what reaches the changelog: a
+ * delete made inside Claude's connection is written down (worked or failed),
+ * a read or an edit is not, and a person using the same ability from the
+ * dashboard is not logged as Claude.
+ *
+ * Run with: php tests/php/mcp-changelog-abilities-test.php
+ *
+ * @package BlueWorxLabs
+ */
+
+// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals
+// phpcs:disable Squiz.Commenting.FunctionComment.Missing -- Test stubs mirror core signatures.
+
+require __DIR__ . '/stubs.php';
+
+$GLOBALS['rows']  = array();
+$GLOBALS['hooks'] = array();
+
+function add_action( $hook, $callback, $priority = 10, $args = 1 ) {
+	$GLOBALS['hooks'][ $hook ] = $callback;
+	return true;
+}
+function blueworx_mcp_is_secret_key( $key ) {
+	return 1 === preg_match( '/secret|token|password/i', (string) $key );
+}
+function blueworx_mcp_changelog_cut( $text, $bytes ) {
+	return substr( (string) $text, 0, $bytes );
+}
+function blueworx_mcp_changelog_record( $row ) {
+	$GLOBALS['rows'][] = $row;
+}
+
+/**
+ * A stand-in for WP_Ability: only what the hooks read.
+ */
+class Fake_Ability {
+	/**
+	 * Meta.
+	 *
+	 * @var array
+	 */
+	private $meta;
+
+	/**
+	 * @param array $meta Meta.
+	 */
+	public function __construct( $meta = array() ) {
+		$this->meta = $meta;
+	}
+
+	/**
+	 * @return array
+	 */
+	public function get_meta() {
+		return $this->meta;
+	}
+}
+
+require __DIR__ . '/../../includes/mcp/changelog-abilities.php';
+
+/**
+ * Runs an ability through the two hooks, as WordPress does.
+ *
+ * @param string $name    Name.
+ * @param mixed  $input   Input.
+ * @param bool   $finish  Whether it finishes (false: it errored, no after hook).
+ * @param array  $meta    Meta.
+ * @return void
+ */
+function run_ability( $name, $input, $finish = true, $meta = array() ) {
+	$ability = new Fake_Ability( $meta );
+	call_user_func( $GLOBALS['hooks']['wp_before_execute_ability'], $name, $input, $ability );
+
+	if ( $finish ) {
+		call_user_func( $GLOBALS['hooks']['wp_after_execute_ability'], $name, $input, array( 'deleted' => true ), $ability );
+	}
+}
+
+echo "The hooks are registered\n";
+check( 'before an ability runs', isset( $GLOBALS['hooks']['wp_before_execute_ability'] ), true );
+check( 'after an ability runs', isset( $GLOBALS['hooks']['wp_after_execute_ability'] ), true );
+
+echo "\nWhich abilities delete\n";
+check( 'one named delete', blueworx_mcp_changelog_ability_is_delete( 'surecart/delete-product' ), true );
+check( 'one named remove', blueworx_mcp_changelog_ability_is_delete( 'latepoint/remove-booking' ), true );
+check( 'one named trash', blueworx_mcp_changelog_ability_is_delete( 'sureforms/trash-form' ), true );
+check( 'one that says it is destructive', blueworx_mcp_changelog_ability_is_delete( 'surerank/reset-things', new Fake_Ability( array( 'annotations' => array( 'destructive' => true ) ) ) ), true );
+check( 'one that says so the connection way', blueworx_mcp_changelog_ability_is_delete( 'x/reset', new Fake_Ability( array( 'annotations' => array( 'destructiveHint' => true ) ) ) ), true );
+check( 'a read is not a delete', blueworx_mcp_changelog_ability_is_delete( 'surecart/list-products' ), false );
+check( 'an update is not a delete', blueworx_mcp_changelog_ability_is_delete( 'surecart/update-product' ), false );
+check( 'a read-only ability is never a delete, whatever its name says', blueworx_mcp_changelog_ability_is_delete( 'x/delete-preview', new Fake_Ability( array( 'annotations' => array( 'readonly' => true ) ) ) ), false );
+check( 'a word that only contains the verb is not one', blueworx_mcp_changelog_ability_is_delete( 'x/undeleted-count' ), false );
+
+echo "\nNot inside Claude's connection: nothing is recorded\n";
+run_ability( 'surecart/delete-product', array( 'id' => 'prod_1' ) );
+check( 'a person using the ability from the dashboard', $GLOBALS['rows'], array() );
+
+echo "\nInside Claude's connection\n";
+$grant = array(
+	'user_id'     => 3,
+	'grant_id'    => 'g1',
+	'client_name' => 'Claude',
+);
+blueworx_mcp_changelog_ability_grant( $grant );
+blueworx_mcp_changelog_ability_state( 'reset' );
+
+run_ability( 'surecart/delete-product', array( 'id' => 'prod_1' ) );
+check( 'a delete is recorded', count( $GLOBALS['rows'] ), 1 );
+$row = $GLOBALS['rows'][0];
+check( 'as a delete', $row['kind'], 'delete' );
+check( 'under the session that made it', $row['grant']['grant_id'], 'g1' );
+check( 'that worked', $row['outcome'], 'worked' );
+check( 'and says what it was done to', $row['target'], 'Ability surecart/delete-product (id prod_1)' );
+check( 'with what it was asked and what it answered', array( $row['before']['input'], $row['after']['result'] ), array( array( 'id' => 'prod_1' ), array( 'deleted' => true ) ) );
+
+$GLOBALS['rows'] = array();
+run_ability( 'surecart/list-products', array() );
+run_ability( 'surecart/update-product', array( 'id' => 'prod_1' ) );
+check( 'a read and an edit are not recorded here', $GLOBALS['rows'], array() );
+
+run_ability( 'latepoint/delete-booking', array( 'id' => 9 ), false );
+check( 'a delete that never finished is not recorded yet', $GLOBALS['rows'], array() );
+check( 'it is written down as failed when the call ends', blueworx_mcp_changelog_ability_flush_failed(), 1 );
+check( 'with the outcome failed', array( $GLOBALS['rows'][0]['outcome'], $GLOBALS['rows'][0]['kind'] ), array( 'failed', 'delete' ) );
+check( 'and nothing is written twice', blueworx_mcp_changelog_ability_flush_failed(), 0 );
+
+echo "\nA key in the input is not written down\n";
+$GLOBALS['rows'] = array();
+run_ability( 'surecart/delete-webhook', array( 'id' => 'wh_1' ) );
+check( 'the target never shows a secret field', false === strpos( $GLOBALS['rows'][0]['target'], 'secret' ), true );
+check( 'a target with no id is just the ability', blueworx_mcp_changelog_ability_target( 'x/delete-all', array( 'api_secret' => 'zzz' ) ), 'Ability x/delete-all' );
+
+echo "\nThe tool's own record is not doubled\n";
+blueworx_mcp_changelog_ability_state( 'reset' );
+$GLOBALS['rows'] = array();
+run_ability( 'surecart/delete-product', array( 'id' => 'prod_2' ) );
+$rows = blueworx_mcp_changelog_ability_state( 'logged' );
+check( 'one row came from the ability', $rows, 1 );
+check( 'site_request on the abilities route is covered', blueworx_mcp_changelog_ability_covers_tool( 'site_request', array( 'path' => '/wp-abilities/v1/abilities/surecart/delete-product/run' ), $rows ), true );
+check( 'site_request on another route is not', blueworx_mcp_changelog_ability_covers_tool( 'site_request', array( 'path' => '/wp/v2/pages/4' ), $rows ), false );
+check( 'another tool is not', blueworx_mcp_changelog_ability_covers_tool( 'trash_content', array(), $rows ), false );
+check( 'with no ability row nothing is covered', blueworx_mcp_changelog_ability_covers_tool( 'site_request', array( 'path' => '/wp-abilities/v1/x' ), 0 ), false );
+check( 'the count starts again', blueworx_mcp_changelog_ability_state( 'logged' ), 0 );
+
+finish();

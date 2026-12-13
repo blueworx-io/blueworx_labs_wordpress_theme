@@ -1,18 +1,23 @@
 <?php
 /**
- * Switches on the approved plugins' own MCP settings, for administrators only.
+ * Switches on the approved plugins' abilities, for administrators only.
  *
- * AI agents reach the site through MCP, never the browser. Several approved
- * plugins ship their own abilities (the WordPress Abilities API) and MCP server,
- * each behind switches that are off by default or easy to switch off. This keeps
- * them on, so an agent can work in every part of the site:
+ * AI agents reach the site through the theme's own Claude connection
+ * (includes/mcp/), which can run the plugins' abilities (the WordPress
+ * Abilities API). Several approved plugins keep those abilities behind
+ * switches that are off by default or easy to switch off. This keeps them on,
+ * so an agent can work in every part of the site:
  *
  * - SureCart:   abilities, edit and delete abilities (WordPress options).
- * - SureForms:  abilities, edit, delete and its MCP server (WordPress options).
- * - SureRank:   abilities and MCP server (the plugin's filters).
+ * - SureForms:  abilities, edit and delete abilities (WordPress options).
+ * - SureRank:   abilities (the plugin's filter).
  * - SureCookie: abilities (the plugin's filter).
- * - LatePoint:  abilities, edit, delete and its MCP server (LatePoint's own
+ * - LatePoint:  abilities, edit and delete abilities (LatePoint's own
  *               settings table, written once when found off).
+ *
+ * The plugins' own MCP servers (SureForms, SureRank, LatePoint) are NOT
+ * switched on: the theme's Claude connection is the only way in, and the MCP
+ * Adapter plugin that would serve them is not approved.
  *
  * Breeze and Object Cache Pro have no MCP settings. Spectra's AI > MCP Server
  * screen is not in any version on WordPress.org, so it cannot be switched here
@@ -20,8 +25,6 @@
  *
  * Administrators only: every one of these plugins' abilities also requires
  * manage_options, on top of whatever the plugin itself checks.
- *
- * The theme's own Connect Claude server is separate (includes/mcp/).
  *
  * @package BlueWorxLabs
  */
@@ -44,7 +47,6 @@ function blueworx_plugin_mcp_option_switches() {
 		'srfm_abilities_api',
 		'srfm_abilities_api_edit',
 		'srfm_abilities_api_delete',
-		'srfm_mcp_server',
 	);
 }
 
@@ -56,7 +58,6 @@ function blueworx_plugin_mcp_option_switches() {
 function blueworx_plugin_mcp_filter_switches() {
 	return array(
 		'surerank_abilities_api_enabled',
-		'surerank_mcp_server_enabled',
 		'surecookie_abilities_api_enabled',
 	);
 }
@@ -67,19 +68,19 @@ function blueworx_plugin_mcp_filter_switches() {
  * @return array Setting names.
  */
 function blueworx_plugin_mcp_latepoint_settings() {
-	return array( 'latepoint_abilities_api', 'latepoint_abilities_api_edit', 'latepoint_abilities_api_delete', 'latepoint_mcp_server' );
+	return array( 'latepoint_abilities_api', 'latepoint_abilities_api_edit', 'latepoint_abilities_api_delete' );
 }
 
 /**
  * SureForms' grouped copy of its switches, which its settings screen reads.
  *
  * @param mixed $value Saved srfm_mcp_settings_options.
- * @return array The same, with all four switches on.
+ * @return array The same, with the three abilities switches on.
  */
 function blueworx_plugin_mcp_sureforms_grouped( $value ) {
 	$value = is_array( $value ) ? $value : array();
 
-	foreach ( array( 'srfm_abilities_api', 'srfm_abilities_api_edit', 'srfm_abilities_api_delete', 'srfm_mcp_server' ) as $key ) {
+	foreach ( array( 'srfm_abilities_api', 'srfm_abilities_api_edit', 'srfm_abilities_api_delete' ) as $key ) {
 		$value[ $key ] = true;
 	}
 
