@@ -148,6 +148,20 @@ check(
 check( 'text that cannot be checked by field name is not kept', blueworx_mcp_changelog_ability_plain( 'secret-token-abc' ), '[text not shown]' );
 
 /**
+ * An answer that encodes to the single value true.
+ */
+class Fake_True implements JsonSerializable {
+	/**
+	 * The one value.
+	 *
+	 * @return mixed
+	 */
+	public function jsonSerialize(): mixed {
+		return true;
+	}
+}
+
+/**
  * An answer that cannot be turned into text.
  */
 class Fake_Unreadable implements JsonSerializable {
@@ -191,6 +205,27 @@ check(
 	),
 	array( 'id' => 7 )
 );
+check(
+	'an id that looks like a key is not kept',
+	blueworx_mcp_changelog_ability_plain(
+		array(
+			'id'   => 'sk-live-abcdef123456',
+			'slug' => 'whsec_abcdef123456',
+		)
+	),
+	array()
+);
+check( 'a long free-text id is not kept', blueworx_mcp_changelog_ability_plain( array( 'id' => str_repeat( 'a', 90 ) ) ), array() );
+check( 'a plain id is', blueworx_mcp_changelog_ability_plain( array( 'id' => 'prod_9Zk' ) ), array( 'id' => 'prod_9Zk' ) );
+check( 'and a number', blueworx_mcp_changelog_ability_plain( array( 'id' => 12 ) ), array( 'id' => 12 ) );
+
+$GLOBALS['rows'] = array();
+run_ability( 'surecart/delete-product', array( 'id' => 'sk-live-abcdef123456' ) );
+check( 'the target does not show a key passed as an id', $GLOBALS['rows'][0]['target'], 'Ability surecart/delete-product' );
+
+$GLOBALS['rows'] = array();
+run_ability( 'surecart/delete-product', array( 'id' => 3 ), true, array(), new Fake_True() );
+check( 'an answer that encodes to a single true is a success', array( $GLOBALS['rows'][0]['outcome'], $GLOBALS['rows'][0]['action'] ), array( 'worked', 'deleted' ) );
 blueworx_mcp_changelog_ability_grant( false );
 $GLOBALS['rows'] = array();
 
