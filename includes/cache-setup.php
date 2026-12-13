@@ -129,12 +129,19 @@ function blueworx_breeze_standard_varnish( $current ) {
  *
  * Breeze compares these with the whole address of the request. A rule that ends
  * in (.*) is not safe: Breeze also reads it as "starts with the text before the
- * slash", so /checkout/(.*) would catch /checkout-guide/. So each page is listed
- * by its full address in three rules, none of them ending in (.*) after a slash:
+ * slash", so /checkout/(.*) would catch /checkout-guide/. Nothing here ends that way.
+ *
+ * A site whose addresses end in a slash (the usual) lists each page in three rules:
  *
  * - the address itself, matched whole (Breeze ignores a trailing slash);
  * - the address with a query string, https://example.com/checkout/?(.*);
  * - anything under it, https://example.com/checkout/(.*)/ (pages end in a slash).
+ *
+ * A site whose addresses do not end in a slash lists one rule, a pattern that
+ * starts at the host, so it holds only the page, a query string on it, and what is
+ * under it: //example.com/checkout(/|[?]|$). Breeze reads a rule that starts with
+ * a slash as a pattern. No backslash is used, so Breeze's own settings screen
+ * does not change it when it saves.
  *
  * Nothing else is caught: not /checkout-guide/, not /blog/checkout/.
  * A page on plain permalinks (?page_id=7) is listed as it is, for an exact match.
@@ -161,44 +168,28 @@ function blueworx_cache_never_urls( $page_ids, $links ) {
 		// Whatever follows the host. A page on the home address would list the whole site.
 		$path = trim( (string) preg_replace( '#^[a-z][a-z0-9+.-]*://[^/]*#i', '', $link ), '/' );
 
-		if ( '' !== $path ) {
-			$base   = rtrim( $link, '/' ) . '/';
-			$urls[] = $base;
-			$urls[] = $base . '?(.*)';
-			$urls[] = $base . '(.*)/';
+		if ( '' === $path ) {
+			continue;
+		}
+
+		if ( '/' === substr( $link, -1 ) ) {
+			$urls[] = $link;
+			$urls[] = $link . '?(.*)';
+			$urls[] = $link . '(.*)/';
+			continue;
+		}
+
+		// Only plain characters are put into a pattern; anything else is listed whole.
+		$bare = preg_replace( '#^[a-z][a-z0-9+.-]*:#i', '', $link );
+
+		if ( preg_match( '#^//[A-Za-z0-9.:-]+/[A-Za-z0-9._~%/-]+$#', (string) $bare ) ) {
+			$urls[] = $bare . '(/|[?]|$)';
+		} else {
+			$urls[] = $link;
 		}
 	}
 
 	return array_values( array_unique( $urls ) );
-}
-
-/**
- * The rules earlier versions wrote for the same pages, which are now replaced.
- *
- * Both ended in /(.*), which Breeze reads as a plain "starts with": the first,
- * without an address (checkout/(.*)), also caught /blog/checkout/, and the second
- * caught /checkout-guide/.
- *
- * @param int[]    $page_ids Page IDs of the checkout, cart, account and order pages.
- * @param string[] $links    Full address of each page, keyed by page ID.
- * @return string[] Entries to take out of Breeze's list.
- */
-function blueworx_cache_never_old_urls( $page_ids, $links ) {
-	$old = array();
-
-	foreach ( (array) $page_ids as $id ) {
-		$link = isset( $links[ $id ] ) ? trim( (string) $links[ $id ] ) : '';
-		$path = trim( (string) preg_replace( '#^[a-z][a-z0-9+.-]*://[^/]*#i', '', $link ), '/' );
-
-		if ( '' === $link || '' === $path || false !== strpos( $link, '?' ) ) {
-			continue;
-		}
-
-		$old[] = $path . '/(.*)';
-		$old[] = rtrim( $link, '/' ) . '/(.*)';
-	}
-
-	return array_values( array_unique( $old ) );
 }
 
 /**
@@ -232,14 +223,33 @@ function blueworx_cache_never_site_urls() {
 }
 
 /**
- * Rules earlier versions wrote for this site's personal pages.
- *
- * @return string[] Entries to take out of Breeze's list.
+ * Option holding the never-cache rules the theme has written into Breeze, so a
+ * page that moves does not leave its old rule behind and nobody else's is touched.
  */
-function blueworx_cache_never_site_old_urls() {
-	$ids = blueworx_cache_never_page_ids();
+const BLUEWORX_CACHE_NEVER_WRITTEN_OPTION = 'blueworx_cache_never_written';
 
-	return blueworx_cache_never_old_urls( $ids, blueworx_cache_never_site_links( $ids ) );
+/**
+ * Rules the theme wrote earlier that it no longer wants.
+ *
+ * @param mixed    $written Saved BLUEWORX_CACHE_NEVER_WRITTEN_OPTION.
+ * @param string[] $entries Entries it wants now.
+ * @return string[] Entries to take out.
+ */
+function blueworx_cache_never_stale( $written, $entries ) {
+	return array_values( array_diff( array_map( 'strval', (array) $written ), array_map( 'strval', (array) $entries ) ) );
+}
+
+/**
+ * Puts the never-cache rules into Breeze, taking out the theme's own stale ones.
+ *
+ * @param string[] $entries Entries from blueworx_cache_never_site_urls().
+ * @return void
+ */
+function blueworx_cache_never_write( $entries ) {
+	$stale = blueworx_cache_never_stale( get_option( BLUEWORX_CACHE_NEVER_WRITTEN_OPTION, array() ), $entries );
+
+	update_option( 'breeze_advanced_settings', blueworx_breeze_standard_advanced( get_option( 'breeze_advanced_settings', array() ), $entries, $stale ) );
+	update_option( BLUEWORX_CACHE_NEVER_WRITTEN_OPTION, array_values( $entries ), false );
 }
 
 /**
@@ -265,17 +275,18 @@ function blueworx_cache_never_site_links( $ids ) {
 /**
  * Breeze's advanced settings with the never-cache list laid over them.
  *
- * What somebody already listed is kept; ours is added once.
+ * What somebody already listed is kept; ours is added once. The only thing taken
+ * out is what the theme itself wrote earlier and no longer wants.
  *
  * @param mixed    $current Saved breeze_advanced_settings.
  * @param string[] $entries Entries from blueworx_cache_never_urls().
- * @param string[] $old     Entries from blueworx_cache_never_old_urls(), taken out.
+ * @param string[] $stale   Entries the theme wrote earlier for a page that has since moved; taken out.
  * @return array Settings to save.
  */
-function blueworx_breeze_standard_advanced( $current, $entries, $old = array() ) {
+function blueworx_breeze_standard_advanced( $current, $entries, $stale = array() ) {
 	$current = is_array( $current ) ? $current : array();
 	$list    = isset( $current['breeze-exclude-urls'] ) ? array_values( array_filter( array_map( 'strval', (array) $current['breeze-exclude-urls'] ) ) ) : array();
-	$list    = array_values( array_diff( $list, array_map( 'strval', (array) $old ) ) );
+	$list    = array_values( array_diff( $list, array_map( 'strval', (array) $stale ) ) );
 
 	$current['breeze-exclude-urls'] = array_values( array_unique( array_merge( $list, array_map( 'strval', $entries ) ) ) );
 
@@ -432,7 +443,7 @@ function blueworx_keep_cache_safe() {
 	}
 
 	update_option( 'breeze_basic_settings', blueworx_breeze_safe_basic( $basic, $roles ) );
-	update_option( 'breeze_advanced_settings', blueworx_breeze_standard_advanced( $adv, $entries, blueworx_cache_never_site_old_urls() ) );
+	blueworx_cache_never_write( $entries );
 	blueworx_breeze_rebuild( false );
 }
 
@@ -458,7 +469,7 @@ function blueworx_apply_cache_setup() {
 	update_option( 'breeze_basic_settings', blueworx_breeze_standard_basic( get_option( 'breeze_basic_settings', array() ), $roles ) );
 	update_option( 'breeze_varnish_cache', blueworx_breeze_standard_varnish( get_option( 'breeze_varnish_cache', array() ) ) );
 
-	update_option( 'breeze_advanced_settings', blueworx_breeze_standard_advanced( get_option( 'breeze_advanced_settings', array() ), blueworx_cache_never_site_urls(), blueworx_cache_never_site_old_urls() ) );
+	blueworx_cache_never_write( blueworx_cache_never_site_urls() );
 
 	blueworx_breeze_rebuild( true );
 

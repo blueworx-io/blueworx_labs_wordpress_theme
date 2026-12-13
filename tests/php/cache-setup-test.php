@@ -81,7 +81,11 @@ function breeze_would_skip( $url, $rules ) {
 			if ( '' !== $pattern && ( '/' === $rule[0] ? preg_match( '@' . $pattern . '@', $url ) : false !== strpos( $url, $pattern ) ) ) {
 				return true;
 			}
-		} elseif ( '/' !== $rule[0] && ( strtolower( ltrim( $rule, 'https:' ) ) === strtolower( ltrim( $url, 'https:' ) ) || strtolower( rtrim( ltrim( $rule, 'https:' ), '/' ) ) === strtolower( rtrim( ltrim( $url, 'https:' ), '/' ) ) ) ) {
+		} elseif ( '/' === $rule[0] ) {
+			if ( preg_match( '@' . $rule . '@', $url ) ) {
+				return true;
+			}
+		} elseif ( strtolower( ltrim( $rule, 'https:' ) ) === strtolower( ltrim( $url, 'https:' ) ) || strtolower( rtrim( ltrim( $rule, 'https:' ), '/' ) ) === strtolower( rtrim( ltrim( $url, 'https:' ), '/' ) ) ) {
 			return true;
 		}
 	}
@@ -118,27 +122,40 @@ check( 'an ordinary page stays cached', breeze_would_skip( 'https://example.com/
 check( 'the home page stays cached', breeze_would_skip( 'https://example.com/', $never ), false );
 check( 'a page with no address is skipped', blueworx_cache_never_urls( array( 1 ), array() ), array() );
 
-$old = blueworx_cache_never_old_urls(
-	array( 7, 9 ),
+$slashless = blueworx_cache_never_urls(
+	array( 1, 2, 3 ),
 	array(
-		7 => 'https://example.com/checkout/',
-		9 => 'https://example.com/',
+		1 => 'https://example.com/checkout',
+		2 => 'https://example.com/',
+		3 => 'https://example.com/odd page',
 	)
 );
-check( 'the two forms earlier versions wrote', $old, array( 'checkout/(.*)', 'https://example.com/checkout/(.*)' ) );
-$adv = blueworx_breeze_standard_advanced(
+check( 'a site without trailing slashes lists one pattern, and a page it cannot pattern whole', $slashless, array( '//example.com/checkout(/|[?]|$)', 'https://example.com/odd page' ) );
+check( 'no backslash for Breeze to change', false === strpos( $slashless[0], chr( 92 ) ), true );
+check( 'slashless: the page is skipped', breeze_would_skip( 'https://example.com/checkout', $slashless ), true );
+check( 'slashless: a query on it is skipped', breeze_would_skip( 'https://example.com/checkout?currency=USD', $slashless ), true );
+check( 'slashless: a page under it is skipped', breeze_would_skip( 'https://example.com/checkout/step-two', $slashless ), true );
+check( 'slashless: a page that only starts the same stays cached', breeze_would_skip( 'https://example.com/checkout-guide', $slashless ), false );
+check( 'slashless: a page of the same name deeper down stays cached', breeze_would_skip( 'https://example.com/blog/checkout', $slashless ), false );
+check( 'slashless: an address on another host stays cached', breeze_would_skip( 'https://other.example.org/checkout', $slashless ), false );
+
+$written = $never;
+$moved   = blueworx_cache_never_urls( array( 7 ), array( 7 => 'https://example.com/new-checkout/' ) );
+check( 'a page that moved: its old rules are stale', blueworx_cache_never_stale( $written, $moved ), array_values( array_diff( $never, $moved ) ) );
+check( 'nothing moved: nothing stale', blueworx_cache_never_stale( $never, $never ), array() );
+$adv_moved = blueworx_breeze_standard_advanced(
 	array(
-		'breeze-exclude-urls' => array( 'thank-you/(.*)', 'checkout/(.*)', 'https://example.com/checkout/(.*)' ),
+		'breeze-exclude-urls' => array_merge( array( 'thank-you/(.*)', 'checkout/(.*)' ), $never ),
 		'breeze-wp-emoji'     => '1',
 	),
-	$never,
-	$old
+	$moved,
+	blueworx_cache_never_stale( $written, $moved )
 );
-check( 'the old rules are replaced, theirs kept', array_slice( $adv['breeze-exclude-urls'], 0, 2 ), array( 'thank-you/(.*)', 'https://example.com/checkout/' ) );
-check( 'the old rules are gone', array_intersect( $old, $adv['breeze-exclude-urls'] ), array() );
-check( 'on a site upgraded, the old page rule no longer holds back /blog/checkout/', breeze_would_skip( 'https://example.com/blog/checkout/', $adv['breeze-exclude-urls'] ), false );
-check( 'another advanced setting kept', $adv['breeze-wp-emoji'], '1' );
+check( 'rules the site owner added are kept, even one that looks like a store rule', array_slice( $adv_moved['breeze-exclude-urls'], 0, 2 ), array( 'thank-you/(.*)', 'checkout/(.*)' ) );
+check( 'the old address is gone and the new one is there', array_slice( $adv_moved['breeze-exclude-urls'], 2 ), $moved );
+check( 'another advanced setting kept', $adv_moved['breeze-wp-emoji'], '1' );
 check( 'an empty setting is fine', blueworx_breeze_standard_advanced( '', $never )['breeze-exclude-urls'], $never );
+$adv = blueworx_breeze_standard_advanced( '', $never );
 
 echo "\nPutting the safety settings back\n";
 $kept = blueworx_breeze_safe_basic(
