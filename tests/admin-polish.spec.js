@@ -201,7 +201,13 @@ test.describe('Admin polish', () => {
       // does not offer to remove one that was never saved.
       await login(page);
       await page.goto('/wp-admin/options-general.php');
-      await expect(page.locator('.remove-site-icon')).toBeHidden();
+      // The controls are on the page (not an error page or a redirect), they
+      // offer to choose an icon, and the remove button is there but hidden.
+      await expect(page.locator('#js-remove-site-icon')).toHaveCount(1);
+      await expect(page.getByRole('button', { name: 'Choose a Site Icon' })).toBeVisible();
+      await expect(page.locator('#js-remove-site-icon')).toBeHidden();
+      // The tab icon in the page's own head still follows the design.
+      await expect(page.locator('head link[rel="icon"]').first()).toHaveAttribute('href', /blueworx-replace-fixture-/);
 
       // An icon set under Settings > General wins over the small mark.
       fixture('site-icon-state.php', 'icon', icon);
