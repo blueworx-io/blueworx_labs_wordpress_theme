@@ -60,9 +60,11 @@ add_filter( 'auto_update_theme', 'blueworx_force_own_auto_update', 10, 2 );
  * "Seen" is the whole of what keeps a person's choice. The first time this
  * runs, everything installed is new and gets switched on. After that only
  * something newly installed does, so turning "Enable auto-updates" off for a
- * plugin or theme by hand sticks. Nothing is ever taken off the seen list: a
- * plugin that is briefly missing while WordPress swaps in its update must not
- * come back as new, and so be switched on again against somebody's choice.
+ * plugin or theme by hand sticks. An update never takes anything off the seen
+ * list: a plugin that is briefly missing while WordPress swaps in its update
+ * must not come back as new, and so be switched on again against somebody's
+ * choice. Only deleting a plugin or theme does, see blueworx_auto_update_forget(),
+ * so a copy installed again later is new.
  *
  * Nobody recorded a choice made before this ran. But a site where somebody has
  * already used the Enable and Disable auto-updates links has a list of its own,
@@ -73,9 +75,11 @@ add_filter( 'auto_update_theme', 'blueworx_force_own_auto_update', 10, 2 );
  * @param string[] $installed   Plugin files or theme folders now installed.
  * @param string[] $enabled     The ones with auto-updates already on.
  * @param string[] $seen        The ones this has already dealt with.
- * @param bool     $has_choices Whether the site already had a list of its own
- *                              before this first looked. Only matters while
- *                              nothing has been seen.
+ * @param bool     $has_choices Whether this is the first look at a site that
+ *                              already had a list of its own. Decided by the
+ *                              caller from whether the seen list has ever been
+ *                              written, not from it being empty: it is empty
+ *                              again whenever the last plugin is deleted.
  * @return array {
  *     @type string[] $enabled What the enabled list becomes.
  *     @type string[] $seen    What the seen list becomes.
@@ -85,7 +89,7 @@ function blueworx_auto_update_plan( $installed, $enabled, $seen, $has_choices = 
 	$installed = array_values( array_unique( array_map( 'strval', (array) $installed ) ) );
 	$enabled   = array_values( array_unique( array_map( 'strval', (array) $enabled ) ) );
 	$seen      = array_values( array_unique( array_map( 'strval', (array) $seen ) ) );
-	$new       = ( $has_choices && ! $seen ) ? array() : array_diff( $installed, $seen );
+	$new       = $has_choices ? array() : array_diff( $installed, $seen );
 
 	return array(
 		'enabled' => array_values( array_unique( array_merge( $enabled, $new ) ) ),
@@ -147,7 +151,9 @@ function blueworx_auto_update_everything() {
 			$installed,
 			get_site_option( 'auto_update_' . $kind, array() ),
 			get_site_option( 'blueworx_auto_update_seen_' . $kind, array() ),
-			false !== get_site_option( 'auto_update_' . $kind, false )
+			// Only the very first look: the seen list has never been written, and the
+			// site already had a list of its own.
+			false === get_site_option( 'blueworx_auto_update_seen_' . $kind, false ) && false !== get_site_option( 'auto_update_' . $kind, false )
 		);
 
 		// update_site_option() leaves a value that has not changed alone.
