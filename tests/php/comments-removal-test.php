@@ -27,6 +27,9 @@ function get_post_type( $post = null ) {
 function current_user_can( $cap ) {
 	return ! empty( $GLOBALS['admin'] );
 }
+function wp_update_comment_count_now( $post_id ) {
+	$GLOBALS['recounted'][] = $post_id;
+}
 function wp_raise_memory_limit( $context = 'admin' ) {
 	return false;
 }
@@ -90,6 +93,12 @@ class Fake_Wpdb {
 	 */
 	public $posts = 'wp_posts';
 	/**
+	 * Options table name.
+	 *
+	 * @var string
+	 */
+	public $options = 'wp_options';
+	/**
 	 * Queries run.
 	 *
 	 * @var array
@@ -102,17 +111,61 @@ class Fake_Wpdb {
 	 */
 	public $rows = array();
 
-	public function prepare( $sql, $args = array() ) {
-		return array( $sql, $args );
+	public function prepare( $sql, ...$args ) {
+		// Like the real one: a list of values, or the values one after another.
+		return array( $sql, ( 1 === count( $args ) && is_array( $args[0] ) ) ? $args[0] : $args );
 	}
 	public function get_var( $q ) {
+		if ( false !== strpos( $q[0], 'SELECT option_value' ) ) {
+			return array_key_exists( $q[1][0], $GLOBALS['options'] ) ? (string) $GLOBALS['options'][ $q[1][0] ] : null;
+		}
 		return count( $this->in_scope( 0 ) );
 	}
-	public function get_results( $q ) {
-		return array_slice( $this->in_scope( $q[1][0] ), 0, 500 );
+	public function get_col( $q ) {
+		if ( false !== strpos( $q[0], 'SELECT ID FROM wp_posts' ) ) {
+			return array_values( array_filter( array( 7, 8 ), static fn( $id ) => $id > $q[1][0] ) );
+		}
+		$ids = array_map( static fn( $row ) => $row->comment_ID, $this->in_scope( $q[1][0] ) );
+		return array_slice( $ids, 0, blueworx_comments_removal_batch_size() );
+	}
+	public function get_row( $q ) {
+		return isset( $this->rows[ $q[1][0] ] ) ? $this->rows[ $q[1][0] ] : null;
+	}
+	public function esc_like( $text ) {
+		return addcslashes( $text, '_%' . chr( 92 ) );
 	}
 	public function query( $q ) {
 		$this->log[] = $q;
+		// The options table, which holds the lock: each statement is one atomic step.
+		if ( is_array( $q ) && 0 === strpos( $q[0], 'INSERT IGNORE INTO wp_options' ) ) {
+			if ( array_key_exists( $q[1][0], $GLOBALS['options'] ) ) {
+				return 0;
+			}
+			$GLOBALS['options'][ $q[1][0] ] = $q[1][1];
+			return 1;
+		}
+		if ( is_array( $q ) && 0 === strpos( $q[0], 'UPDATE wp_options SET option_value = %s WHERE option_name = %s AND option_value = %s' ) ) {
+			if ( isset( $GLOBALS['options'][ $q[1][1] ] ) && (string) $GLOBALS['options'][ $q[1][1] ] === (string) $q[1][2] ) {
+				$GLOBALS['options'][ $q[1][1] ] = $q[1][0];
+				return 1;
+			}
+			return 0;
+		}
+		if ( is_array( $q ) && 0 === strpos( $q[0], 'UPDATE wp_options SET option_value = %s WHERE option_name = %s AND option_value LIKE' ) ) {
+			if ( isset( $GLOBALS['options'][ $q[1][1] ] ) && substr( (string) $GLOBALS['options'][ $q[1][1] ], -strlen( stripslashes( substr( $q[1][2], 1 ) ) ) ) === stripslashes( substr( $q[1][2], 1 ) ) ) {
+				$GLOBALS['options'][ $q[1][1] ] = $q[1][0];
+				return 1;
+			}
+			return 0;
+		}
+		if ( is_array( $q ) && 0 === strpos( $q[0], 'DELETE FROM wp_options' ) ) {
+			$tail = stripslashes( substr( $q[1][1], 1 ) );
+			if ( isset( $GLOBALS['options'][ $q[1][0] ] ) && substr( (string) $GLOBALS['options'][ $q[1][0] ], -strlen( $tail ) ) === $tail ) {
+				unset( $GLOBALS['options'][ $q[1][0] ] );
+				return 1;
+			}
+			return 0;
+		}
 		if ( ! empty( $GLOBALS['die_on_delete'] ) && is_array( $q ) && 0 === strpos( $q[0], 'DELETE FROM wp_comments' ) ) {
 			$GLOBALS['die_on_delete'] = false;
 			throw new RuntimeException( 'the request died' );
@@ -122,6 +175,7 @@ class Fake_Wpdb {
 				unset( $this->rows[ $id ] );
 			}
 		}
+		return 0;
 	}
 	/**
 	 * Comments past $after that are plain comments on a post type that is not kept.
@@ -130,9 +184,11 @@ class Fake_Wpdb {
 	 * @return array
 	 */
 	private function in_scope( $after ) {
-		$out  = array();
-		$kept = blueworx_comments_removal_keep_post_types();
-		foreach ( $this->rows as $id => $row ) {
+		$out    = array();
+		$kept   = blueworx_comments_removal_keep_post_types();
+		$sorted = $this->rows;
+		ksort( $sorted );
+		foreach ( $sorted as $id => $row ) { // The real query orders by id.
 			if ( $id > $after && in_array( $row->comment_type, blueworx_comments_removal_types(), true ) && ! in_array( $row->post_type, $kept, true ) ) {
 				$out[] = $row;
 			}
@@ -162,9 +218,10 @@ function comment_row( $id, $type, $content, $extra = array() ) {
 	);
 }
 
-$GLOBALS['uploads'] = sys_get_temp_dir() . '/bw-comments-test-' . getmypid();
-$GLOBALS['cleaned'] = array();
-$GLOBALS['admin']   = true;
+$GLOBALS['uploads']   = sys_get_temp_dir() . '/bw-comments-test-' . getmypid();
+$GLOBALS['cleaned']   = array();
+$GLOBALS['recounted'] = array();
+$GLOBALS['admin']     = true;
 
 require __DIR__ . '/../../includes/disable-comments.php';
 require __DIR__ . '/../../includes/comments-removal.php';
@@ -245,16 +302,7 @@ check(
 	),
 	true
 );
-check(
-	'post counts are worked out from what remains, not zeroed',
-	(bool) array_filter(
-		$wpdb->log,
-		static function ( $q ) {
-			return is_array( $q ) && false !== strpos( $q[0], 'comment_count = ( SELECT COUNT(*)' ) && false === strpos( $q[0], 'comment_count = 0' );
-		}
-	),
-	true
-);
+check( 'WordPress recounts each post that had comments', $GLOBALS['recounted'], array( 7, 8 ) );
 
 $saved = $GLOBALS['uploads'] . '/blueworx-comments-backup/' . $record['file'];
 check( 'the file exists', is_file( $saved ), true );
@@ -315,6 +363,12 @@ check( 'the comments were not deleted yet', array_keys( $wpdb->rows ), array( 21
 $half_file = $uploads_dir . '/blueworx-comments-backup/' . $half['file'];
 check( 'and they are already in the file', false !== strpos( (string) file_get_contents( $half_file ), 'two-before-dying' ), true );
 
+// A half-written row, as a request that died mid-write would leave behind.
+file_put_contents( $half_file, 'half-written-row,"never', FILE_APPEND ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+$GLOBALS['filters']['blueworx_comments_removal_batch_size'] = static function () {
+	return 1;
+};
+
 // The stand-in password has characters a real one never has; give the file a real-looking name.
 $real_name = 'comments-2026-01-01-000000-abcdefghijklmnop.csv';
 rename( $half_file, $uploads_dir . '/blueworx-comments-backup/' . $real_name ); // phpcs:ignore WordPress.WP.AlternativeFunctions.rename_rename
@@ -331,12 +385,14 @@ check( 'in the same file', $done['file'], $real_name );
 check( 'every comment is removed', $wpdb->rows, array() );
 check( 'none is written twice', substr_count( $text, 'one-before-dying' ), 1 );
 check( 'the one that arrived later is in the file too', substr_count( $text, 'arrived-after' ), 1 );
+check( 'the half-written tail was cut off', false === strpos( $text, 'half-written-row' ), true );
 check( 'one header only', substr_count( $text, 'comment_ID' ), 1 );
 check( 'the older comment that became eligible is saved too', substr_count( $text, 'older-newly-eligible' ), 1 );
 check( 'the count covers them all', $done['count'], 4 );
 check( 'nothing is left pending', isset( $done['pending'] ), false );
 check( 'and now it counts as done', blueworx_comments_removal_done(), true );
 unlink( $uploads_dir . '/blueworx-comments-backup/' . $real_name );
+unset( $GLOBALS['filters']['blueworx_comments_removal_batch_size'] );
 $GLOBALS['options'] = array();
 $GLOBALS['cleaned'] = array();
 $wpdb->rows         = array();
