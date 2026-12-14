@@ -6,6 +6,9 @@
  * before anything changes (the dry run), locks them, and a client then cannot
  * move a section on any of them. The admin's undo puts every one back as it
  * was, and the client can move sections again.
+ *
+ * A fourth page written in the classic editor has no blocks for the lock to
+ * hold, so the screen marks it "Can't lock yet" and leaves it unlocked.
  */
 
 import { test, expect, isPlaceholder, ADMIN_USER, ADMIN_PASS, LOGIN_PATH, login, cacheBust } from './helpers.js';
@@ -73,6 +76,19 @@ test.describe('Lock all pages', () => {
         expect(off.ok(), await off.text()).toBe(true);
       }
 
+      // A page with no blocks: the lock has nothing to hold, so it must be left alone.
+      const classicTitle = `Lock-all classic ${stamp}`;
+      const classic = await page.request.post('/wp-json/wp/v2/pages', {
+        headers,
+        data: { title: classicTitle, status: 'publish', content: '<p>Old classic words.</p>' },
+      });
+      expect(classic.ok(), await classic.text()).toBe(true);
+      const classicId = (await classic.json()).id;
+      ids.push(classicId);
+      const classicOff = await page.request.post(`/wp-json/wp/v2/pages/${classicId}`, { headers, data: { meta: { _blueworx_page_lock: false } } });
+      expect(classicOff.ok(), await classicOff.text()).toBe(true);
+      const blockIds = ids.slice(0, 3);
+
       // A client account: an editor, which is as much as any client gets.
       const login = `pw-lockall-${stamp}`;
       const password = `pw-lockall-${stamp}!Aa`;
@@ -97,7 +113,7 @@ test.describe('Lock all pages', () => {
       const putBack = (id) => client.request.post(`/wp-json/wp/v2/pages/${id}`, { headers: clientHeaders, data: { content: ONE + TWO } });
 
       // Before: nothing stops a client moving a section.
-      for (const id of ids) {
+      for (const id of blockIds) {
         const moved = await move(id);
         expect(moved.ok(), await moved.text()).toBe(true);
         expect((await putBack(id)).ok()).toBe(true);
@@ -108,9 +124,11 @@ test.describe('Lock all pages', () => {
       // Undo reverses everything the screen has locked, so start with nothing waiting to be undone.
       await expect(page.getByRole('button', { name: 'Undo these locks' }), 'an earlier run left locks to undo: clear them first').toHaveCount(0);
       const list = page.locator('[data-blueworx-lock-all-list]');
-      for (const title of titles) {
-        await expect(list).toContainText(title);
+      for (const id of blockIds) {
+        await expect(list.locator(`[data-blueworx-lock-all-row="${id}"]`)).toContainText('Will lock');
       }
+      await expect(list.locator(`[data-blueworx-lock-all-row="${classicId}"]`)).toContainText(classicTitle);
+      await expect(list.locator(`[data-blueworx-lock-all-row="${classicId}"]`)).toContainText("Can't lock yet");
       await expect(page.getByRole('button', { name: /^Lock \d+ pages?$/ })).toBeVisible();
       for (const id of ids) {
         const read = await page.request.get(`/wp-json/wp/v2/pages/${id}?context=edit`, { headers });
@@ -125,11 +143,11 @@ test.describe('Lock all pages', () => {
       runToken = await page.locator('input[name="record"]').inputValue();
       for (const id of ids) {
         const read = await page.request.get(`/wp-json/wp/v2/pages/${id}?context=edit`, { headers });
-        expect((await read.json()).meta._blueworx_page_lock).toBe(true);
+        expect((await read.json()).meta._blueworx_page_lock).toBe(id !== classicId);
       }
 
       // A client cannot move a section on any of them, but can change words.
-      for (const id of ids) {
+      for (const id of blockIds) {
         const moved = await move(id);
         expect(moved.status()).toBe(403);
         expect((await moved.json()).message).toContain('locked');
@@ -140,11 +158,12 @@ test.describe('Lock all pages', () => {
         expect(reworded.ok(), await reworded.text()).toBe(true);
       }
 
-      // Everything is locked now, so the screen has nothing left to list for these.
+      // Everything that could be is locked now, so the screen lists only the classic page, still waiting.
       await page.goto(SCREEN);
       for (const title of titles) {
         await expect(page.getByText(title)).toHaveCount(0);
       }
+      await expect(page.locator(`[data-blueworx-lock-all-row="${classicId}"]`)).toContainText("Can't lock yet");
 
       // The admin changes one page's lock by hand: unlocked, then locked again.
       // It is theirs now, so Undo must leave it locked.
@@ -158,7 +177,7 @@ test.describe('Lock all pages', () => {
       runToken = await page.locator('input[name="record"]').inputValue();
       await page.getByRole('button', { name: 'Undo these locks' }).click();
       await expect(page.locator('.bw-notice').first()).toContainText(/back as/);
-      for (const id of ids) {
+      for (const id of blockIds) {
         const handLocked = id === ids[1];
         const read = await page.request.get(`/wp-json/wp/v2/pages/${id}?context=edit`, { headers });
         expect((await read.json()).meta._blueworx_page_lock).toBe(handLocked);

@@ -5,8 +5,9 @@
  * The page lock locks every page made after it was switched on. Pages made
  * before that are not locked, so a site that gains the lock later needs a way
  * to catch them up. This is it: an administrator-only screen under Pages that
- * first lists the pages it would lock (a dry run, nothing changes), then locks
- * exactly those, and keeps each page's previous state so the whole run can be
+ * first lists the pages it would lock (a dry run, nothing changes), marking
+ * any page not built from blocks as one it cannot lock yet, then locks exactly
+ * the rest, and keeps each page's previous state so the whole run can be
  * put back.
  *
  * It is run by hand, once per site. Nothing here runs on its own, on an update
@@ -69,6 +70,40 @@ function blueworx_lock_all_state( $post_id ) {
 	}
 
 	return metadata_exists( 'post', (int) $post_id, \Blueworx\PageLock\v1\Lock::META ) ? 'off' : 'none';
+}
+
+/**
+ * Why a page cannot be locked yet, or '' when it can.
+ *
+ * The lock holds a page's blocks in place. A page whose layout is not made of
+ * blocks gives it nothing to hold, so a client could still replace the whole
+ * page. Those pages are listed but left alone until they are rebuilt in blocks.
+ *
+ * @param int $post_id Page ID.
+ * @return string Plain reason, or '' when the page can be locked.
+ */
+function blueworx_lock_all_blocker( $post_id ) {
+	$post = get_post( $post_id );
+
+	if ( ! $post ) {
+		return '';
+	}
+
+	if ( 'builder' === get_post_meta( $post->ID, '_elementor_edit_mode', true ) ) {
+		return __( 'Built with Elementor. Rebuild it in blocks first.', 'blueworx-labs-wordpress' );
+	}
+
+	$content = (string) $post->post_content;
+
+	if ( '' !== trim( $content ) && ! has_blocks( $content ) ) {
+		return __( 'Written in the classic editor. Rebuild it in blocks first.', 'blueworx-labs-wordpress' );
+	}
+
+	if ( has_block( 'core/freeform', $content ) ) {
+		return __( 'Has a classic block. Convert it to blocks first.', 'blueworx-labs-wordpress' );
+	}
+
+	return '';
 }
 
 /**
@@ -177,10 +212,12 @@ function blueworx_lock_all_save_record( $pages, $user_id, $time, $run ) {
 	wp_cache_delete( 'alloptions', 'options' );
 	wp_cache_delete( 'notoptions', 'options' );
 
-	return blueworx_lock_all_record_token( blueworx_lock_all_undo_record() ) === blueworx_lock_all_record_token( $pages ? array(
+	$expected = $pages ? array(
 		'pages' => $pages,
 		'run'   => (string) $run,
-	) : array() );
+	) : array();
+
+	return blueworx_lock_all_record_token( blueworx_lock_all_undo_record() ) === blueworx_lock_all_record_token( $expected );
 }
 
 /**
@@ -308,6 +345,11 @@ function blueworx_lock_all_renew() {
 		)
 	);
 
+	// A database error is a lost claim: it was not renewed and may expire.
+	if ( false === $done ) {
+		return false;
+	}
+
 	// Nothing changed when it was already written this second; it is still ours if it still carries our name.
 	return (bool) $done || 0 === strpos( (string) blueworx_lock_all_flag(), blueworx_lock_all_owner() . '|' );
 }
@@ -397,7 +439,7 @@ function blueworx_lock_all_run_locked( $ids, $user_id ) {
 		}
 
 		$state = blueworx_lock_all_state( $id );
-		if ( 'on' !== $state ) {
+		if ( 'on' !== $state && '' === blueworx_lock_all_blocker( $id ) ) {
 			$eligible[ $id ] = $state;
 		}
 	}
@@ -419,6 +461,11 @@ function blueworx_lock_all_run_locked( $ids, $user_id ) {
 
 	// Before any page changes, so a run that stops half-way can still be undone.
 	// If it cannot be kept, nothing is locked: a lock with no way back is the one thing to avoid.
+	// Checking a long list can outlast the claim; another run may hold the record now.
+	if ( ! blueworx_lock_all_renew() ) {
+		return new WP_Error( 'busy', __( 'Another lock or undo is running. Wait a moment, then open this screen again.', 'blueworx-labs-wordpress' ) );
+	}
+
 	$run = wp_generate_password( 16, false );
 	if ( ! blueworx_lock_all_save_record( $previous, $user_id, time(), $run ) ) {
 		return new WP_Error( 'record', __( 'Nothing was locked, because the way to undo it could not be saved. Try again.', 'blueworx-labs-wordpress' ) );
@@ -602,7 +649,7 @@ function blueworx_lock_all_render_page() {
 		array(
 			'eyebrow' => __( 'Pages', 'blueworx-labs-wordpress' ),
 			'title'   => __( 'Lock all pages', 'blueworx-labs-wordpress' ),
-			'lede'    => __( 'Pages made before the lock was switched on are not locked. This lists them first, locks only the ones you see, and keeps how each one was so you can undo it.', 'blueworx-labs-wordpress' ),
+			'lede'    => __( 'Pages made before the lock was switched on are not locked. This lists them first, locks only the ones marked Will lock, and keeps how each one was so you can undo it. A page not built from blocks is marked Can\'t lock yet and left alone.', 'blueworx-labs-wordpress' ),
 		)
 	);
 
@@ -638,16 +685,28 @@ function blueworx_lock_all_render_preview() {
 		return;
 	}
 
-	$rows = '';
+	$rows    = '';
+	$ready   = array();
+	$waiting = 0;
 	foreach ( $ids as $id ) {
-		$status = get_post_status_object( get_post_status( $id ) );
-		$state  = blueworx_lock_all_state( $id );
-		$title  = get_the_title( $id );
+		$status  = get_post_status_object( get_post_status( $id ) );
+		$state   = blueworx_lock_all_state( $id );
+		$title   = get_the_title( $id );
+		$blocker = blueworx_lock_all_blocker( $id );
 
-		$rows .= '<tr>'
+		if ( '' === $blocker ) {
+			$ready[] = $id;
+			$result  = blueworx_ds_badge( __( 'Will lock', 'blueworx-labs-wordpress' ), 'success', true );
+		} else {
+			++$waiting;
+			$result = blueworx_ds_badge( __( "Can't lock yet", 'blueworx-labs-wordpress' ), 'warning', true ) . ' ' . esc_html( $blocker );
+		}
+
+		$rows .= '<tr data-blueworx-lock-all-row="' . esc_attr( $id ) . '">'
 			. '<td><span class="bw-table__primary">' . esc_html( '' !== $title ? $title : __( '(no title)', 'blueworx-labs-wordpress' ) ) . '</span></td>'
 			. '<td>' . esc_html( $status ? $status->label : '' ) . '</td>'
 			. '<td>' . esc_html( 'off' === $state ? __( 'Unlocked', 'blueworx-labs-wordpress' ) : __( 'Never locked', 'blueworx-labs-wordpress' ) ) . '</td>'
+			. '<td>' . $result . '</td>'
 			. '</tr>';
 	}
 
@@ -655,11 +714,38 @@ function blueworx_lock_all_render_preview() {
 		. '<th scope="col">' . esc_html__( 'Page', 'blueworx-labs-wordpress' ) . '</th>'
 		. '<th scope="col">' . esc_html__( 'Status', 'blueworx-labs-wordpress' ) . '</th>'
 		. '<th scope="col">' . esc_html__( 'Now', 'blueworx-labs-wordpress' ) . '</th>'
+		. '<th scope="col">' . esc_html__( 'Result', 'blueworx-labs-wordpress' ) . '</th>'
 		. '</tr></thead><tbody>' . $rows . '</tbody></table></div>';
+
+	$note = __( 'Nothing has changed yet. Locking happens only when you press the button.', 'blueworx-labs-wordpress' );
+	if ( $waiting ) {
+		$note .= ' ' . sprintf(
+			/* translators: %s: number of pages. */
+			_n( "%s page can't be locked yet and is left as it is.", "%s pages can't be locked yet and are left as they are.", $waiting, 'blueworx-labs-wordpress' ),
+			number_format_i18n( $waiting )
+		);
+	}
+
+	$card = array(
+		'eyebrow' => __( 'Dry run', 'blueworx-labs-wordpress' ),
+		'title'   => sprintf(
+			/* translators: %s: number of pages. */
+			_n( '%s page will be locked', '%s pages will be locked', count( $ready ), 'blueworx-labs-wordpress' ),
+			number_format_i18n( count( $ready ) )
+		),
+		'note'    => $note,
+		'body'    => $table,
+		'class'   => 'blueworx-lock-all__preview',
+	);
+
+	if ( ! $ready ) {
+		echo blueworx_ds_card( $card ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- The design system helpers escape everything they emit.
+		return;
+	}
 
 	$form  = '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="bw-fields bw-fields--single">';
 	$form .= '<input type="hidden" name="action" value="blueworx_lock_all_pages" />';
-	$form .= '<input type="hidden" name="ids" value="' . esc_attr( implode( ',', $ids ) ) . '" />';
+	$form .= '<input type="hidden" name="ids" value="' . esc_attr( implode( ',', $ready ) ) . '" />';
 	$form .= wp_nonce_field( 'blueworx_lock_all_pages', '_wpnonce', true, false );
 	$form .= blueworx_ds_notice(
 		array(
@@ -671,8 +757,8 @@ function blueworx_lock_all_render_preview() {
 		array(
 			'label'   => sprintf(
 				/* translators: %s: number of pages. */
-				_n( 'Lock %s page', 'Lock %s pages', count( $ids ), 'blueworx-labs-wordpress' ),
-				number_format_i18n( count( $ids ) )
+				_n( 'Lock %s page', 'Lock %s pages', count( $ready ), 'blueworx-labs-wordpress' ),
+				number_format_i18n( count( $ready ) )
 			),
 			'variant' => 'primary',
 			'type'    => 'submit',
@@ -680,19 +766,9 @@ function blueworx_lock_all_render_preview() {
 		)
 	) . '</div></form>';
 
-	echo blueworx_ds_card( // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- The design system helpers escape everything they emit.
-		array(
-			'eyebrow' => __( 'Dry run', 'blueworx-labs-wordpress' ),
-			'title'   => sprintf(
-				/* translators: %s: number of pages. */
-				_n( '%s page would be locked', '%s pages would be locked', count( $ids ), 'blueworx-labs-wordpress' ),
-				number_format_i18n( count( $ids ) )
-			),
-			'note'    => __( 'Nothing has changed yet. Locking happens only when you press the button.', 'blueworx-labs-wordpress' ),
-			'body'    => $table . $form,
-			'class'   => 'blueworx-lock-all__preview',
-		)
-	);
+	$card['body'] .= $form;
+
+	echo blueworx_ds_card( $card ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- The design system helpers escape everything they emit.
 }
 
 /**
