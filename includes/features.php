@@ -227,6 +227,13 @@ function blueworx_get_feature_definitions() {
 			'default'     => '0',
 			'guide'       => false,
 		),
+		'surerank_ai_search'    => array(
+			'label'       => __( 'AI search for SureRank', 'blueworx-labs-wordpress' ),
+			'description' => __( 'Switches on SureRank\'s AI search features, so tools such as ChatGPT can find and understand the site: the llms.txt file, Markdown copies of pages, the AI Ready checks and Content Signals in robots.txt. Done once, the first time an administrator opens the dashboard, so you can still switch them off in SureRank. The features themselves come from SureRank Pro; the free SureRank only holds the switch.', 'blueworx-labs-wordpress' ),
+			'section'     => 'content',
+			'detail'      => null,
+			'guide'       => false,
+		),
 		'tracking_codes'        => array(
 			'label'       => __( 'Tracking codes', 'blueworx-labs-wordpress' ),
 			'description' => __( 'Adds Google Tag Manager, Google Analytics and the Meta pixel to every page, from IDs entered on a Tracking codes page. Off by default.', 'blueworx-labs-wordpress' ),
@@ -560,6 +567,11 @@ function blueworx_on_feature_switched_off( $key ) {
 function blueworx_on_feature_switched_on( $key ) {
 	if ( 'cookie_consent' === $key && function_exists( 'blueworx_consent_on_switched_on' ) ) {
 		blueworx_consent_on_switched_on();
+		return;
+	}
+
+	if ( 'surerank_ai_search' === $key && function_exists( 'blueworx_surerank_ai_search_on_switched_on' ) ) {
+		blueworx_surerank_ai_search_on_switched_on();
 		return;
 	}
 

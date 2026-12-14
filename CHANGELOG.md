@@ -8,7 +8,7 @@ Versions 1.x were the BlueWorx Labs | WordPress Enhancements plugin. Their
 history is in the plugin's own repository,
 [blueworx-io/blueworx_labs_wordpress](https://github.com/blueworx-io/blueworx_labs_wordpress/blob/main/CHANGELOG.md).
 
-## [2.40.0] - 2026-12-13
+## [2.41.0] - 2026-12-14
 
 ### Added
 - Spectra Blocks now uses the site's design. A Spectra block set to "Main colour" (or any other site colour) changes when that colour changes on the Design screen, and looks the same in the editor as on the page.
@@ -18,6 +18,16 @@ history is in the plugin's own repository,
 
 ### Changed
 - Saving the Design screen now clears WordPress's saved colour, font and size lists, so a persistent cache cannot keep showing the old colours.
+
+## [2.40.1] - 2026-12-14
+
+### Added
+- A findings note from the first Spectra trial (docs/superpowers/findings/2026-12-13-spectra-trial.md): what the page lock lets through, which colours, fonts and sizes Spectra offers, whether pages saved by Claude get their styles, and how long a page took. Nothing changes in how the theme behaves.
+
+## [2.40.0] - 2026-12-13
+
+### Added
+- A new "AI search for SureRank" switch under Enhancements > Content, on by default. On a site with SureRank, it turns on SureRank's AI search features (the llms.txt file, Markdown copies of pages, the AI Ready checks and Content Signals) the first time an administrator opens the dashboard, so ChatGPT and other AI tools can find and understand the site. It is done once, so switching them off inside SureRank sticks, and switching this switch off leaves SureRank alone. These features need SureRank Pro: the free SureRank only holds the switch.
 
 ## [2.39.0] - 2026-12-13
 
