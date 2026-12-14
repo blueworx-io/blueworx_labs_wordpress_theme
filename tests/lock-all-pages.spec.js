@@ -1,0 +1,155 @@
+/**
+ * Lock all pages.
+ *
+ * Three pages that the lock never reached are made: one that was never given a
+ * lock setting and two that were switched off. The admin's screen lists them
+ * before anything changes (the dry run), locks them, and a client then cannot
+ * move a section on any of them. The admin's undo puts every one back as it
+ * was, and the client can move sections again.
+ */
+
+import { test, expect, isPlaceholder, ADMIN_USER, ADMIN_PASS, LOGIN_PATH, login, cacheBust } from './helpers.js';
+
+const PARAGRAPH = (text) => `<!-- wp:paragraph --><p>${text}</p><!-- /wp:paragraph -->`;
+const ONE = PARAGRAPH('Alpha words.');
+// A heading and a paragraph: swapping two of the same kind only trades words, but these are different sections.
+const TWO = '<!-- wp:heading --><h2 class="wp-block-heading">Beta words.</h2><!-- /wp:heading -->';
+const SCREEN = '/wp-admin/edit.php?post_type=page&page=blueworx-lock-all-pages';
+
+async function restNonce(page) {
+  return (await (await page.request.get('/wp-admin/admin-ajax.php?action=rest-nonce')).text()).trim();
+}
+
+async function signIn(page, user, pass) {
+  await page.goto(cacheBust(LOGIN_PATH));
+  await page.fill('#user_login', user);
+  await page.fill('#user_pass', pass);
+  await page.click('#wp-submit');
+  await expect(page.locator('body')).toHaveClass(/wp-admin|wp-core-ui/);
+}
+
+test.describe('Lock all pages', () => {
+  test.skip(isPlaceholder || !ADMIN_USER || !ADMIN_PASS, 'No real staging/preview URL and/or WP_ADMIN_USER / WP_ADMIN_PASS configured yet.');
+
+  test('lists the pages first, locks three, stops a client moving a section, then undoes it', async ({ page, browser }) => {
+    test.setTimeout(300_000);
+    await login(page);
+    const headers = { 'X-WP-Nonce': await restNonce(page) };
+    const stamp = Date.now();
+    const ids = [];
+    let userId = 0;
+    let context = null;
+
+    try {
+      // Pages the lock never reached. New pages are locked as they are made,
+      // so the lock is taken off again to stand in for an older page: removed
+      // altogether for the first, switched off for the other two.
+      const titles = [];
+      for (let i = 0; i < 3; i += 1) {
+        const title = `Lock-all page ${stamp}-${i}`;
+        titles.push(title);
+        const created = await page.request.post('/wp-json/wp/v2/pages', {
+          headers,
+          data: { title, status: 'publish', content: ONE + TWO },
+        });
+        expect(created.ok(), await created.text()).toBe(true);
+        ids.push((await created.json()).id);
+      }
+      for (let i = 0; i < 3; i += 1) {
+        const off = await page.request.post(`/wp-json/wp/v2/pages/${ids[i]}`, {
+          headers,
+          data: { meta: { _blueworx_page_lock: i === 0 ? null : false } },
+        });
+        expect(off.ok(), await off.text()).toBe(true);
+      }
+
+      // A client account: an editor, which is as much as any client gets.
+      const login = `pw-lockall-${stamp}`;
+      const password = `pw-lockall-${stamp}!Aa`;
+      const user = await page.request.post('/wp-json/wp/v2/users', {
+        headers,
+        data: { username: login, email: `${login}@example.test`, password, roles: ['editor'] },
+      });
+      expect(user.ok(), await user.text()).toBe(true);
+      userId = (await user.json()).id;
+
+      context = await browser.newContext({ storageState: undefined });
+      const client = await context.newPage();
+      await client.emulateMedia({ reducedMotion: 'reduce' });
+      await signIn(client, login, password);
+      const clientHeaders = { 'X-WP-Nonce': await restNonce(client) };
+
+      // The client has no way into the screen.
+      const denied = await client.goto(SCREEN);
+      expect(denied.status()).toBeGreaterThanOrEqual(400);
+
+      const move = (id) => client.request.post(`/wp-json/wp/v2/pages/${id}`, { headers: clientHeaders, data: { content: TWO + ONE } });
+      const putBack = (id) => client.request.post(`/wp-json/wp/v2/pages/${id}`, { headers: clientHeaders, data: { content: ONE + TWO } });
+
+      // Before: nothing stops a client moving a section.
+      for (const id of ids) {
+        const moved = await move(id);
+        expect(moved.ok(), await moved.text()).toBe(true);
+        expect((await putBack(id)).ok()).toBe(true);
+      }
+
+      // The dry run lists the three and changes nothing.
+      await page.goto(SCREEN);
+      const list = page.locator('[data-blueworx-lock-all-list]');
+      for (const title of titles) {
+        await expect(list).toContainText(title);
+      }
+      await expect(page.getByRole('button', { name: /^Lock \d+ pages?$/ })).toBeVisible();
+      for (const id of ids) {
+        const read = await page.request.get(`/wp-json/wp/v2/pages/${id}?context=edit`, { headers });
+        expect((await read.json()).meta._blueworx_page_lock).toBe(false);
+      }
+
+      // Locking.
+      await page.getByRole('button', { name: /^Lock \d+ pages?$/ }).click();
+      await expect(page.locator('.bw-notice').first()).toContainText(/Locked \d+ pages?/);
+      await expect(page.getByRole('button', { name: 'Undo the last lock' })).toBeVisible();
+      for (const id of ids) {
+        const read = await page.request.get(`/wp-json/wp/v2/pages/${id}?context=edit`, { headers });
+        expect((await read.json()).meta._blueworx_page_lock).toBe(true);
+      }
+
+      // A client cannot move a section on any of them, but can change words.
+      for (const id of ids) {
+        const moved = await move(id);
+        expect(moved.status()).toBe(403);
+        expect((await moved.json()).message).toContain('locked');
+        const reworded = await client.request.post(`/wp-json/wp/v2/pages/${id}`, {
+          headers: clientHeaders,
+          data: { content: PARAGRAPH('Alpha words, reworded.') + TWO },
+        });
+        expect(reworded.ok(), await reworded.text()).toBe(true);
+      }
+
+      // Everything is locked now, so the screen has nothing left to list for these.
+      await page.goto(SCREEN);
+      for (const title of titles) {
+        await expect(page.getByText(title)).toHaveCount(0);
+      }
+
+      // Undo puts all three back as they were.
+      await page.getByRole('button', { name: 'Undo the last lock' }).click();
+      await expect(page.locator('.bw-notice').first()).toContainText(/back as/);
+      for (const id of ids) {
+        const read = await page.request.get(`/wp-json/wp/v2/pages/${id}?context=edit`, { headers });
+        expect((await read.json()).meta._blueworx_page_lock).toBe(false);
+        const moved = await client.request.post(`/wp-json/wp/v2/pages/${id}`, {
+          headers: clientHeaders,
+          data: { content: TWO + PARAGRAPH('Alpha words, reworded.') },
+        });
+        expect(moved.ok(), await moved.text()).toBe(true);
+      }
+      await page.goto(SCREEN);
+      await expect(page.getByRole('button', { name: 'Undo the last lock' })).toHaveCount(0);
+    } finally {
+      if (context) await context.close();
+      for (const id of ids) await page.request.delete(`/wp-json/wp/v2/pages/${id}?force=true`, { headers });
+      if (userId) await page.request.delete(`/wp-json/wp/v2/users/${userId}?force=true&reassign=1`, { headers });
+    }
+  });
+});

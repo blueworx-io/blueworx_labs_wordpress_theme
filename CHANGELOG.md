@@ -8,6 +8,11 @@ Versions 1.x were the BlueWorx Labs | WordPress Enhancements plugin. Their
 history is in the plugin's own repository,
 [blueworx-io/blueworx_labs_wordpress](https://github.com/blueworx-io/blueworx_labs_wordpress/blob/main/CHANGELOG.md).
 
+## [2.48.0] - 2026-12-14
+
+### Added
+- A "Lock all pages" screen under Pages, for administrators. Pages made before the page lock was switched on are not locked; this lists the ones it would lock first, changes nothing until you press the button, and locks only the pages you saw. It keeps how each page was, and an "Undo the last lock" button puts them all back. It only runs when you press it, never on its own when the theme updates.
+
 ## [2.47.0] - 2026-12-14
 
 ### Changed
