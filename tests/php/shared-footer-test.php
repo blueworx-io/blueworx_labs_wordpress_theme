@@ -98,6 +98,10 @@ class Fake_Wpdb {
 	}
 
 	public function delete( $table, $where, $formats ) {
+		if ( ( $GLOBALS['options'][ $where['option_name'] ] ?? null ) !== $where['option_value'] ) {
+			return 0;
+		}
+
 		unset( $GLOBALS['options'][ $where['option_name'] ] );
 
 		return 1;
@@ -379,11 +383,20 @@ check( 'the old screens\' option goes with it', get_option( 'blueworx_frame', 'g
 
 // ── One request makes the footer ─────────────────────────────────────────
 
-$GLOBALS['options'] = array( 'blueworx_footer_lock' => time() );
+$GLOBALS['options'] = array( 'blueworx_footer_lock' => (string) time() );
 check( 'a request that finds the lock held makes nothing', blueworx_footer_install( array() ), 0 );
-$GLOBALS['options'] = array( 'blueworx_footer_lock' => time() - 600 );
+$GLOBALS['options'] = array( 'blueworx_footer_lock' => (string) ( time() - 600 ) );
 check( 'a lock left by a request that died is taken over', blueworx_footer_install( array() ) > 0, true );
 check( 'and let go', array_key_exists( 'blueworx_footer_lock', $GLOBALS['options'] ), false );
+
+// A lock is only let go by the request that holds it.
+$mine  = blueworx_install_lock( 'blueworx_test_lock' );
+$other = blueworx_install_lock( 'blueworx_test_lock' );
+check( 'a held lock is not given twice', array( '' !== $mine, $other ), array( true, '' ) );
+blueworx_install_unlock( 'blueworx_test_lock', 'someone-elses-token' );
+check( 'a wrong token does not let go', array_key_exists( 'blueworx_test_lock', $GLOBALS['options'] ), true );
+blueworx_install_unlock( 'blueworx_test_lock', $mine );
+check( 'the holder lets go', array_key_exists( 'blueworx_test_lock', $GLOBALS['options'] ), false );
 
 // ── Automatic menus leave the store out ──────────────────────────────────
 

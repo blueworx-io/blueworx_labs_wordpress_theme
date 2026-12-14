@@ -246,7 +246,9 @@ function blueworx_footer_install( $legacy ) {
 	}
 
 	// Two requests can arrive together just after an update: only one makes the footer.
-	if ( ! blueworx_install_lock( 'blueworx_footer_lock' ) ) {
+	$lock = blueworx_install_lock( 'blueworx_footer_lock' );
+
+	if ( '' === $lock ) {
 		return 0;
 	}
 
@@ -254,7 +256,7 @@ function blueworx_footer_install( $legacy ) {
 	$existing = absint( blueworx_option_fresh( BLUEWORX_FOOTER_OPTION, 0 ) );
 
 	if ( $existing > 0 ) {
-		blueworx_install_unlock( 'blueworx_footer_lock' );
+		blueworx_install_unlock( 'blueworx_footer_lock', $lock );
 
 		return $existing;
 	}
@@ -276,7 +278,7 @@ function blueworx_footer_install( $legacy ) {
 		update_option( BLUEWORX_FOOTER_OPTION, (int) $id );
 	}
 
-	blueworx_install_unlock( 'blueworx_footer_lock' );
+	blueworx_install_unlock( 'blueworx_footer_lock', $lock );
 
 	return is_wp_error( $id ) ? 0 : (int) $id;
 }

@@ -240,22 +240,27 @@ add_filter( 'render_block', 'blueworx_frame_auto_menu_end', 10, 2 );
  *
  * A row in the options table, inserted directly: the table's unique option name
  * makes the insert fail for every request but the first, which add_option()'s
- * check-then-write does not. A lock older than two minutes belonged to a request
- * that died, and is taken over.
+ * check-then-write does not. The row holds a token of this request's own, and
+ * only a delete that names that token lets go, so a request can never remove a
+ * lock another request has taken. A lock older than two minutes belonged to a
+ * request that died, and is taken over the same way: removed by its own token,
+ * so two requests taking over the same dead lock cannot both succeed.
  *
  * @param string $name Lock name (an option name).
- * @return bool True when this request holds the lock.
+ * @return string The token to give blueworx_install_unlock(), or '' when another request holds the lock.
  */
 function blueworx_install_lock( $name ) {
 	global $wpdb;
 
+	$token = time() . ':' . wp_generate_password( 12, false );
+
 	for ( $try = 0; $try < 2; $try++ ) {
 		$suppress = $wpdb->suppress_errors( true );
-		$taken    = $wpdb->insert(
+		$taken    = $wpdb->insert( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- A lock is a row of its own, written to the database directly.
 			$wpdb->options,
 			array(
 				'option_name'  => $name,
-				'option_value' => (string) time(),
+				'option_value' => $token,
 				'autoload'     => 'no',
 			),
 			array( '%s', '%s', '%s' )
@@ -263,31 +268,45 @@ function blueworx_install_lock( $name ) {
 		$wpdb->suppress_errors( $suppress );
 
 		if ( 1 === (int) $taken ) {
-			return true;
+			return $token;
 		}
 
-		$since = (int) $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", $name ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- A lock must be read from the database itself, never a cache.
+		$held = (string) $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", $name ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- A lock must be read from the database itself, never a cache.
 
-		if ( $since >= time() - 120 ) {
-			return false;
+		// Held by a live request, or gone in the moment between the two queries: try again once, then give up.
+		if ( '' !== $held && (int) $held >= time() - 120 ) {
+			return '';
 		}
 
-		blueworx_install_unlock( $name );
+		if ( '' !== $held ) {
+			blueworx_install_unlock( $name, $held );
+		}
 	}
 
-	return false;
+	return '';
 }
 
 /**
- * Lets go of a lock.
+ * Lets go of a lock, if it is still the one with this token.
  *
- * @param string $name Lock name.
+ * @param string $name  Lock name.
+ * @param string $token What blueworx_install_lock() returned.
  * @return void
  */
-function blueworx_install_unlock( $name ) {
+function blueworx_install_unlock( $name, $token ) {
 	global $wpdb;
 
-	$wpdb->delete( $wpdb->options, array( 'option_name' => $name ), array( '%s' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Pairs with the insert in blueworx_install_lock().
+	// Pairs with the insert in blueworx_install_lock().
+	// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+	$wpdb->delete(
+		$wpdb->options,
+		array(
+			'option_name'  => $name,
+			'option_value' => $token,
+		),
+		array( '%s', '%s' )
+	);
+	// phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 }
 
 /**
@@ -296,16 +315,16 @@ function blueworx_install_unlock( $name ) {
  * For the moment after taking a lock, when another request may have just
  * written what this one is about to make.
  *
- * @param string $name    Option name.
- * @param mixed  $default Value when there is none.
+ * @param string $name     Option name.
+ * @param mixed  $fallback Value when there is none.
  * @return mixed
  */
-function blueworx_option_fresh( $name, $default = false ) {
+function blueworx_option_fresh( $name, $fallback = false ) {
 	wp_cache_delete( $name, 'options' );
 	wp_cache_delete( 'alloptions', 'options' );
 	wp_cache_delete( 'notoptions', 'options' );
 
-	return get_option( $name, $default );
+	return get_option( $name, $fallback );
 }
 
 /**

@@ -347,13 +347,15 @@ function blueworx_spectra_headers_install( $legacy ) {
 		return false;
 	}
 
-	if ( ! blueworx_install_lock( 'blueworx_headers_lock' ) ) {
+	$lock = blueworx_install_lock( 'blueworx_headers_lock' );
+
+	if ( '' === $lock ) {
 		return false;
 	}
 
 	// Another request may have finished while this one waited for the lock.
 	if ( '' !== (string) blueworx_option_fresh( BLUEWORX_SPECTRA_HEADERS_OPTION, '' ) ) {
-		blueworx_install_unlock( 'blueworx_headers_lock' );
+		blueworx_install_unlock( 'blueworx_headers_lock', $lock );
 
 		return true;
 	}
@@ -376,7 +378,7 @@ function blueworx_spectra_headers_install( $legacy ) {
 		blueworx_spectra_header_set_default( $made[ $wanted ] );
 	}
 
-	blueworx_install_unlock( 'blueworx_headers_lock' );
+	blueworx_install_unlock( 'blueworx_headers_lock', $lock );
 
 	// Done only when every layout is saved and a wanted default is set; otherwise
 	// the next load tries again, and the old settings are kept until then.

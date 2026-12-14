@@ -381,6 +381,23 @@ if ( file_exists( WP_PLUGIN_DIR . '/blueworx-test-plugin/blueworx-test-plugin.ph
 	activate_plugin( 'blueworx-test-plugin/blueworx-test-plugin.php' );
 }
 
+// The fake Spectra header builder (a mu-plugin) is there: have the theme make its
+// headers afresh, with Site styles counted as on whatever state an earlier run left,
+// so the header spec never depends on what the site was doing when it was first set up.
+if ( post_type_exists( 'spectra_header' ) ) {
+	foreach ( get_posts( array( 'post_type' => 'spectra_header', 'post_status' => 'any', 'posts_per_page' => -1, 'fields' => 'ids' ) ) as $bw_header_id ) {
+		wp_delete_post( $bw_header_id, true );
+	}
+	delete_option( 'blueworx_spectra_headers' );
+	delete_option( 'blueworx_default_spectra_header' );
+	$bw_legacy = get_option( 'blueworx_frame_legacy', null );
+	if ( is_array( $bw_legacy ) ) {
+		$bw_legacy['frame_on'] = true;
+		update_option( 'blueworx_frame_legacy', $bw_legacy );
+	}
+	blueworx_spectra_headers_maybe_install();
+}
+
 echo (int) get_option( 'surecart_checkout_page_id' ) > 0 ? 'seeded' : 'failed';
 `
   );
