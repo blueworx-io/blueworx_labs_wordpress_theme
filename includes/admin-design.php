@@ -1273,6 +1273,178 @@ function blueworx_ds_attrs( $attrs ) {
 }
 
 /**
+ * Renders the sub header: the band at the top of every BlueWorx screen.
+ *
+ * Laid out the way Spectra Blocks lays out its own: the screen's icon on the
+ * left, tabs beside it with the brand underline on the one you are on, and a
+ * badge and a help icon hard right. One piece for every screen, so a screen
+ * cannot drift from the rest by writing its own.
+ *
+ * @param array $args {
+ *     Settings.
+ *
+ *     @type string $icon       Lucide icon name for the screen.
+ *     @type array  $tabs       List of arrays with label, url and active.
+ *     @type string $tabs_label Accessible name for the tab list.
+ *     @type string $badge      Short text for the badge, e.g. "v2.48.0".
+ *     @type string $help_url   Where the help icon goes. Empty for no help icon.
+ *     @type string $help_label Accessible name for the help icon.
+ * }
+ * @return string HTML.
+ */
+function blueworx_ds_subheader( $args ) {
+	$args = wp_parse_args(
+		$args,
+		array(
+			'icon'       => 'layout-dashboard',
+			'tabs'       => array(),
+			'tabs_label' => __( 'BlueWorx screens', 'blueworx-labs-wordpress' ),
+			'badge'      => '',
+			'help_url'   => '',
+			'help_label' => __( 'Help', 'blueworx-labs-wordpress' ),
+		)
+	);
+
+	$html = '<div class="bw-subhead" data-testid="bw-subhead">';
+
+	$html .= '<span class="bw-subhead__icon">' . blueworx_ds_icon( $args['icon'], 20 ) . '</span>';
+
+	$tabs = '';
+
+	foreach ( (array) $args['tabs'] as $tab ) {
+		$tabs .= sprintf(
+			'<a class="bw-tab%1$s" href="%2$s"%3$s>%4$s</a>',
+			! empty( $tab['active'] ) ? ' is-active' : '',
+			esc_url( $tab['url'] ),
+			! empty( $tab['active'] ) ? ' aria-current="page"' : '',
+			esc_html( $tab['label'] )
+		);
+	}
+
+	if ( '' !== $tabs ) {
+		$html .= sprintf(
+			'<nav class="bw-subhead__tabs" aria-label="%1$s">%2$s</nav>',
+			esc_attr( $args['tabs_label'] ),
+			$tabs
+		);
+	}
+
+	$tools = '';
+
+	if ( '' !== $args['badge'] ) {
+		$tools .= '<span class="bw-badge bw-badge--accent">' . esc_html( $args['badge'] ) . '</span>';
+	}
+
+	if ( '' !== $args['help_url'] ) {
+		$tools .= sprintf(
+			'<a class="bw-iconbtn bw-iconbtn--sm" href="%1$s" aria-label="%2$s" title="%2$s">%3$s</a>',
+			esc_url( $args['help_url'] ),
+			esc_attr( $args['help_label'] ),
+			blueworx_ds_icon( 'circle-question-mark', 18 )
+		);
+	}
+
+	if ( '' !== $tools ) {
+		$html .= '<div class="bw-subhead__tools">' . $tools . '</div>';
+	}
+
+	return $html . '</div>';
+}
+
+/**
+ * Gets the tabs for the screen being shown: the BlueWorx screens that sit
+ * beside it in the admin menu.
+ *
+ * Worked out from the menu rather than listed here, so a screen that is added,
+ * hidden or switched off with its feature appears or disappears from the tabs
+ * with no second list to keep in step. A screen with no neighbours gets one tab,
+ * itself, so the bar still says where you are.
+ *
+ * @param string $page_slug Slug of the screen being shown.
+ * @return array List of arrays with label, url and active.
+ */
+function blueworx_ds_screen_tabs( $page_slug ) {
+	global $submenu;
+
+	$parent = function_exists( 'get_admin_page_parent' ) ? (string) get_admin_page_parent() : '';
+	$base   = '.php' === substr( $parent, -4 ) ? $parent : 'admin.php';
+	$tabs   = array();
+	$found  = false;
+
+	if ( '' !== $parent && ! empty( $submenu[ $parent ] ) ) {
+		foreach ( (array) $submenu[ $parent ] as $item ) {
+			if ( ! isset( $item[0], $item[1], $item[2] ) || 0 !== strpos( (string) $item[2], 'blueworx-' ) ) {
+				continue;
+			}
+
+			// The menu is built for the person looking at it, but the capability
+			// is checked again here rather than trusting that nothing edited the
+			// list after it was built.
+			if ( ! current_user_can( $item[1] ) ) {
+				continue;
+			}
+
+			$active = $item[2] === $page_slug;
+			$found  = $found || $active;
+			$tabs[] = array(
+				'label'  => trim( wp_strip_all_tags( (string) $item[0] ) ),
+				'url'    => admin_url( add_query_arg( 'page', $item[2], $base ) ),
+				'active' => $active,
+			);
+		}
+	}
+
+	if ( ! $found ) {
+		global $title;
+
+		$tabs[] = array(
+			'label'  => '' !== (string) $title ? trim( wp_strip_all_tags( (string) $title ) ) : __( 'BlueWorx', 'blueworx-labs-wordpress' ),
+			'url'    => admin_url( add_query_arg( 'page', $page_slug, $base ) ),
+			'active' => true,
+		);
+	}
+
+	return $tabs;
+}
+
+/**
+ * Builds the sub header for the screen being shown.
+ *
+ * @return string HTML, or an empty string when no screen is being shown.
+ */
+function blueworx_ds_screen_subheader() {
+	$page = isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Reads which screen this is, changes nothing.
+
+	if ( '' === $page ) {
+		return '';
+	}
+
+	$icons = array(
+		'blueworx-guides' => 'library',
+		'blueworx-design' => 'paintbrush',
+	);
+
+	/**
+	 * Filters the sub header a BlueWorx screen opens with.
+	 *
+	 * @param array  $args Arguments for blueworx_ds_subheader().
+	 * @param string $page The screen's slug.
+	 */
+	$args = apply_filters(
+		'blueworx_ds_subheader_args',
+		array(
+			'icon'     => isset( $icons[ $page ] ) ? $icons[ $page ] : 'layout-dashboard',
+			'tabs'     => blueworx_ds_screen_tabs( $page ),
+			'badge'    => defined( 'BLUEWORX_LABS_VERSION' ) ? 'v' . BLUEWORX_LABS_VERSION : '',
+			'help_url' => current_user_can( 'edit_posts' ) ? admin_url( 'admin.php?page=blueworx-guides' ) : '',
+		),
+		$page
+	);
+
+	return blueworx_ds_subheader( $args );
+}
+
+/**
  * Opens a BlueWorx screen.
  *
  * `.bw-admin` is the opt-in wrapper: the design system's base type and colour
@@ -1286,11 +1458,13 @@ function blueworx_ds_attrs( $attrs ) {
  * lede, splitting the header in half. With it they land under the header, where
  * the design puts them.
  *
+ * The sub header is added here, so no screen has to remember it.
+ *
  * @param string $header_html Page header HTML.
  * @return string HTML.
  */
 function blueworx_ds_screen_open( $header_html ) {
-	return '<div class="wrap bw-admin bw-page">' . $header_html . '<hr class="wp-header-end" />';
+	return '<div class="wrap bw-admin bw-page">' . blueworx_ds_screen_subheader() . $header_html . '<hr class="wp-header-end" />';
 }
 
 /**

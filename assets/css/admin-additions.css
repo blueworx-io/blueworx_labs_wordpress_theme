@@ -377,3 +377,76 @@
 .bw-supportcard .bw-card__titles {
 	flex-direction: column-reverse;
 }
+
+/* ─── Sub header ───
+   The band along the top of every BlueWorx screen, laid out the way Spectra
+   Blocks lays out its own: the screen's icon on the left, tabs beside it with
+   the brand underline on the one you are on, and a badge and a help icon hard
+   right. Built only from the system's tokens and its own .bw-tab, .bw-badge and
+   .bw-iconbtn. The tabs are not .bw-tabs: that class brings a padded, bordered
+   row of its own, and this bar is a single row. */
+.bw-subhead {
+	display: flex;
+	align-items: stretch;
+	gap: var(--bw-space-7);
+	min-height: 56px;
+	padding: 0 var(--bw-pad);
+	background: var(--bw-surface-card);
+	border-bottom: 1px solid var(--bw-border);
+}
+
+.bw-subhead__icon {
+	flex: none;
+	align-self: center;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: var(--bw-control-h);
+	height: var(--bw-control-h);
+	border-radius: var(--bw-radius-md);
+	background: var(--bw-brand-wash);
+	color: var(--bw-text-accent);
+}
+
+.bw-subhead__tabs {
+	display: flex;
+	align-items: stretch;
+	gap: var(--bw-space-3);
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow-x: auto;
+	scrollbar-width: none;
+}
+
+.bw-subhead__tabs::-webkit-scrollbar {
+	width: 0;
+	height: 0;
+}
+
+/* The tab sits on the bar's own hairline, so the purple underline replaces the
+   grey one under it instead of stacking on top. */
+.bw-subhead__tabs .bw-tab {
+	display: inline-flex;
+	align-items: center;
+	margin-bottom: -1px;
+}
+
+.bw-subhead__tools {
+	flex: none;
+	display: flex;
+	align-items: center;
+	gap: var(--bw-space-4);
+	margin-left: auto;
+}
+
+/* A version reads "v2.48.0", not "V2.48.0". */
+.bw-subhead__tools .bw-badge {
+	text-transform: none;
+}
+
+@media (max-width: 782px) {
+	.bw-subhead {
+		gap: var(--bw-space-5);
+		padding: 0 var(--bw-space-7);
+	}
+}

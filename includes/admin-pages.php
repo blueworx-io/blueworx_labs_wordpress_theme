@@ -605,6 +605,11 @@ function blueworx_render_additions_page() {
 			__( 'Grab, grabbing, drag suppresses the click', 'blueworx-labs-wordpress' ),
 		),
 		array(
+			__( 'Sub header', 'blueworx-labs-wordpress' ),
+			__( 'The band at the top of every screen: its icon, tabs with the brand underline on the active one, then a version badge and a help icon, as Spectra Blocks lays out its own.', 'blueworx-labs-wordpress' ),
+			__( 'Tab resting, active, scrolling on a phone', 'blueworx-labs-wordpress' ),
+		),
+		array(
 			__( 'Guide grid', 'blueworx-labs-wordpress' ),
 			__( 'Two equal columns from 1000px, with card footers lining up.', 'blueworx-labs-wordpress' ),
 			__( 'One column, two columns', 'blueworx-labs-wordpress' ),

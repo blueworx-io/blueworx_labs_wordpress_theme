@@ -8,6 +8,11 @@ Versions 1.x were the BlueWorx Labs | WordPress Enhancements plugin. Their
 history is in the plugin's own repository,
 [blueworx-io/blueworx_labs_wordpress](https://github.com/blueworx-io/blueworx_labs_wordpress/blob/main/CHANGELOG.md).
 
+## [2.48.0] - 2026-12-14
+
+### Changed
+- Every BlueWorx screen now opens with one sub header, laid out like the one in Spectra Blocks: the screen's icon on the left, tabs with a purple line under the one you are on, and the theme version and a help icon on the right. The tabs are the BlueWorx screens next to this one in the menu, and the help icon opens the Guides. Nothing on the screens themselves moved, so the section lists, Guides topics and every saved setting work as before.
+
 ## [2.47.0] - 2026-12-14
 
 ### Changed
