@@ -135,6 +135,7 @@ require_once BLUEWORX_LABS_PATH . 'includes/sso/settings.php';
 require_once BLUEWORX_LABS_PATH . 'includes/sso/logs-screen.php';
 require_once BLUEWORX_LABS_PATH . 'includes/cache-refresh.php';
 require_once BLUEWORX_LABS_PATH . 'includes/cache-setup.php';
+require_once BLUEWORX_LABS_PATH . 'includes/cache-never.php';
 require_once BLUEWORX_LABS_PATH . 'includes/admin-settings.php';
 require_once BLUEWORX_LABS_PATH . 'includes/theme-menu.php';
 require_once BLUEWORX_LABS_PATH . 'includes/feature-pages.php';
