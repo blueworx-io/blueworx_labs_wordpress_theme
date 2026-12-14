@@ -15,9 +15,11 @@
     return;
   }
 
-  // Measured from the strip, not from its offset parent: the icon and the gap
-  // before the strip would otherwise be counted as part of the distance.
-  var offset = active.getBoundingClientRect().left - strip.getBoundingClientRect().left + strip.scrollLeft;
+  // Move by the distance between the two centres, so it works the same either
+  // way round: in a right-to-left layout scrollLeft runs from 0 down into
+  // negative numbers, and the browser keeps it inside the strip.
+  var tab = active.getBoundingClientRect();
+  var box = strip.getBoundingClientRect();
 
-  strip.scrollLeft = Math.max(0, offset - (strip.clientWidth - active.offsetWidth) / 2);
+  strip.scrollLeft += tab.left + tab.width / 2 - (box.left + box.width / 2);
 })();

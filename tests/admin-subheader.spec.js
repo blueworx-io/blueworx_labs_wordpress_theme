@@ -1,6 +1,7 @@
 import {
   test,
   expect,
+  baseURL,
   isPlaceholder,
   ADMIN_USER,
   ADMIN_PASS,
@@ -24,6 +25,17 @@ const SCREENS = [
   ['Guides', '/wp-admin/admin.php?page=blueworx-guides'],
 ];
 
+// Settings this file has changed and not yet put back. A test that runs out of
+// time can have its page closed under it before its own clean-up saves, so the
+// afterEach hook below puts these back from a page of its own.
+const pending = [];
+
+async function putBack(page, feature, original) {
+  await page.goto(SCREENS[0][1]);
+  await setFeature(page, feature, original);
+  await saveEnhancements(page);
+}
+
 /**
  * Runs a check with one feature forced on or off, then puts it back as it was.
  *
@@ -34,22 +46,22 @@ async function withFeature(page, feature, wanted, check) {
   await page.goto(SCREENS[0][1]);
   await openSectionFor(page, feature);
   const original = await featureIsOn(page, feature);
-  let changed = false;
+
+  if (original === wanted) {
+    await check();
+    return;
+  }
+
+  const entry = { feature, original };
+  pending.push(entry);
 
   try {
-    if (original !== wanted) {
-      changed = true;
-      await setFeature(page, feature, wanted);
-      await saveEnhancements(page);
-    }
-
+    await setFeature(page, feature, wanted);
+    await saveEnhancements(page);
     await check();
   } finally {
-    if (changed) {
-      await page.goto(SCREENS[0][1]);
-      await setFeature(page, feature, original);
-      await saveEnhancements(page);
-    }
+    await putBack(page, feature, original);
+    pending.splice(pending.indexOf(entry), 1);
   }
 }
 
@@ -58,6 +70,28 @@ test.describe('the BlueWorx sub header', () => {
     isPlaceholder || !ADMIN_USER || !ADMIN_PASS,
     'No real staging/preview URL and/or WP_ADMIN_USER / WP_ADMIN_PASS configured yet.'
   );
+
+  test.afterEach(async ({ browser }) => {
+    if (!pending.length) {
+      return;
+    }
+
+    const context = await browser.newContext({ baseURL });
+    const page = await context.newPage();
+
+    try {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await login(page);
+
+      while (pending.length) {
+        const { feature, original } = pending[pending.length - 1];
+        await putBack(page, feature, original);
+        pending.pop();
+      }
+    } finally {
+      await context.close();
+    }
+  });
 
   for (const [name, path] of SCREENS) {
     test(`${name} shows icon, tabs, badge and help`, async ({ page }) => {
@@ -187,7 +221,9 @@ test.describe('the BlueWorx sub header', () => {
   test('the sub header is laid out when the admin theme is switched off', async ({ page }) => {
     await login(page);
 
-    await withFeature(page, 'admin_theme', false, async () => {
+    // View as role loads the design system's stylesheet on every screen by
+    // itself, which would hide a screen that does not load its own.
+    await withFeature(page, 'view_as_role', false, () => withFeature(page, 'admin_theme', false, async () => {
       // Plugin check is on no list of full-bleed screens, so it is the one that
       // would lose the bar's styling first.
       for (const path of [SCREENS[0][1], SCREENS[2][1]]) {
@@ -200,7 +236,7 @@ test.describe('the BlueWorx sub header', () => {
         expect(await head.evaluate((el) => getComputedStyle(el).display)).toBe('flex');
         await expect(head.locator('.bw-tab.is-active')).toHaveCSS('border-bottom-width', '2px');
       }
-    });
+    }));
   });
 
   test('on a phone the tabs scroll and the badge and help stay in reach', async ({ page }) => {
