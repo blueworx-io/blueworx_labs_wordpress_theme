@@ -8,6 +8,17 @@ Versions 1.x were the BlueWorx Labs | WordPress Enhancements plugin. Their
 history is in the plugin's own repository,
 [blueworx-io/blueworx_labs_wordpress](https://github.com/blueworx-io/blueworx_labs_wordpress/blob/main/CHANGELOG.md).
 
+## [2.44.0] - 2026-12-14
+
+### Added
+- The Site Icon now follows the design: until you set one under Settings > General, the Small mark from the Design screen is used as the browser tab icon, the phone home-screen icon and wherever else the site icon shows. An icon you set yourself always wins.
+- The BlueWorx block at the top left of the admin is now a link back to the dashboard.
+
+### Fixed
+- The "Open Plugin check" button no longer shows blue text on a blue button.
+- The filter links above admin lists (All, Mine, Published, Drafts) have less padding and no longer show separators in mixed colours.
+- A menu fly-out with more items than the window is tall, such as Commerce's, now fits under the top bar and scrolls, so every item can be reached.
+
 ## [2.43.0] - 2026-12-14
 
 ### Added
