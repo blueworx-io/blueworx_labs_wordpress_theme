@@ -6,6 +6,7 @@ import {
   ADMIN_USER,
   ADMIN_PASS,
   login,
+  restoreAll,
   openSectionFor,
   setFeature,
   featureIsOn,
@@ -30,10 +31,28 @@ const SCREENS = [
 // afterEach hook below puts these back from a page of its own.
 const pending = [];
 
-async function putBack(page, feature, original) {
-  await page.goto(SCREENS[0][1]);
-  await setFeature(page, feature, original);
-  await saveEnhancements(page);
+// One restore at a time. A test that times out leaves its own clean-up running
+// beside the afterEach hook's, and each save writes the whole settings form, so
+// two at once could put a setting back the wrong way round.
+let restoring = Promise.resolve();
+
+function putBack(page, feature, original) {
+  const run = restoring.then(async () => {
+    await page.goto(SCREENS[0][1]);
+    await openSectionFor(page, feature);
+
+    // Already back as it was: nothing to save.
+    if ((await featureIsOn(page, feature)) === original) {
+      return;
+    }
+
+    await setFeature(page, feature, original);
+    await saveEnhancements(page);
+  });
+
+  restoring = run.catch(() => {});
+
+  return run;
 }
 
 /**
@@ -61,7 +80,9 @@ async function withFeature(page, feature, wanted, check) {
     await check();
   } finally {
     await putBack(page, feature, original);
-    pending.splice(pending.indexOf(entry), 1);
+    if (pending.includes(entry)) {
+      pending.splice(pending.indexOf(entry), 1);
+    }
   }
 }
 
@@ -83,11 +104,11 @@ test.describe('the BlueWorx sub header', () => {
       await page.emulateMedia({ reducedMotion: 'reduce' });
       await login(page);
 
-      while (pending.length) {
-        const { feature, original } = pending[pending.length - 1];
-        await putBack(page, feature, original);
-        pending.pop();
-      }
+      // Last changed, first put back; and every one is tried even if an earlier
+      // one fails, so one stuck setting cannot leave another off.
+      const stuck = pending.splice(0).reverse();
+
+      await restoreAll(stuck.map(({ feature, original }) => [feature, () => putBack(page, feature, original)]));
     } finally {
       await context.close();
     }
