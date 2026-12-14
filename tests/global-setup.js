@@ -256,24 +256,33 @@ const TEST_SPECTRA_PHP = `<?php
  * Plugin Name: BlueWorx fake Spectra headers
  * Description: Stands in for Spectra Blocks Pro's header builder. Test fixture only.
  */
-add_action( 'init', static function () {
-	register_post_type( 'spectra_header', array( 'public' => false, 'show_ui' => false ) );
-}, 5 );
-
-if ( isset( $_GET['bw_fake_spectra'] ) ) {
-	class Spectra_Fake_Header_Templates {
-		public static function print_default_header() {
+namespace SpectraBlocksPro\\Extensions {
+	class AdvancedMenu {
+		public function render_frontend_header() {
 			$ids = get_posts( array( 'post_type' => 'spectra_header', 'post_status' => 'publish', 'posts_per_page' => 1, 'fields' => 'ids', 'meta_key' => '_spectra_header_is_default', 'meta_value' => '1' ) );
 			if ( $ids ) {
 				echo '<div class="fake-spectra-header">' . do_blocks( get_post( $ids[0] )->post_content ) . '</div>';
 			}
 		}
 	}
-	add_action( 'wp_body_open', array( 'Spectra_Fake_Header_Templates', 'print_default_header' ), 10 );
+}
+
+namespace {
+add_action( 'init', static function () {
+	register_post_type( 'spectra_header', array( 'public' => false, 'show_ui' => false ) );
+}, 5 );
+
+if ( isset( $_GET['bw_fake_spectra'] ) ) {
+	// The same class and method names as Spectra Blocks Pro 1.0.9, hooked the
+	// same way (an object, on wp_body_open at priority 1), so the theme's
+	// name match is tested against what the real plugin adds.
+	$bw_fake_spectra_menu = new \\SpectraBlocksPro\\Extensions\\AdvancedMenu();
+	add_action( 'wp_body_open', array( $bw_fake_spectra_menu, 'render_frontend_header' ), 1 );
 }
 
 if ( isset( $_GET['bw_frame_off'] ) ) {
 	add_filter( 'blueworx_site_frame', '__return_false' );
+}
 }
 `;
 

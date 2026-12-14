@@ -452,6 +452,14 @@ $callbacks = array(
 );
 check( 'only Spectra\'s header callbacks are picked out', array_column( blueworx_spectra_header_callbacks( $callbacks ), 1 ), array( $spectra, 'spectra_pro_print_header' ) );
 
+// The callback Spectra Blocks Pro 1.0.9 really adds, by name: an
+// SpectraBlocksPro\Extensions\AdvancedMenu object, on wp_body_open at priority 1.
+$real = array(
+	1  => array( 'r' => array( 'function' => array( 'SpectraBlocksPro\\Extensions\\AdvancedMenu', 'render_frontend_header' ) ) ),
+	10 => array( 'f' => array( 'function' => array( 'SpectraBlocksPro\\Extensions\\AdvancedMenu', 'add_body_open_fallback' ) ) ),
+);
+check( 'the real Spectra Pro header callback is picked out, at its own priority', blueworx_spectra_header_callbacks( $real ), array( array( 1, $real[1]['r']['function'] ) ) );
+
 // ── The footer's changing parts ───────────────────────────────────────────
 
 /**
