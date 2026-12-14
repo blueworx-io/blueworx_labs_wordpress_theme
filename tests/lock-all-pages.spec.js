@@ -9,7 +9,13 @@
  */
 
 import { test, expect, isPlaceholder, ADMIN_USER, ADMIN_PASS, LOGIN_PATH, login, cacheBust } from './helpers.js';
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { isHarness } from './test-target.js';
+
+// A site this repo's own test harness made, with its WordPress folder next to the tests.
+const ownSite = existsSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '.wp-test', 'wp', 'wp-load.php'));
 
 const PARAGRAPH = (text) => `<!-- wp:paragraph --><p>${text}</p><!-- /wp:paragraph -->`;
 const ONE = PARAGRAPH('Alpha words.');
@@ -32,7 +38,7 @@ async function signIn(page, user, pass) {
 test.describe('Lock all pages', () => {
   test.skip(isPlaceholder || !ADMIN_USER || !ADMIN_PASS, 'No real staging/preview URL and/or WP_ADMIN_USER / WP_ADMIN_PASS configured yet.');
   // The screen locks every unlocked page on the site, so it only runs on the disposable local test site.
-  test.skip(!isHarness, 'Locks every unlocked page on the site: runs on the local test site only.');
+  test.skip(!isHarness || !ownSite, 'Locks every unlocked page on the site: runs only on the test site this repo made for itself.');
 
   test('lists the pages first, locks three, stops a client moving a section, then undoes it', async ({ page, browser }) => {
     test.setTimeout(300_000);
@@ -147,8 +153,9 @@ test.describe('Lock all pages', () => {
         expect(manual.ok(), await manual.text()).toBe(true);
       }
 
-      // Undo puts the other two back as they were.
+      // Undo puts the other two back as they were. The hand change altered the record, so note it again for cleanup.
       await page.goto(SCREEN);
+      runToken = await page.locator('input[name="record"]').inputValue();
       await page.getByRole('button', { name: 'Undo these locks' }).click();
       await expect(page.locator('.bw-notice').first()).toContainText(/back as/);
       for (const id of ids) {

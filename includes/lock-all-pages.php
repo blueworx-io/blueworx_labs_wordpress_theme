@@ -177,7 +177,10 @@ function blueworx_lock_all_save_record( $pages, $user_id, $time, $run ) {
 	wp_cache_delete( 'alloptions', 'options' );
 	wp_cache_delete( 'notoptions', 'options' );
 
-	return blueworx_lock_all_record_token( blueworx_lock_all_undo_record() ) === blueworx_lock_all_record_token( $pages ? array( 'pages' => $pages, 'run' => (string) $run ) : array() );
+	return blueworx_lock_all_record_token( blueworx_lock_all_undo_record() ) === blueworx_lock_all_record_token( $pages ? array(
+		'pages' => $pages,
+		'run'   => (string) $run,
+	) : array() );
 }
 
 /**
@@ -220,6 +223,31 @@ function blueworx_lock_all_owner() {
 }
 
 /**
+ * Writes the running flag only if nobody has it, in one statement the database
+ * settles, so two requests that start together cannot both succeed.
+ *
+ * @param string $value Owner and time.
+ * @return bool Whether this request now holds it.
+ */
+function blueworx_lock_all_claim( $value ) {
+	global $wpdb;
+
+	$done = $wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- One atomic insert; the options API cannot promise that.
+		$wpdb->prepare(
+			"INSERT IGNORE INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, %s, 'no')",
+			'blueworx_lock_all_running',
+			$value
+		)
+	);
+
+	wp_cache_delete( 'blueworx_lock_all_running', 'options' );
+	wp_cache_delete( 'alloptions', 'options' );
+	wp_cache_delete( 'notoptions', 'options' );
+
+	return 1 === (int) $done;
+}
+
+/**
  * Takes the one place at a time that a lock or an undo may run, so two
  * administrators cannot overlap.
  *
@@ -242,7 +270,7 @@ function blueworx_lock_all_acquire() {
 	};
 
 	$clear();
-	if ( add_option( $name, $mine, '', false ) ) {
+	if ( blueworx_lock_all_claim( $mine ) ) {
 		return true;
 	}
 
@@ -259,7 +287,7 @@ function blueworx_lock_all_acquire() {
 
 	$clear();
 
-	return (bool) add_option( $name, $mine, '', false );
+	return blueworx_lock_all_claim( $mine );
 }
 
 /**
@@ -270,16 +298,18 @@ function blueworx_lock_all_acquire() {
 function blueworx_lock_all_renew() {
 	global $wpdb;
 
+	$now  = time();
 	$done = $wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Must change the stored value now, past the cache.
 		$wpdb->prepare(
 			"UPDATE {$wpdb->options} SET option_value = %s WHERE option_name = %s AND option_value LIKE %s",
-			blueworx_lock_all_owner() . '|' . time(),
+			blueworx_lock_all_owner() . '|' . $now,
 			'blueworx_lock_all_running',
 			$wpdb->esc_like( blueworx_lock_all_owner() . '|' ) . '%'
 		)
 	);
 
-	return (bool) $done || 0 === strpos( (string) blueworx_lock_all_flag(), blueworx_lock_all_owner() . '|' . time() );
+	// Nothing changed when it was already written this second; it is still ours if it still carries our name.
+	return (bool) $done || 0 === strpos( (string) blueworx_lock_all_flag(), blueworx_lock_all_owner() . '|' );
 }
 
 /**
@@ -420,7 +450,10 @@ function blueworx_lock_all_run_locked( $ids, $user_id ) {
 		foreach ( array_intersect( $failed, $added ) as $id ) {
 			unset( $previous[ $id ] );
 		}
-		blueworx_lock_all_save_record( $previous, $user_id, time(), $run );
+		// Only while the claim is still ours: another run may hold the record now.
+		if ( blueworx_lock_all_renew() ) {
+			blueworx_lock_all_save_record( $previous, $user_id, time(), $run );
+		}
 	}
 
 	return count( $eligible ) - count( $failed );
@@ -467,12 +500,13 @@ function blueworx_lock_all_undo_locked( $record ) {
 
 	blueworx_lock_all_busy( true );
 	$kept = true;
-	$n    = 0;
+	$n    = -1;
 	foreach ( $pages as $id => $state ) {
 		$id = (int) $id;
+		++$n;
 
 		// Renew the claim as it goes; if it has been lost, stop and leave the rest in the record.
-		if ( $kept && 0 === $n++ % 25 ) {
+		if ( $kept && 0 === $n % 25 ) {
 			$kept = blueworx_lock_all_renew();
 		}
 		if ( ! $kept ) {
@@ -500,7 +534,10 @@ function blueworx_lock_all_undo_locked( $record ) {
 	}
 	blueworx_lock_all_busy( false );
 
-	blueworx_lock_all_save_record( $pages, isset( $record['user'] ) ? $record['user'] : 0, isset( $record['time'] ) ? $record['time'] : time(), isset( $record['run'] ) ? $record['run'] : '' );
+	// Only while the claim is still ours: another run may hold the record now.
+	if ( blueworx_lock_all_renew() ) {
+		blueworx_lock_all_save_record( $pages, isset( $record['user'] ) ? $record['user'] : 0, isset( $record['time'] ) ? $record['time'] : time(), isset( $record['run'] ) ? $record['run'] : '' );
+	}
 
 	return array(
 		'restored' => $restored,
