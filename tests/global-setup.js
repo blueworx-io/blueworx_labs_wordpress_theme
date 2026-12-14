@@ -321,6 +321,14 @@ export default async function globalSetup() {
  * mu-plugin those specs rely on.
  */
 function seedStoreFixtures() {
+  // The hooks the dashboard specs register from inside WordPress, and the fake
+  // Spectra header builder. Written on every run so a harness rebuilt from
+  // scratch still has them, and BEFORE the PHP below runs, so that PHP already
+  // sees the fake header post type.
+  mkdirSync(MU_PLUGINS, { recursive: true });
+  writeFileSync(TEST_HOOKS, TEST_HOOKS_PHP);
+  writeFileSync(TEST_SPECTRA, TEST_SPECTRA_PHP);
+
   // A plugin that does nothing, switched on by the PHP below. The theme is no
   // longer a plugin, so without this the test site has none active, and the
   // specs that check what an account can do on the Plugins screen have nothing
@@ -412,12 +420,6 @@ echo (int) get_option( 'surecart_checkout_page_id' ) > 0 ? 'seeded' : 'failed';
         `stdout=${res.stdout?.trim()} stderr=${res.stderr?.trim()}`
     );
   }
-
-  // The hooks the dashboard specs register from inside WordPress. Written on
-  // every run so a harness rebuilt from scratch still has it.
-  mkdirSync(MU_PLUGINS, { recursive: true });
-  writeFileSync(TEST_HOOKS, TEST_HOOKS_PHP);
-  writeFileSync(TEST_SPECTRA, TEST_SPECTRA_PHP);
 
   console.log('global-setup: store fixture pages seeded.');
 }
