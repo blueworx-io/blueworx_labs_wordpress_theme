@@ -42,7 +42,7 @@ test.describe('Lock all pages', () => {
     const ids = [];
     let userId = 0;
     let context = null;
-    let locked = false;
+    let runToken = '';
 
     try {
       // Pages the lock never reached. New pages are locked as they are made,
@@ -112,10 +112,11 @@ test.describe('Lock all pages', () => {
       }
 
       // Locking.
-      locked = true;
       await page.getByRole('button', { name: /^Lock \d+ pages?$/ }).click();
       await expect(page.locator('.bw-notice').first()).toContainText(/Locked \d+ pages?/);
       await expect(page.getByRole('button', { name: 'Undo these locks' })).toBeVisible();
+      // Which run this is, so cleanup undoes this one and never somebody else's.
+      runToken = await page.locator('input[name="record"]').inputValue();
       for (const id of ids) {
         const read = await page.request.get(`/wp-json/wp/v2/pages/${id}?context=edit`, { headers });
         expect((await read.json()).meta._blueworx_page_lock).toBe(true);
@@ -165,10 +166,11 @@ test.describe('Lock all pages', () => {
     } finally {
       if (context) await context.close();
       // If the test stopped half-way, put back what the screen locked, so the site is as it was.
-      if (locked) {
+      if (runToken) {
         await page.goto(SCREEN).catch(() => {});
         const undo = page.getByRole('button', { name: 'Undo these locks' });
-        if (await undo.count()) await undo.click().catch(() => {});
+        const current = (await undo.count()) ? await page.locator('input[name="record"]').inputValue() : '';
+        if (current === runToken) await undo.click().catch(() => {});
       }
       for (const id of ids) await page.request.delete(`/wp-json/wp/v2/pages/${id}?force=true`, { headers });
       if (userId) await page.request.delete(`/wp-json/wp/v2/users/${userId}?force=true&reassign=1`, { headers });
