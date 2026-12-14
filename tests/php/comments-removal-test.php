@@ -110,6 +110,10 @@ class Fake_Wpdb {
 	}
 	public function query( $q ) {
 		$this->log[] = $q;
+		if ( ! empty( $GLOBALS['die_on_delete'] ) && is_array( $q ) && 0 === strpos( $q[0], 'DELETE FROM wp_comments' ) ) {
+			$GLOBALS['die_on_delete'] = false;
+			throw new RuntimeException( 'the request died' );
+		}
 		if ( is_array( $q ) && 0 === strpos( $q[0], 'DELETE FROM wp_comments' ) ) {
 			foreach ( $q[1] as $id ) {
 				unset( $this->rows[ $id ] );
@@ -238,6 +242,16 @@ check(
 	),
 	true
 );
+check(
+	'post counts are worked out from what remains, not zeroed',
+	(bool) array_filter(
+		$wpdb->log,
+		static function ( $q ) {
+			return is_array( $q ) && false !== strpos( $q[0], 'comment_count = ( SELECT COUNT(*)' ) && false === strpos( $q[0], 'comment_count = 0' );
+		}
+	),
+	true
+);
 
 $saved = $GLOBALS['uploads'] . '/blueworx-comments-backup/' . $record['file'];
 check( 'the file exists', is_file( $saved ), true );
@@ -276,6 +290,49 @@ $before        = $record;
 blueworx_comments_removal_maybe_run();
 check( 'a later admin visit deletes nothing', isset( $wpdb->rows[9] ), true );
 check( 'and the record is unchanged', get_option( BLUEWORX_COMMENTS_REMOVED_OPTION ), $before );
+
+echo "\nA request that dies part way carries on later, into the same file\n";
+$uploads_dir              = $GLOBALS['uploads'];
+$GLOBALS['options']       = array();
+$wpdb->rows               = array(
+	21 => comment_row( 21, 'post', 'one-before-dying' ),
+	22 => comment_row( 22, 'page', 'two-before-dying' ),
+);
+$GLOBALS['die_on_delete'] = true;
+try {
+	blueworx_comments_removal_run();
+} catch ( RuntimeException $e ) {
+	$died = $e->getMessage();
+}
+$half = get_option( BLUEWORX_COMMENTS_REMOVED_OPTION );
+check( 'it died after the file was written', $died, 'the request died' );
+check( 'the record is kept, not complete', array( $half['complete'], $half['count'] ), array( false, 0 ) );
+check( 'so it is not counted as done', blueworx_comments_removal_done(), false );
+check( 'the comments were not deleted yet', array_keys( $wpdb->rows ), array( 21, 22 ) );
+$half_file = $uploads_dir . '/blueworx-comments-backup/' . $half['file'];
+check( 'and they are already in the file', false !== strpos( (string) file_get_contents( $half_file ), 'two-before-dying' ), true );
+
+// The stand-in password has characters a real one never has; give the file a real-looking name.
+$real_name = 'comments-2026-01-01-000000-abcdefghijklmnop.csv';
+rename( $half_file, $uploads_dir . '/blueworx-comments-backup/' . $real_name ); // phpcs:ignore WordPress.WP.AlternativeFunctions.rename_rename
+$half['file'] = $real_name;
+$GLOBALS['options'][ BLUEWORX_COMMENTS_REMOVED_OPTION ] = $half;
+$wpdb->rows[23] = comment_row( 23, 'post', 'arrived-after' );
+
+$done = blueworx_comments_removal_run();
+$text = (string) file_get_contents( $uploads_dir . '/blueworx-comments-backup/' . $real_name );
+check( 'the next run finishes', $done['complete'], true );
+check( 'in the same file', $done['file'], $real_name );
+check( 'every comment is removed', $wpdb->rows, array() );
+check( 'none is written twice', substr_count( $text, 'one-before-dying' ), 1 );
+check( 'the one that arrived later is in the file too', substr_count( $text, 'arrived-after' ), 1 );
+check( 'one header only', substr_count( $text, 'comment_ID' ), 1 );
+check( 'the count covers them all', $done['count'], 3 );
+check( 'and now it counts as done', blueworx_comments_removal_done(), true );
+unlink( $uploads_dir . '/blueworx-comments-backup/' . $real_name );
+$GLOBALS['options'] = array();
+$GLOBALS['cleaned'] = array();
+$wpdb->rows         = array();
 
 echo "\nA site with no comments\n";
 $GLOBALS['options'] = array();
