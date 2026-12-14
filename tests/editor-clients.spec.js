@@ -1,30 +1,113 @@
 /**
- * Administrators keep the code editor and the Custom HTML block. Client logins
- * lose both (that side is covered by tests/php/editor-clients-test.php).
+ * Code view and the Custom HTML block.
+ *
+ * Client logins (an editor, which is as much as any client gets) have neither
+ * on an unlocked page or on a blog post, but a Custom HTML block already on a
+ * page still shows. Administrators keep both.
  */
 /* global wp */
-import { test, expect, isPlaceholder, ADMIN_USER, ADMIN_PASS, login } from './helpers.js';
+import { test, expect, isPlaceholder, ADMIN_USER, ADMIN_PASS, LOGIN_PATH, login, cacheBust } from './helpers.js';
 
-test.describe('Code view and Custom HTML for administrators', () => {
+const EXISTING = '<!-- wp:html --><div class="already-here">Old custom HTML</div><!-- /wp:html -->';
+
+async function restNonce(page) {
+  return (await (await page.request.get('/wp-admin/admin-ajax.php?action=rest-nonce')).text()).trim();
+}
+
+async function signIn(page, user, pass) {
+  await page.goto(cacheBust(LOGIN_PATH));
+  await page.fill('#user_login', user);
+  await page.fill('#user_pass', pass);
+  await page.click('#wp-submit');
+  await expect(page.locator('body')).toHaveClass(/wp-admin|wp-core-ui/);
+}
+
+/** Opens the editor and reads what it offers the person in it. */
+async function whatTheEditorOffers(page, id) {
+  await page.goto(`/wp-admin/post.php?post=${id}&action=edit`);
+  await page.waitForFunction(
+    () => window.wp && wp.data && wp.data.select('core/block-editor') && wp.data.select('core/block-editor').getBlocks().length > 0,
+    null,
+    { timeout: 60_000 }
+  );
+  return page.evaluate(() => {
+    const editor = wp.data.select('core/block-editor');
+    const existing = editor.getBlocks().find((block) => block.name === 'core/html');
+    return {
+      codeEditing: editor.getSettings().codeEditingEnabled,
+      offersHtml: editor.getInserterItems().some((item) => item.name === 'core/html'),
+      offersParagraph: editor.getInserterItems().some((item) => item.name === 'core/paragraph'),
+      existingHtml: existing ? existing.isValid : null,
+    };
+  });
+}
+
+test.describe('Code view and Custom HTML', () => {
   test.skip(
     isPlaceholder || !ADMIN_USER || !ADMIN_PASS,
     'No real staging/preview URL and/or WP_ADMIN_USER / WP_ADMIN_PASS configured yet.'
   );
 
-  for (const type of ['page', 'post']) {
-    test(`an administrator keeps both on a ${type}`, async ({ page }) => {
-      await login(page);
-      await page.goto(`/wp-admin/post-new.php?post_type=${type}`);
-      await page.waitForFunction(() => window.wp && wp.data && wp.data.select('core/block-editor'));
+  test('an administrator keeps both, a client login has neither', async ({ page, browser }) => {
+    test.setTimeout(300_000);
+    await login(page);
+    const headers = { 'X-WP-Nonce': await restNonce(page) };
+    const stamp = Date.now();
+    const made = { page: 0, post: 0 };
+    let userId = 0;
 
-      const result = await page.evaluate(() => ({
-        code: wp.data.select('core/block-editor').getSettings().codeEditingEnabled,
-        html: wp.data.select('core/blocks').getBlockType('core/html') !== undefined
-          && wp.data.select('core/block-editor').canInsertBlockType('core/html'),
-      }));
+    try {
+      for (const [type, route] of [['page', 'pages'], ['post', 'posts']]) {
+        const created = await page.request.post(`/wp-json/wp/v2/${route}`, {
+          headers,
+          data: {
+            title: `Code view ${type} ${stamp}`,
+            status: 'draft',
+            content: EXISTING,
+            // New pages start locked; this one is the unlocked kind.
+            ...('page' === type ? { meta: { _blueworx_page_lock: false } } : {}),
+          },
+        });
+        expect(created.ok(), await created.text()).toBe(true);
+        made[type] = (await created.json()).id;
+      }
 
-      expect(result.code).not.toBe(false);
-      expect(result.html).toBe(true);
-    });
-  }
+      const login_name = `pw-code-${stamp}`;
+      const password = `pw-code-${stamp}!Aa`;
+      const user = await page.request.post('/wp-json/wp/v2/users', {
+        headers,
+        data: { username: login_name, email: `${login_name}@example.test`, password, roles: ['editor'] },
+      });
+      expect(user.ok(), await user.text()).toBe(true);
+      userId = (await user.json()).id;
+
+      // The administrator first, so the edit lock passes to the client after.
+      for (const type of ['page', 'post']) {
+        const offered = await whatTheEditorOffers(page, made[type]);
+        expect(offered.codeEditing, `admin code editor on a ${type}`).not.toBe(false);
+        expect(offered.offersHtml, `admin Custom HTML on a ${type}`).toBe(true);
+        await page.goto('/wp-admin/index.php');
+      }
+
+      const context = await browser.newContext({ storageState: undefined });
+      const client = await context.newPage();
+      await client.emulateMedia({ reducedMotion: 'reduce' });
+      await signIn(client, login_name, password);
+
+      for (const type of ['page', 'post']) {
+        const offered = await whatTheEditorOffers(client, made[type]);
+        expect(offered.offersParagraph, `client still gets other blocks on a ${type}`).toBe(true);
+        expect(offered.codeEditing, `client code editor on a ${type}`).toBe(false);
+        expect(offered.offersHtml, `client Custom HTML on a ${type}`).toBe(false);
+        expect(offered.existingHtml, `existing Custom HTML on a ${type} still loads`).toBe(true);
+        await client.goto('/wp-admin/index.php');
+      }
+      await context.close();
+    } finally {
+      for (const [type, route] of [['page', 'pages'], ['post', 'posts']]) {
+        if (made[type]) await page.request.delete(`/wp-json/wp/v2/${route}/${made[type]}?force=true`, { headers });
+      }
+      if (userId) await page.request.delete(`/wp-json/wp/v2/users/${userId}?force=true&reassign=1`, { headers });
+    }
+  });
 });
