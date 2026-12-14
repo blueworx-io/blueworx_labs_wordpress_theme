@@ -144,7 +144,7 @@ function blueworx_breeze_standard_varnish( $current ) {
  * capital letters (a host can be written either way), and holds only the page, a
  * query string on it, and what is under it. Breeze's own settings screen trims the
  * leading slash when somebody saves it there, which turns the pattern into a plain
- * rule that matches nothing; the theme writes it back on the next administrator visit.
+ * rule that matches nothing; the theme writes it back at the end of that same save.
  *
  * Nothing else is caught: not /checkout-guide/, not /blog/checkout/.
  * A page on plain permalinks (?page_id=7) is listed as it is, for an exact match.
@@ -276,7 +276,9 @@ function blueworx_cache_never_write( $entries ) {
 	$advanced = get_option( 'breeze_advanced_settings', array() );
 	$existing = is_array( $advanced ) && isset( $advanced['breeze-exclude-urls'] ) ? (array) $advanced['breeze-exclude-urls'] : array();
 
+	blueworx_cache_repairing( true );
 	update_option( 'breeze_advanced_settings', blueworx_breeze_standard_advanced( $advanced, $entries, blueworx_cache_never_stale( $written, $entries ) ) );
+	blueworx_cache_repairing( false );
 	update_option( BLUEWORX_CACHE_NEVER_WRITTEN_OPTION, blueworx_cache_never_owned( $written, $entries, $existing ), false );
 }
 
@@ -303,8 +305,11 @@ function blueworx_cache_never_site_links( $ids ) {
 /**
  * Breeze's advanced settings with the never-cache list laid over them.
  *
- * What somebody already listed is kept; ours is added once. The only thing taken
- * out is what the theme itself wrote earlier and no longer wants.
+ * What somebody already listed is kept; ours is added once, at the front. Older
+ * Breeze versions (2.1.x) take http(s):// off the address while checking a plain
+ * rule, and every rule after it is then checked against the shortened address;
+ * first in the list, the theme's rules are checked before that can happen. The
+ * only thing taken out is what the theme itself wrote earlier and no longer wants.
  *
  * @param mixed    $current Saved breeze_advanced_settings.
  * @param string[] $entries Entries from blueworx_cache_never_urls().
@@ -316,7 +321,7 @@ function blueworx_breeze_standard_advanced( $current, $entries, $stale = array()
 	$list    = isset( $current['breeze-exclude-urls'] ) ? array_values( array_filter( array_map( 'strval', (array) $current['breeze-exclude-urls'] ) ) ) : array();
 	$list    = array_values( array_diff( $list, array_map( 'strval', (array) $stale ) ) );
 
-	$current['breeze-exclude-urls'] = array_values( array_unique( array_merge( $list, array_map( 'strval', $entries ) ) ) );
+	$current['breeze-exclude-urls'] = array_values( array_unique( array_merge( array_map( 'strval', $entries ), $list ) ) );
 
 	return $current;
 }
@@ -454,7 +459,60 @@ function blueworx_breeze_rebuild( $toggle ) {
  * @return void
  */
 function blueworx_keep_cache_safe() {
-	if ( is_multisite() || wp_doing_ajax() || ! current_user_can( 'manage_options' ) ) {
+	if ( wp_doing_ajax() ) {
+		return;
+	}
+
+	blueworx_cache_repair_now();
+}
+
+/**
+ * Whether the theme is writing Breeze's settings itself, so its own save is
+ * not taken for somebody else's.
+ *
+ * @param bool|null $set True or false to change it.
+ * @return bool
+ */
+function blueworx_cache_repairing( $set = null ) {
+	static $on = false;
+
+	if ( null !== $set ) {
+		$on = (bool) $set;
+	}
+
+	return $on;
+}
+
+/**
+ * After somebody saves Breeze's Advanced tab, puts the never-cache rules right
+ * at the end of that same request.
+ *
+ * Breeze's screen cleans each address as it saves, which spoils the pattern
+ * written for a site without trailing slashes, so checkout could be cached
+ * until the next dashboard visit. Breeze saves through admin-ajax, and writes
+ * its own files during the save, so the repair waits for the end of the request
+ * and then rebuilds them.
+ *
+ * @return void
+ */
+function blueworx_cache_repair_after_breeze_save() {
+	static $queued = false;
+
+	if ( $queued || blueworx_cache_repairing() ) {
+		return;
+	}
+
+	$queued = true;
+	add_action( 'shutdown', 'blueworx_cache_repair_now' );
+}
+
+/**
+ * Puts the two safety settings back now, when somebody changed them.
+ *
+ * @return void
+ */
+function blueworx_cache_repair_now() {
+	if ( is_multisite() || ! current_user_can( 'manage_options' ) ) {
 		return;
 	}
 
@@ -597,4 +655,5 @@ function blueworx_cache_setup_rows() {
 if ( blueworx_feature_enabled( 'cache_setup' ) ) {
 	add_action( 'admin_init', 'blueworx_apply_cache_setup' );
 	add_action( 'admin_init', 'blueworx_keep_cache_safe', 20 );
+	add_action( 'update_option_breeze_advanced_settings', 'blueworx_cache_repair_after_breeze_save' );
 }

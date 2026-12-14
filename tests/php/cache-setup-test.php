@@ -17,7 +17,9 @@ function blueworx_feature_enabled( $key ) {
 	return true;
 }
 function add_filter( $hook, $callback, $priority = 10, $args = 1 ) {}
-function add_action( $hook, $callback, $priority = 10, $args = 1 ) {}
+function add_action( $hook, $callback, $priority = 10, $args = 1 ) {
+	$GLOBALS['actions'][] = array( $hook, $callback );
+}
 
 require __DIR__ . '/../../includes/cache-setup.php';
 
@@ -156,11 +158,47 @@ $adv_moved = blueworx_breeze_standard_advanced(
 	$moved,
 	blueworx_cache_never_stale( $written, $moved )
 );
-check( 'rules the site owner added are kept, even one that looks like a store rule', array_slice( $adv_moved['breeze-exclude-urls'], 0, 2 ), array( 'thank-you/(.*)', 'checkout/(.*)' ) );
-check( 'the old address is gone and the new one is there', array_slice( $adv_moved['breeze-exclude-urls'], 2 ), $moved );
+check( 'the theme\'s rules come first, so older Breeze reads them before any other rule', array_slice( $adv_moved['breeze-exclude-urls'], 0, count( $moved ) ), $moved );
+check( 'rules the site owner added are kept, even one that looks like a store rule', array_slice( $adv_moved['breeze-exclude-urls'], count( $moved ) ), array( 'thank-you/(.*)', 'checkout/(.*)' ) );
 check( 'another advanced setting kept', $adv_moved['breeze-wp-emoji'], '1' );
 check( 'an empty setting is fine', blueworx_breeze_standard_advanced( '', $never )['breeze-exclude-urls'], $never );
 $adv = blueworx_breeze_standard_advanced( '', $never );
+
+/**
+ * Whether Breeze 2.1.18 would leave this address out of its cache. That version
+ * takes http(s):// off the address itself when it checks a plain rule, so every
+ * rule after that one is checked against the shortened address.
+ *
+ * @param string   $url   Full address of the request.
+ * @param string[] $rules Breeze's never-cache list.
+ * @return bool True when Breeze does not cache it.
+ */
+function breeze_2118_would_skip( $url, $rules ) {
+	foreach ( $rules as $rule ) {
+		if ( '/' === $rule[0] ) {
+			if ( preg_match( '@' . $rule . '@', $url ) ) {
+				return true;
+			}
+			continue;
+		}
+		$url = preg_replace( '#^https?://#', '', $url );
+		if ( rtrim( preg_replace( '#^https?://#', '', $rule ), '/' ) === rtrim( $url, '/' ) ) {
+			return true;
+		}
+	}
+	return false;
+}
+$with_owner = blueworx_breeze_standard_advanced( array( 'breeze-exclude-urls' => array( 'https://example.com/contact' ) ), $slashless );
+check( 'older Breeze: checkout still skipped when the owner has a plain rule', breeze_2118_would_skip( 'https://example.com/checkout', $with_owner['breeze-exclude-urls'] ), true );
+check( 'older Breeze: the owner\'s own rule still works', breeze_2118_would_skip( 'https://example.com/contact', $with_owner['breeze-exclude-urls'] ), true );
+
+echo "\nA save on Breeze's own screen is put right straight away\n";
+$GLOBALS['actions'] = array();
+blueworx_cache_repair_after_breeze_save();
+blueworx_cache_repair_after_breeze_save();
+$later = array_values( array_filter( $GLOBALS['actions'], function ( $a ) { return 'shutdown' === $a[0]; } ) );
+check( 'the repair runs once, at the end of the save request', count( $later ), 1 );
+check( 'it is the repair', $later[0][1], 'blueworx_cache_repair_now' );
 
 echo "\nPutting the safety settings back\n";
 $kept = blueworx_breeze_safe_basic(
