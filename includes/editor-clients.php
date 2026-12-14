@@ -70,15 +70,13 @@ function blueworx_editor_clients_hide_html_inserter() {
 	}
 	$added = true;
 
-	// Not insertable at all, so Duplicate and paste are refused as well as the
-	// inserter. The supports flag keeps it out of the inserter's lists too.
+	// Out of the inserter's lists. Not made un-insertable in the editor's own
+	// rules, because those also decide whether a block already on the page can be
+	// moved into or out of a Group.
 	$script = <<<'JS'
 wp.hooks.addFilter( 'blocks.registerBlockType', 'blueworx/no-new-custom-html', function ( settings, name ) {
 	if ( 'core/html' !== name ) { return settings; }
 	return Object.assign( {}, settings, { supports: Object.assign( {}, settings.supports, { inserter: false } ) } );
-} );
-wp.hooks.addFilter( 'blockEditor.__unstableCanInsertBlockType', 'blueworx/no-new-custom-html', function ( canInsert, blockType ) {
-	return blockType && 'core/html' === blockType.name ? false : canInsert;
 } );
 JS;
 
