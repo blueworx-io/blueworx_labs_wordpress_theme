@@ -99,6 +99,7 @@ function rest_get_url_prefix() {
 }
 
 // The real single sign-on routing, so the two can never disagree about it.
+require __DIR__ . '/../../includes/key-store.php';
 require __DIR__ . '/../../includes/sso/sso.php';
 require __DIR__ . '/../../includes/sso/flow.php';
 require __DIR__ . '/../../includes/bot-control.php';

@@ -36,7 +36,7 @@ const BLUEWORX_KLAVIYO_FEED_LIMIT = 2000;
  * @return string
  */
 function blueworx_klaviyo_feed_secret() {
-	$secret = (string) blueworx_klaviyo_setting( 'feed_secret', '' );
+	$secret = blueworx_key_get( 'klaviyo_feed_secret' );
 
 	if ( '' === $secret ) {
 		$secret = blueworx_klaviyo_feed_new_secret();
@@ -53,7 +53,7 @@ function blueworx_klaviyo_feed_secret() {
 function blueworx_klaviyo_feed_new_secret() {
 	$secret = wp_generate_password( 32, false, false );
 
-	blueworx_klaviyo_update_setting( 'feed_secret', $secret );
+	blueworx_key_set( 'klaviyo_feed_secret', $secret );
 
 	return $secret;
 }
@@ -300,7 +300,7 @@ add_action( 'rest_api_init', 'blueworx_klaviyo_feed_register_route' );
  * @return WP_REST_Response|WP_Error
  */
 function blueworx_klaviyo_feed_serve( $request ) {
-	if ( ! blueworx_klaviyo_feed_key_valid( (string) $request->get_param( 'key' ), (string) blueworx_klaviyo_setting( 'feed_secret', '' ) ) ) {
+	if ( ! blueworx_klaviyo_feed_key_valid( (string) $request->get_param( 'key' ), blueworx_key_get( 'klaviyo_feed_secret' ) ) ) {
 		return new WP_Error( 'rest_no_route', 'No route was found matching the URL and request method.', array( 'status' => 404 ) );
 	}
 

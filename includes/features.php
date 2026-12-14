@@ -101,7 +101,7 @@ function blueworx_get_feature_definitions() {
 		),
 		'plugin_mcp'            => array(
 			'label'       => __( 'AI access to plugins', 'blueworx-labs-wordpress' ),
-			'description' => __( 'Keeps the MCP settings of SureCart, SureForms, SureRank, SureCookie and LatePoint switched on, so an AI agent can work in those parts of the site too. Administrators only: everyone else is turned away, whatever the plugin allows.', 'blueworx-labs-wordpress' ),
+			'description' => __( 'Keeps the abilities of SureCart, SureForms, SureRank, SureCookie and LatePoint switched on, so Claude can work in those parts of the site too, through the Claude connection. Administrators only: everyone else is turned away, whatever the plugin allows.', 'blueworx-labs-wordpress' ),
 			'section'     => 'security',
 			'detail'      => null,
 			'guide'       => false,
@@ -225,6 +225,13 @@ function blueworx_get_feature_definitions() {
 			'section'     => 'content',
 			'detail'      => 'seo',
 			'default'     => '0',
+			'guide'       => false,
+		),
+		'surerank_ai_search'    => array(
+			'label'       => __( 'AI search for SureRank', 'blueworx-labs-wordpress' ),
+			'description' => __( 'Switches on SureRank\'s AI search features, so tools such as ChatGPT can find and understand the site: the llms.txt file, Markdown copies of pages, the AI Ready checks and Content Signals in robots.txt. Done once, the first time an administrator opens the dashboard, so you can still switch them off in SureRank. The features themselves come from SureRank Pro; the free SureRank only holds the switch.', 'blueworx-labs-wordpress' ),
+			'section'     => 'content',
+			'detail'      => null,
 			'guide'       => false,
 		),
 		'tracking_codes'        => array(
@@ -560,6 +567,11 @@ function blueworx_on_feature_switched_off( $key ) {
 function blueworx_on_feature_switched_on( $key ) {
 	if ( 'cookie_consent' === $key && function_exists( 'blueworx_consent_on_switched_on' ) ) {
 		blueworx_consent_on_switched_on();
+		return;
+	}
+
+	if ( 'surerank_ai_search' === $key && function_exists( 'blueworx_surerank_ai_search_on_switched_on' ) ) {
+		blueworx_surerank_ai_search_on_switched_on();
 		return;
 	}
 

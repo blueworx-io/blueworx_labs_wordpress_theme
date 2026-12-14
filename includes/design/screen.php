@@ -492,7 +492,7 @@ function blueworx_render_design_page() {
 					'href'    => admin_url( 'options-general.php' ),
 				)
 			),
-			'help'    => __( 'WordPress keeps the browser tab icon there.', 'blueworx-labs-wordpress' ),
+			'help'    => __( 'WordPress keeps the browser tab icon there. Until you set one, the small mark above is used.', 'blueworx-labs-wordpress' ),
 			'wide'    => true,
 		)
 	);

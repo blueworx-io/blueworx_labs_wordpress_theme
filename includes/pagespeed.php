@@ -86,7 +86,7 @@ function blueworx_psi_setting( $constant, $option ) {
  * @return string The key, or an empty string.
  */
 function blueworx_psi_api_key() {
-	return trim( (string) apply_filters( 'blueworx_psi_api_key', blueworx_psi_setting( 'BLUEWORX_PSI_API_KEY', 'blueworx_psi_api_key' ) ) );
+	return trim( (string) apply_filters( 'blueworx_psi_api_key', blueworx_key_get( 'psi_api_key' ) ) );
 }
 
 /**
@@ -1047,10 +1047,9 @@ function blueworx_save_pagespeed_settings() {
 		update_option( 'blueworx_psi_pages', implode( "\n", array_slice( $clean, 0, 4 ) ), false );
 	}
 
-	// A key is never shown again, so a blank box means "leave it as it is".
-	if ( ! empty( $_POST['blueworx_psi_api_key'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Verified by the calling handler.
-		update_option( 'blueworx_psi_api_key', blueworx_psi_clean_key( wp_unslash( $_POST['blueworx_psi_api_key'] ) ), false ); // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Verified by the calling handler; cleaned by the callee.
-	}
+	// Through the key store. A key is never shown again, so a blank box means
+	// "leave it as it is", and the tick box removes it.
+	blueworx_key_apply( 'psi_api_key', ! empty( $_POST['blueworx_psi_api_key'] ) ? blueworx_psi_clean_key( wp_unslash( $_POST['blueworx_psi_api_key'] ) ) : '', ! empty( $_POST['blueworx_psi_forget_api_key'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Verified by the calling handler; cleaned by the callee.
 
 	if ( isset( $_POST['blueworx_psi_hub_url'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Verified by the calling handler.
 		$new_url = blueworx_psi_clean_hub_url( wp_unslash( $_POST['blueworx_psi_hub_url'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Verified by the calling handler; cleaned by the callee.
@@ -1059,15 +1058,16 @@ function blueworx_save_pagespeed_settings() {
 		// no new key would otherwise send the old key to whoever runs the new host,
 		// so the old key is dropped and a new one has to be typed with it.
 		if ( ! blueworx_psi_constant_is_set( 'BLUEWORX_PSI_HUB_URL' ) && (string) get_option( 'blueworx_psi_hub_url', '' ) !== $new_url && empty( $_POST['blueworx_psi_hub_site_key'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Verified by the calling handler.
-			delete_option( 'blueworx_psi_hub_site_key' );
+			blueworx_key_remove( 'psi_hub_site_key' );
 		}
 
 		update_option( 'blueworx_psi_hub_url', $new_url, false );
 	}
 
-	if ( ! empty( $_POST['blueworx_psi_hub_site_key'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Verified by the calling handler.
-		update_option( 'blueworx_psi_hub_site_key', blueworx_psi_clean_key( wp_unslash( $_POST['blueworx_psi_hub_site_key'] ) ), false ); // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Verified by the calling handler; cleaned by the callee.
-
+	if ( ! empty( $_POST['blueworx_psi_forget_hub_site_key'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Verified by the calling handler.
+		blueworx_key_remove( 'psi_hub_site_key' );
+		delete_option( 'blueworx_psi_hub_key_for' );
+	} elseif ( ! empty( $_POST['blueworx_psi_hub_site_key'] ) && blueworx_key_set( 'psi_hub_site_key', blueworx_psi_clean_key( wp_unslash( $_POST['blueworx_psi_hub_site_key'] ) ) ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Verified by the calling handler; cleaned by the callee.
 		// Which address it was typed for, so it is never sent to another one.
 		update_option( 'blueworx_psi_hub_key_for', blueworx_psi_clean_hub_url( blueworx_psi_setting( 'BLUEWORX_PSI_HUB_URL', 'blueworx_psi_hub_url' ) ), false );
 	}
@@ -1324,8 +1324,18 @@ function blueworx_psi_detail_html() {
 		);
 	}
 
-	$secret = static function ( $name, $saved ) {
-		return blueworx_ds_input(
+	// A key's box: empty, with only the end of the saved key as its hint; a
+	// wp-config.php line is shown the same way and cannot be changed here; a
+	// saved key can be removed with the tick box.
+	$secret = static function ( $name, $key_name ) {
+		$current = blueworx_key_get( $key_name );
+
+		if ( blueworx_key_in_config( $key_name ) ) {
+			return '<code>' . esc_html( blueworx_key_mask( $current ) ) . '</code>';
+		}
+
+		$saved = blueworx_key_get_saved( $key_name );
+		$box   = blueworx_ds_input(
 			array(
 				'type'  => 'password',
 				'name'  => $name,
@@ -1333,8 +1343,21 @@ function blueworx_psi_detail_html() {
 				'value' => '',
 				'attrs' => array(
 					'autocomplete' => 'off',
-					'placeholder'  => $saved ? __( 'A key is saved', 'blueworx-labs-wordpress' ) : '',
+					/* translators: %s: the last few characters of the saved key. */
+					'placeholder'  => '' !== $saved ? sprintf( __( 'Saved: %s', 'blueworx-labs-wordpress' ), blueworx_key_mask( $saved ) ) : '',
 				),
+			)
+		);
+
+		if ( '' === $saved ) {
+			return $box;
+		}
+
+		return $box . blueworx_ds_checkbox(
+			array(
+				'name'  => str_replace( 'blueworx_psi_', 'blueworx_psi_forget_', $name ),
+				'value' => '1',
+				'label' => __( 'Remove the saved key', 'blueworx-labs-wordpress' ),
 			)
 		);
 	};
@@ -1379,7 +1402,7 @@ function blueworx_psi_detail_html() {
 			array(
 				'label'   => __( 'Google API key', 'blueworx-labs-wordpress' ),
 				'for'     => 'blueworx_psi_api_key',
-				'control' => $secret( 'blueworx_psi_api_key', '' !== blueworx_psi_api_key() ),
+				'control' => $secret( 'blueworx_psi_api_key', 'psi_api_key' ),
 				'help'    => __( 'Free, from Google Cloud with the PageSpeed Insights API switched on. Without one Google soon refuses. It is never shown again; leave this empty to keep the saved key. A BLUEWORX_PSI_API_KEY line in wp-config.php is used instead of this.', 'blueworx-labs-wordpress' ),
 			)
 		) . blueworx_ds_field(
@@ -1400,7 +1423,7 @@ function blueworx_psi_detail_html() {
 			array(
 				'label'   => __( 'Collector key', 'blueworx-labs-wordpress' ),
 				'for'     => 'blueworx_psi_hub_site_key',
-				'control' => $secret( 'blueworx_psi_hub_site_key', '' !== blueworx_psi_hub_site_key() ),
+				'control' => $secret( 'blueworx_psi_hub_site_key', 'psi_hub_site_key' ),
 				'help'    => __( 'The shared key set on the collecting site. Leave empty to keep the saved one. If you change the address above, type the key again: the saved one is dropped so it is never sent to a new address. A BLUEWORX_PSI_HUB_SITE_KEY line in wp-config.php is used only together with a BLUEWORX_PSI_HUB_URL line there.', 'blueworx-labs-wordpress' ),
 			)
 		) . blueworx_ds_field(
