@@ -27,6 +27,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+// This removal is a one-time bulk job on the comments tables, which WordPress has no function for, and a large file written a batch at a time. Nothing here is worth caching.
+// phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL, WordPress.DB.PreparedSQLPlaceholders, WordPress.WP.AlternativeFunctions.file_system_operations_fopen, WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- Every query here puts only a run of %s or %d placeholders into the SQL text; values go through prepare().
+
 /**
  * Option recording the one removal: count, file name, time, and whether dismissed.
  */
@@ -36,6 +39,11 @@ const BLUEWORX_COMMENTS_REMOVED_OPTION = 'blueworx_comments_removed';
  * Transient holding why the last attempt could not save the file.
  */
 const BLUEWORX_COMMENTS_REMOVAL_ERROR = 'blueworx_comments_removal_error';
+
+/**
+ * Option held while one request is doing the removal, so a second cannot start.
+ */
+const BLUEWORX_COMMENTS_REMOVAL_LOCK = 'blueworx_comments_removal_lock';
 
 /**
  * The columns of the saved file, in order.
@@ -144,24 +152,57 @@ function blueworx_comments_removal_dir() {
 }
 
 /**
+ * The kinds of comment the removal covers.
+ *
+ * Only what people write on a post. Other plugins keep their own records as
+ * comments (WooCommerce order notes and product reviews, logs and notes), and
+ * those are not comments on a page and must not be deleted.
+ *
+ * @return string[] Comment types; an empty string is WordPress's plain comment.
+ */
+function blueworx_comments_removal_types() {
+	return array( 'comment', 'pingback', 'trackback', '' );
+}
+
+/**
+ * Post types whose comments the removal never touches.
+ *
+ * The ones SureDash owns, plus the shop's: an order's notes and a product's
+ * reviews (with their star ratings) are shop data.
+ *
+ * @return string[] Post type names.
+ */
+function blueworx_comments_removal_keep_post_types() {
+	$keep = array_merge(
+		blueworx_comments_allowed_post_types(),
+		array( 'product', 'product_variation', 'shop_order', 'shop_order_placehold', 'shop_order_refund', 'shop_subscription' )
+	);
+
+	/**
+	 * Filters the post types whose comments the one-time removal keeps.
+	 *
+	 * @param string[] $post_types Post type names.
+	 */
+	return array_values( array_unique( (array) apply_filters( 'blueworx_comments_removal_keep_post_types', $keep ) ) );
+}
+
+/**
  * The SQL that picks the comments to remove, and its values.
  *
- * Every comment on a post type that is not left alone, plus comments whose post
- * is gone. Spam and trash are included.
+ * Ordinary comments, pingbacks and trackbacks (spam and trash included) on a
+ * post type that is not kept, or on a post that is gone.
  *
  * @return array [ where clause with %s placeholders, values ].
  */
 function blueworx_comments_removal_scope() {
-	$types = array_values( blueworx_comments_allowed_post_types() );
+	$kinds = blueworx_comments_removal_types();
+	$keep  = blueworx_comments_removal_keep_post_types();
+	$where = 'c.comment_type IN (' . implode( ',', array_fill( 0, count( $kinds ), '%s' ) ) . ')';
+	$where = $keep
+		? $where . ' AND ( p.ID IS NULL OR p.post_type NOT IN (' . implode( ',', array_fill( 0, count( $keep ), '%s' ) ) . ') )'
+		: $where;
 
-	if ( ! $types ) {
-		return array( '1=1', array() );
-	}
-
-	return array(
-		'( p.ID IS NULL OR p.post_type NOT IN (' . implode( ',', array_fill( 0, count( $types ), '%s' ) ) . ') )',
-		$types,
-	);
+	return array( $where, array_merge( $kinds, $keep ) );
 }
 
 /**
@@ -217,6 +258,20 @@ function blueworx_comments_removal_run() {
 		return new WP_Error( 'no_file', __( 'The comments file could not be created.', 'blueworx-labs-wordpress' ) );
 	}
 
+	// A request that dies part way (out of time or memory) must not leave a half
+	// file of personal data behind, or a lock that holds the next attempt off.
+	$finished = false;
+	register_shutdown_function(
+		static function () use ( $path, &$finished ) {
+			if ( ! $finished ) {
+				if ( is_file( $path ) ) {
+					wp_delete_file( $path );
+				}
+				blueworx_comments_removal_unlock();
+			}
+		}
+	);
+
 	$ok   = false !== fwrite( $file, "\xEF\xBB\xBF" . blueworx_comments_removal_line( array_combine( blueworx_comments_removal_columns(), blueworx_comments_removal_columns() ) ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite -- See above.
 	$ids  = array();
 	$last = 0;
@@ -231,7 +286,7 @@ function blueworx_comments_removal_run() {
 		}
 
 		foreach ( $rows as $row ) {
-			$ok = $ok && false !== fwrite( $file, blueworx_comments_removal_line( $row ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite -- See above.
+			$ok    = $ok && false !== fwrite( $file, blueworx_comments_removal_line( $row ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite -- See above.
 			$ids[] = (int) $row->comment_ID;
 			$last  = (int) $row->comment_ID;
 		}
@@ -242,16 +297,15 @@ function blueworx_comments_removal_run() {
 	// Nothing is deleted unless every comment is safely in the file.
 	if ( ! $ok ) {
 		wp_delete_file( $path );
+		$finished = true;
 		return new WP_Error( 'not_saved', __( 'The comments could not be saved to a file, so none were removed.', 'blueworx-labs-wordpress' ) );
 	}
 
 	foreach ( array_chunk( $ids, 500 ) as $chunk ) {
 		$marks = implode( ',', array_fill( 0, count( $chunk ), '%d' ) );
 
-		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare,WordPress.DB.PreparedSQL.NotPrepared -- The only variable part is a run of %d placeholders.
 		$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->commentmeta} WHERE comment_id IN ({$marks})", $chunk ) );
 		$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->comments} WHERE comment_ID IN ({$marks})", $chunk ) );
-		// phpcs:enable
 
 		clean_comment_cache( $chunk );
 	}
@@ -265,6 +319,7 @@ function blueworx_comments_removal_run() {
 		'dismissed' => false,
 	);
 	update_option( BLUEWORX_COMMENTS_REMOVED_OPTION, $record, false );
+	$finished = true;
 
 	return $record;
 }
@@ -272,14 +327,15 @@ function blueworx_comments_removal_run() {
 /**
  * Closes comments on existing posts and resets their comment counts.
  *
- * Posts of the types left alone are not touched.
+ * Posts of the types whose comments are kept (SureDash's, the shop's) are not
+ * touched.
  *
  * @return void
  */
 function blueworx_comments_removal_close_posts() {
 	global $wpdb;
 
-	$types = array_values( blueworx_comments_allowed_post_types() );
+	$types = blueworx_comments_removal_keep_post_types();
 	$sql   = "UPDATE {$wpdb->posts} SET comment_status = 'closed', ping_status = 'closed', comment_count = 0";
 
 	if ( $types ) {
@@ -292,6 +348,37 @@ function blueworx_comments_removal_close_posts() {
 }
 
 /**
+ * Takes the lock that keeps two requests from running the removal at once.
+ *
+ * A lock older than fifteen minutes is from a request that died, and is taken over.
+ *
+ * @return bool Whether this request now holds it.
+ */
+function blueworx_comments_removal_lock() {
+	if ( add_option( BLUEWORX_COMMENTS_REMOVAL_LOCK, time(), '', false ) ) {
+		return true;
+	}
+
+	$since = (int) get_option( BLUEWORX_COMMENTS_REMOVAL_LOCK );
+
+	if ( $since && time() - $since > 15 * MINUTE_IN_SECONDS ) {
+		delete_option( BLUEWORX_COMMENTS_REMOVAL_LOCK );
+		return add_option( BLUEWORX_COMMENTS_REMOVAL_LOCK, time(), '', false );
+	}
+
+	return false;
+}
+
+/**
+ * Lets go of the removal lock.
+ *
+ * @return void
+ */
+function blueworx_comments_removal_unlock() {
+	delete_option( BLUEWORX_COMMENTS_REMOVAL_LOCK );
+}
+
+/**
  * Runs the one removal on the first administrator visit to the admin.
  *
  * @return void
@@ -301,7 +388,18 @@ function blueworx_comments_removal_maybe_run() {
 		return;
 	}
 
+	// Not on a background request (a heartbeat beat, a scheduled task): only a
+	// person opening a screen starts it, and only one request at a time.
+	if ( wp_doing_ajax() || wp_doing_cron() || ! blueworx_comments_removal_lock() ) {
+		return;
+	}
+
+	ignore_user_abort( true );
+	set_time_limit( 0 ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.runtime_configuration_set_time_limit -- A site with a great many comments needs longer than the default, once.
+
 	$result = blueworx_comments_removal_run();
+
+	blueworx_comments_removal_unlock();
 
 	if ( is_wp_error( $result ) ) {
 		set_transient( BLUEWORX_COMMENTS_REMOVAL_ERROR, $result->get_error_message(), DAY_IN_SECONDS );
@@ -420,6 +518,13 @@ function blueworx_comments_removal_notice() {
 		return;
 	}
 
+	// On the dashboard, where an administrator lands, and not on every screen.
+	$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
+
+	if ( ! $screen || 'dashboard' !== $screen->id ) {
+		return;
+	}
+
 	$record = get_option( BLUEWORX_COMMENTS_REMOVED_OPTION );
 	$error  = get_transient( BLUEWORX_COMMENTS_REMOVAL_ERROR );
 
@@ -428,7 +533,7 @@ function blueworx_comments_removal_notice() {
 			return;
 		}
 
-		$tone    = 'success';
+		$tone    = 'info';
 		$text    = blueworx_comments_removal_message( $record );
 		$actions = blueworx_ds_button(
 			array(

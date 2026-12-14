@@ -59,9 +59,20 @@ function bw_fixture_remove_dir( $dir ) {
  * @return void
  */
 function bw_fixture_comment( $text ) {
-	$post = get_posts( array( 'post_type' => 'post', 'post_status' => 'any', 'numberposts' => 1 ) );
+	$post = get_posts(
+		array(
+			'post_type'   => 'post',
+			'post_status' => 'any',
+			'numberposts' => 1,
+		)
+	);
 	if ( ! $post ) {
-		$id = wp_insert_post( array( 'post_title' => 'Fixture post', 'post_status' => 'publish' ) );
+		$id = wp_insert_post(
+			array(
+				'post_title'  => 'Fixture post',
+				'post_status' => 'publish',
+			)
+		);
 	} else {
 		$id = $post[0]->ID;
 	}
@@ -93,7 +104,12 @@ switch ( $command ) {
 	case 'state':
 		$record = get_option( 'blueworx_comments_removed' );
 		$files  = glob( $dir . '/comments-*.csv' );
-		echo (int) get_comments( array( 'count' => true, 'status' => 'all' ) ), '|', is_array( $record ) ? (int) $record['count'] : 'none', '|', $files ? count( $files ) : 0, "\n";
+		echo (int) get_comments(
+			array(
+				'count'  => true,
+				'status' => 'all',
+			)
+		), '|', is_array( $record ) ? (int) $record['count'] : 'none', '|', $files ? count( $files ) : 0, "\n";
 		break;
 
 	case 'file':
@@ -102,7 +118,13 @@ switch ( $command ) {
 		break;
 
 	case 'new-page':
-		$id = wp_insert_post( array( 'post_type' => 'page', 'post_title' => 'Fixture page', 'post_status' => 'draft' ) );
+		$id = wp_insert_post(
+			array(
+				'post_type'   => 'page',
+				'post_title'  => 'Fixture page',
+				'post_status' => 'draft',
+			)
+		);
 		echo get_post( $id )->comment_status, '|', get_post( $id )->ping_status, "\n";
 		wp_delete_post( $id, true );
 		break;

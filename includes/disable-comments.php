@@ -108,7 +108,7 @@ if ( blueworx_feature_enabled( 'comments' ) ) {
  */
 function blueworx_disable_comments_admin_redirect() {
 	global $pagenow;
-	if ( in_array( $pagenow, array( 'edit-comments.php', 'options-discussion.php', 'comment.php' ), true ) ) {
+	if ( in_array( $pagenow, array( 'edit-comments.php', 'options-discussion.php' ), true ) ) {
 		wp_safe_redirect( admin_url() );
 		exit;
 	}
@@ -257,7 +257,7 @@ function blueworx_disable_comments_rest_guard( $result, $server, $request ) { //
 		return $result;
 	}
 
-	if ( ! preg_match( '#^/wp/v2/comments(?:/(\d+))?/?$#', (string) $request->get_route(), $found ) ) {
+	if ( ! preg_match( '#^/wp/v2/comments(?:/(\d+))?/?$#i', (string) $request->get_route(), $found ) ) {
 		return $result;
 	}
 

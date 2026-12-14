@@ -34,6 +34,28 @@ function get_post_type( $post = null ) {
 	return isset( $GLOBALS['post_types'][ $post ] ) ? $GLOBALS['post_types'][ $post ] : false;
 }
 $GLOBALS['supports'] = array();
+/**
+ * A REST request stand-in.
+ */
+class WP_REST_Request {
+	public function __construct( $method, $route, $params = array() ) {
+		$this->method = $method;
+		$this->route  = $route;
+		$this->params = $params;
+	}
+	public function get_route() {
+		return $this->route;
+	}
+	public function get_method() {
+		return $this->method;
+	}
+	public function get_param( $key ) {
+		return isset( $this->params[ $key ] ) ? $this->params[ $key ] : null;
+	}
+}
+function get_comment( $id ) {
+	return (object) array( 'comment_post_ID' => 1 === $id ? 1 : 3 );
+}
 function get_post_types() {
 	return array( 'post', 'page', 'portal', 'community-post', 'community-content' );
 }
@@ -97,8 +119,8 @@ check( 'a SureDash post keeps its own setting', array( $kept['comment_status'], 
 echo "\nThe comment methods are gone from XML-RPC\n";
 $methods = blueworx_disable_comments_xmlrpc(
 	array(
-		'wp.newComment'  => 'a',
-		'pingback.ping'  => 'b',
+		'wp.newComment'    => 'a',
+		'pingback.ping'    => 'b',
 		'wp.getUsersBlogs' => 'c',
 	)
 );
@@ -107,5 +129,17 @@ check( 'only the unrelated method is left', array_keys( $methods ), array( 'wp.g
 echo "\nThe REST list is narrowed to what is left alone\n";
 $query = blueworx_disable_comments_rest_query( array( 'post' => array( 1 ) ) );
 check( 'only the left-alone post types are listed', $query['post_type'], array( 'portal', 'community-post', 'community-content' ) );
+
+echo '
+The REST API, whatever the letter case of the address
+';
+foreach ( array( '/wp/v2/comments/1', '/wp/v2/Comments/1', '/wp/v2/COMMENTS/1' ) as $route ) {
+	$answer = blueworx_disable_comments_rest_guard( null, null, new WP_REST_Request( 'GET', $route ) );
+	check( "a comment on a post is not found: $route", is_wp_error( $answer ) ? $answer->get_error_code() : null, 'rest_comment_invalid_id' );
+}
+check( 'a comment on a SureDash space is left to SureDash', blueworx_disable_comments_rest_guard( null, null, new WP_REST_Request( 'GET', '/wp/v2/comments/2' ) ), null );
+$posted = blueworx_disable_comments_rest_guard( null, null, new WP_REST_Request( 'POST', '/wp/v2/Comments', array( 'post' => 1 ) ) );
+check( 'posting on a post is refused, even in capitals', is_wp_error( $posted ) ? $posted->get_error_code() : null, 'rest_comment_closed' );
+check( 'other routes are left alone', blueworx_disable_comments_rest_guard( null, null, new WP_REST_Request( 'GET', '/wp/v2/posts/1' ) ), null );
 
 finish();
