@@ -40,15 +40,16 @@ function blueworx_klaviyo_handle_save() {
 	// key, so it is always empty when somebody saves for another reason.
 	$private = blueworx_klaviyo_clean_private_key( isset( $_POST['blueworx_klaviyo_private_key'] ) ? wp_unslash( $_POST['blueworx_klaviyo_private_key'] ) : '' ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
 
-	if ( false === $private ) {
+	// Removing comes first: a tick on the remove box works even when the new key
+	// typed beside it is refused. A key set in wp-config.php is left alone.
+	if ( ! empty( $_POST['blueworx_klaviyo_forget_private_key'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Verified above.
+		if ( 'removed' === blueworx_key_apply( 'klaviyo_private_key', '', true ) ) {
+			delete_transient( 'blueworx_klaviyo_lists' );
+		}
+	} elseif ( false === $private ) {
 		$refused[] = __( 'Private API key', 'blueworx-labs-wordpress' );
-	} elseif ( '' !== $private && ! defined( 'BLUEWORX_KLAVIYO_PRIVATE_KEY' ) ) {
-		blueworx_klaviyo_update_setting( 'private_key', $private );
-		delete_transient( 'blueworx_klaviyo_lists' );
-	}
-
-	if ( ! empty( $_POST['blueworx_klaviyo_forget_private_key'] ) ) {
-		delete_option( BLUEWORX_KLAVIYO_OPTION_PREFIX . 'private_key' );
+	} elseif ( in_array( blueworx_key_apply( 'klaviyo_private_key', $private, ! empty( $_POST['blueworx_klaviyo_forget_private_key'] ) ), array( 'saved', 'removed' ), true ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Verified above.
+		// Through the key store: empty keeps, a typed key replaces, the tick box removes.
 		delete_transient( 'blueworx_klaviyo_lists' );
 	}
 
@@ -105,7 +106,7 @@ function blueworx_klaviyo_private_key_field() {
 	$value = blueworx_klaviyo_private_key();
 	$label = __( 'Private API key', 'blueworx-labs-wordpress' );
 
-	if ( defined( 'BLUEWORX_KLAVIYO_PRIVATE_KEY' ) && BLUEWORX_KLAVIYO_PRIVATE_KEY ) {
+	if ( blueworx_key_in_config( 'klaviyo_private_key' ) ) {
 		return blueworx_ds_field(
 			array(
 				'label'   => $label,

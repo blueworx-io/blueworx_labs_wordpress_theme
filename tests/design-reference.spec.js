@@ -89,13 +89,38 @@ test.describe('Design system reference page', () => {
     await login(page);
     await page.goto(DESIGN_PATH);
     const link = page.getByRole('link', { name: 'View design system' });
-    await expect(link).toHaveAttribute('href', /\?blueworx-design-system=1$/);
+    // It opens inside the BlueWorx admin, not as a page of its own.
+    await expect(link).toHaveAttribute('href', /page=blueworx-design-system$/);
 
     await page.goto(cacheBust(REFERENCE_PATH));
     const ids = await page.locator('main section[id]').evaluateAll((all) => all.map((s) => s.id));
     expect(ids).toEqual(SECTIONS);
     await expect(page.locator('#tokens pre')).toContainText('--color-primary: #2f5bea;');
     await expect(page.locator('#tokens pre')).toContainText('@media (max-width: 639px)');
+  });
+
+  test('opens inside the BlueWorx admin, with the sidebar around it', async ({ page }) => {
+    await login(page);
+    await page.goto(DESIGN_PATH);
+    await page.getByRole('link', { name: 'View design system' }).click();
+
+    await expect(page).toHaveURL(/wp-admin\/admin\.php\?page=blueworx-design-system/);
+    await expect(page.locator('#adminmenu')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Design system', level: 1 })).toBeVisible();
+
+    // The whole reference, in a frame, with the site's own styles and no top bar of its own.
+    const frame = page.frameLocator('iframe[title="The design system"]');
+    await expect(frame.locator('main section[id]').first()).toBeVisible();
+    expect(await frame.locator('main section[id]').evaluateAll((all) => all.map((s) => s.id))).toEqual(SECTIONS);
+    await expect(frame.locator('.bw-ref-bar')).toBeHidden();
+    await expect(frame.locator('#wpadminbar')).toHaveCount(0);
+    // And no empty strip where the bar would have been.
+    expect(await frame.locator('html').evaluate((el) => getComputedStyle(el).marginTop)).toBe('0px');
+    await expect(frame.locator('#tokens pre')).toContainText('--color-primary');
+
+    // And back again.
+    await page.getByRole('link', { name: 'Back to Design' }).click();
+    await expect(page).toHaveURL(/page=blueworx-design$/);
   });
 
   test('keeps its styles when a client plugin sweeps every stylesheet', async ({ page }) => {

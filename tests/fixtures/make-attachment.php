@@ -45,8 +45,9 @@ if ( 'delete' === $command ) {
 $png = base64_decode( 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==' );
 
 $uploads = wp_upload_dir();
-$name    = 'blueworx-replace-fixture-' . time() . '.png';
-$path    = trailingslashit( $uploads['path'] ) . $name;
+// Unique per call: two made in the same second must not share one file.
+$name = 'blueworx-replace-fixture-' . time() . '-' . bin2hex( random_bytes( 4 ) ) . '.png';
+$path = trailingslashit( $uploads['path'] ) . $name;
 
 if ( false === file_put_contents( $path, $png ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- Test fixture, not plugin code.
 	fwrite( STDERR, "could not write $path\n" );

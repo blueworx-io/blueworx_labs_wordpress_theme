@@ -47,14 +47,23 @@ function blueworx_admin_design_screens() {
 		'toplevel_page_blueworx-guides',
 		'blueworx_page_blueworx-edit-menu',
 		'theme_page_blueworx-cache',
+		// The design system reference, in a frame. Reached from the Design screen, so under no parent.
+		'admin_page_blueworx-design-system',
 		// Under Theme while SEO is on, under no parent while it is off.
 		'theme_page_blueworx-seo',
 		'admin_page_blueworx-seo',
-		'blueworx_page_blueworx-support',
-		'blueworx_page_blueworx-mcp',
+		// Support access, Connect Claude, Translation and the Google speed check
+		// have rows of their own while their function is on, and no parent while
+		// it is off, so each is named both ways. See includes/feature-pages.php.
+		'toplevel_page_blueworx-support',
+		'admin_page_blueworx-support',
+		'toplevel_page_blueworx-mcp',
 		'admin_page_blueworx-mcp',
-		'blueworx_page_blueworx-mcp-changelog',
 		'admin_page_blueworx-mcp-changelog',
+		'toplevel_page_blueworx-translation',
+		'admin_page_blueworx-translation',
+		'toplevel_page_blueworx-speed-check',
+		'admin_page_blueworx-speed-check',
 		// Single sign-on and its log are each named twice on purpose: they hang
 		// off the BlueWorx menu while sign-on is on, and off no parent at all
 		// while it is off, and the hook suffix is different in each case. Named
@@ -219,10 +228,15 @@ function blueworx_enqueue_admin_assets( $hook_suffix ) {
 		'blueworx_page_blueworx-edit-menu',
 		'theme_page_blueworx-cache',
 		'toplevel_page_blueworx-guides',
-		'blueworx_page_blueworx-support',
+		'toplevel_page_blueworx-support',
+		'admin_page_blueworx-support',
 		'blueworx_page_blueworx-sso',
-		'blueworx_page_blueworx-mcp',
+		'toplevel_page_blueworx-mcp',
 		'admin_page_blueworx-mcp',
+		'toplevel_page_blueworx-translation',
+		'admin_page_blueworx-translation',
+		'toplevel_page_blueworx-speed-check',
+		'admin_page_blueworx-speed-check',
 		'blueworx_page_blueworx-external',
 		'profile.php',
 		'user-edit.php',
@@ -362,7 +376,8 @@ function blueworx_enqueue_admin_assets( $hook_suffix ) {
 		}
 	}
 
-	if ( 'toplevel_page_blueworx-labs-wordpress' === $hook_suffix ) {
+	// The Translation screen has the language chips the Enhancements screen had.
+	if ( in_array( $hook_suffix, array( 'toplevel_page_blueworx-labs-wordpress', 'toplevel_page_blueworx-translation', 'admin_page_blueworx-translation' ), true ) ) {
 		wp_enqueue_script(
 			'blueworx-labs-wordpress-feature-settings',
 			BLUEWORX_LABS_URL . 'assets/js/feature-settings.js',
@@ -398,7 +413,7 @@ function blueworx_enqueue_admin_assets( $hook_suffix ) {
 
 	// Support access and single sign-on both render a copy field on their own
 	// page now, not just inside the Enhancements panel.
-	if ( in_array( $hook_suffix, array( 'blueworx_page_blueworx-support', 'blueworx_page_blueworx-sso', 'blueworx_page_blueworx-mcp', 'admin_page_blueworx-mcp' ), true ) ) {
+	if ( in_array( $hook_suffix, array( 'toplevel_page_blueworx-support', 'admin_page_blueworx-support', 'blueworx_page_blueworx-sso', 'toplevel_page_blueworx-mcp', 'admin_page_blueworx-mcp' ), true ) ) {
 		wp_enqueue_script(
 			'blueworx-labs-wordpress-copy-field',
 			BLUEWORX_LABS_URL . 'assets/js/copy-field.js',

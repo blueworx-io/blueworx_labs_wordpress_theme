@@ -186,22 +186,21 @@ test.describe('Approved plugins', () => {
     }
   });
 
-  test("the plugins' own MCP switches are on", async ({ page }) => {
+  test("the plugins' abilities switches are on and their own MCP servers are not", async ({ page }) => {
     await login(page);
     await page.goto('/wp-admin/index.php');
     const state = await probe(page);
 
     expect(state.surecart_edit).toBe(true);
-    expect(state.srfm_mcp_server).toBe(true);
+    expect(state.srfm_mcp_server).toBe(false);
     expect(state.srfm_grouped.srfm_abilities_api_edit).toBe(true);
     expect(state.surerank).toBe(true);
-    expect(state.surerank_server).toBe(true);
+    expect(state.surerank_server).toBe(false);
     expect(state.surecookie).toBe(true);
     expect(state.latepoint).toEqual({
       latepoint_abilities_api: 'on',
       latepoint_abilities_api_edit: 'on',
       latepoint_abilities_api_delete: 'on',
-      latepoint_mcp_server: 'on',
     });
   });
 

@@ -1,0 +1,84 @@
+/**
+ * Functions with a page of their own.
+ *
+ * Support access, Connect Claude, Tracking codes, Translation, Email logs and the
+ * Google speed check each have their own row in the admin menu, rather than
+ * sitting under BlueWorx or Theme. They are still switched on and off from
+ * BlueWorx > Enhancements. The pages' own contents are covered by the spec of
+ * each function; this covers where they live and how the switch relates.
+ */
+
+import { test, expect, isPlaceholder, ADMIN_USER, ADMIN_PASS, login, setFeature, openSectionFor } from './helpers.js';
+
+const ENHANCEMENTS = '/wp-admin/admin.php?page=blueworx-labs-wordpress';
+
+test.describe('Functions with a page of their own', () => {
+  test.skip(
+    isPlaceholder || !ADMIN_USER || !ADMIN_PASS,
+    'No real staging/preview URL and/or WP_ADMIN_USER / WP_ADMIN_PASS configured yet.'
+  );
+
+  test('Support access and the Google speed check have a row of their own, not under BlueWorx', async ({ page }) => {
+    await login(page);
+    await page.goto(ENHANCEMENTS);
+
+    for (const slug of ['blueworx-support', 'blueworx-speed-check']) {
+      await expect(page.locator(`#adminmenu > li > a[href$="page=${slug}"]`)).toHaveCount(1);
+      await expect(page.locator(`#toplevel_page_blueworx-labs-wordpress .wp-submenu a[href$="page=${slug}"]`)).toHaveCount(0);
+    }
+
+    // Email logs left the Theme menu.
+    await expect(page.locator('#toplevel_page_blueworx-theme .wp-submenu a[href$="page=blueworx-email-log"]')).toHaveCount(0);
+  });
+
+  test('switched off, a function has no row, its page still explains itself, and Enhancements switches it back on', async ({ page }) => {
+    await login(page);
+    await page.goto(ENHANCEMENTS);
+    await openSectionFor(page, 'translate');
+    await setFeature(page, 'translate', false);
+    await page.getByRole('button', { name: 'Save Changes', exact: true }).click();
+    await expect(page.locator('.bw-notice--success').first()).toContainText('Settings saved');
+
+    await expect(page.locator('#adminmenu a[href$="page=blueworx-translation"]')).toHaveCount(0);
+
+    await page.goto('/wp-admin/admin.php?page=blueworx-translation');
+    await expect(page.getByRole('heading', { name: 'Translation', level: 1 })).toBeVisible();
+    await expect(page.locator('.bw-notice').first()).toContainText('switched off');
+    await expect(page.locator('[data-blueworx-detail="translate"] select[name="blueworx_translate_position"]')).toHaveCount(1);
+
+    // The switch is on Enhancements.
+    await page.goto(ENHANCEMENTS);
+    await openSectionFor(page, 'translate');
+    await expect(page.locator('input.blueworx-feature-toggle[data-blueworx-feature="translate"]')).not.toBeChecked();
+  });
+
+  test('saving Enhancements leaves the Translation settings as they were', async ({ page }) => {
+    await login(page);
+    await page.goto('/wp-admin/admin.php?page=blueworx-translation');
+    await page.locator('select[name="blueworx_translate_position"]').selectOption('top-left');
+    await page.getByRole('button', { name: 'Save Changes', exact: true }).click();
+    await expect(page.locator('.bw-notice--success').first()).toContainText('Settings saved');
+
+    try {
+      // Save the Enhancements screen, which no longer carries those fields.
+      await page.goto(ENHANCEMENTS);
+      await page.getByRole('button', { name: 'Save Changes', exact: true }).click();
+      await expect(page.locator('.bw-notice--success').first()).toContainText('Settings saved');
+
+      await page.goto('/wp-admin/admin.php?page=blueworx-translation');
+      await expect(page.locator('select[name="blueworx_translate_position"]')).toHaveValue('top-left');
+    } finally {
+      await page.goto('/wp-admin/admin.php?page=blueworx-translation');
+      await page.locator('select[name="blueworx_translate_position"]').selectOption('bottom-right');
+      await page.getByRole('button', { name: 'Save Changes', exact: true }).click();
+    }
+  });
+
+  test('Connect Claude opens the Claude changelog', async ({ page }) => {
+    await login(page);
+    await page.goto('/wp-admin/admin.php?page=blueworx-mcp');
+    await page.getByRole('link', { name: 'Claude changelog' }).click();
+    await expect(page).toHaveURL(/page=blueworx-mcp-changelog/);
+    await expect(page.getByRole('heading', { name: 'Claude changelog', level: 1 })).toBeVisible();
+  });
+});

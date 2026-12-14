@@ -8,7 +8,7 @@ Versions 1.x were the BlueWorx Labs | WordPress Enhancements plugin. Their
 history is in the plugin's own repository,
 [blueworx-io/blueworx_labs_wordpress](https://github.com/blueworx-io/blueworx_labs_wordpress/blob/main/CHANGELOG.md).
 
-## [2.40.0] - 2026-12-13
+## [2.46.0] - 2026-12-14
 
 ### Added
 - The caching standard is written down (docs/caching-standard.md) for Breeze, Object Cache Pro, Cloudways Varnish and the theme's own guest page cache, and the theme applies it. It is applied again, once, on sites that already had the first version of the standard.
@@ -18,6 +18,69 @@ history is in the plugin's own repository,
 
 ### Changed
 - Object Cache Pro counts as working whenever it is serving the object cache, even when its licence is not in wp-config.php. The messages now point to Cloudways instead of asking for a licence token.
+
+## [2.45.1] - 2026-12-14
+
+### Fixed
+- The Plugin check browser test no longer fails at random. The test site still downloaded the real approved-plugins list from GitHub on the first admin screen and on every "Check again", so a slow GitHub added up to five seconds to those pages and the test ran out of time. The test site now answers that download itself. The theme is unchanged.
+
+## [2.45.0] - 2026-12-14
+
+### Added
+- The design system page now opens inside the BlueWorx admin, with the sidebar and top bar around it, instead of as a page of its own. "View design system" on the Design screen goes there.
+- Plugins and themes have "Enable auto-updates" switched on by themselves, and so does anything installed later. Turning it off for one by hand sticks. A site that already had its own auto-update choices keeps them: only plugins and themes installed from now on are switched on. A plugin deleted and installed again counts as new.
+- Translation and the Google speed check each have a page of their own, with their own Save button. Their settings are kept as they were. They are still switched on and off from BlueWorx > Enhancements, which now has a button to each page.
+- Support access, Connect Claude, Tracking codes, Translation, Email logs and the Google speed check each have their own row in the admin menu instead of sitting under BlueWorx or Theme. The Claude changelog is opened from the Connect Claude page.
+- Plugin check lists SureRank and SureForms Pro. SureRank can be installed from the screen; SureForms Pro, being paid, still says "Install by hand".
+
+## [2.44.0] - 2026-12-14
+
+### Added
+- The Site Icon now follows the design: until you set one under Settings > General, the Small mark from the Design screen is used as the browser tab icon, the phone home-screen icon and wherever else the site icon shows. An icon you set yourself always wins.
+- The BlueWorx block at the top left of the admin is now a link back to the dashboard.
+
+### Fixed
+- The "Open Plugin check" button no longer shows blue text on a blue button.
+- The filter links above admin lists (All, Mine, Published, Drafts) have less padding and no longer show separators in mixed colours.
+- A menu fly-out with more items than the window is tall, such as Commerce's, now fits under the top bar and scrolls, so every item can be reached.
+
+## [2.43.0] - 2026-12-14
+
+### Added
+- Five starting sections to build a page from: Hero, Card grid, FAQs, Call to action and Logo strip (the Hero also comes in a front-page form that carries the page's main heading). They show in the block editor under "BlueWorx sections" in the pattern list, are made of standard blocks, and use the site's own colours, fonts and sizes from the Design screen.
+- Claude can list the starting sections and add them to a page (two new Connect Claude tools, "list_sections" and "insert_section"), so a page starts from tested pieces instead of hand-written markup. Each addition is recorded in the Claude changelog.
+
+## [2.42.0] - 2026-12-14
+
+### Added
+- One shared place for every saved key (Klaviyo, the SureCart webhook secret, single sign-on, PageSpeed and the product feed). A key set in wp-config.php always wins and cannot be changed or removed from the dashboard. Otherwise it is saved as a site setting that is not loaded on every page. Keys saved before keep working.
+- The single sign-on client secret can now be set in wp-config.php with a BLUEWORX_SSO_CLIENT_SECRET line, like the other keys.
+- Key boxes show only the last few characters of a saved key. Leave a box empty to keep the key, or tick the box to remove it. The single sign-on and PageSpeed screens now have the remove tick box too.
+- Every delete an AI tool makes through a plugin's own abilities (SureCart, SureForms, LatePoint and the rest) now shows in the Claude changelog, with who, which session and what was deleted. A delete the plugin says did not happen is listed as failed, and only the id, slug and outcome of an answer are kept, never its free text. An answer that cannot be read is listed as failed.
+
+### Removed
+- The theme no longer switches on the MCP servers of SureForms, SureRank and LatePoint. Claude reaches the site through the Claude connection only. The abilities of those plugins stay available there, for administrators only. A LatePoint server that 2.38 or 2.39 switched on is left as it is: it does nothing without the MCP Adapter plugin, which is not approved.
+
+## [2.41.0] - 2026-12-14
+
+### Added
+- Spectra Blocks now uses the site's design. A Spectra block set to "Main colour" (or any other site colour) changes when that colour changes on the Design screen, and looks the same in the editor as on the page.
+- Spectra's colour, font and size lists show only the site's own: its ten colours, its Heading, Body and Label fonts, its text sizes and nine new spacing sizes that follow the Design screen. WordPress's own colours, gradients and sizes, and the "custom" choices, are hidden. Needs Site styles on.
+- Spectra no longer loads fonts of its own (Inter, Cardo or any picked in its settings), so pages only load the site's fonts.
+- Spectra's Global Styles can no longer add colours, fonts or variables of their own, and an import keeps only its non-colour, non-font parts. A Style Guide saved earlier no longer repaints the site's colours. Spectra's Advanced Gradient switches and free colour pickers are hidden in the editor. Colours and fonts come from the Design screen.
+
+### Changed
+- Saving the Design screen now clears WordPress's saved colour, font and size lists, so a persistent cache cannot keep showing the old colours.
+
+## [2.40.1] - 2026-12-14
+
+### Added
+- A findings note from the first Spectra trial (docs/superpowers/findings/2026-12-13-spectra-trial.md): what the page lock lets through, which colours, fonts and sizes Spectra offers, whether pages saved by Claude get their styles, and how long a page took. Nothing changes in how the theme behaves.
+
+## [2.40.0] - 2026-12-13
+
+### Added
+- A new "AI search for SureRank" switch under Enhancements > Content, on by default. On a site with SureRank, it turns on SureRank's AI search features (the llms.txt file, Markdown copies of pages, the AI Ready checks and Content Signals) the first time an administrator opens the dashboard, so ChatGPT and other AI tools can find and understand the site. It is done once, so switching them off inside SureRank sticks, and switching this switch off leaves SureRank alone. These features need SureRank Pro: the free SureRank only holds the switch.
 
 ## [2.39.0] - 2026-12-13
 
