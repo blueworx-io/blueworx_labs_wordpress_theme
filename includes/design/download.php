@@ -85,7 +85,7 @@ function blueworx_design_download_manifest( $settings = null ) {
 		'content' => wp_json_encode(
 			array(
 				'root'   => $tokens,
-				'tablet' => blueworx_design_tablet_tokens( $s ),
+				'tablet' => (object) blueworx_design_tablet_tokens( $s ),
 				'phone'  => blueworx_design_phone_tokens( $s ),
 			),
 			JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES
@@ -186,7 +186,7 @@ function blueworx_design_download_readme( $name, $s, $logos, $missing ) {
 		'## What is here',
 		'',
 		'- `tokens/tokens.css`: every named style, ready to paste into a stylesheet. Use the names (`var(--color-primary)`), never the values.',
-		'- `tokens/tokens.json`: the same values for design tools. `root` is every style; `phone` is the type sizes below 640px.',
+		'- `tokens/tokens.json`: the same values for design tools. `root` is every style; `tablet` is the content widths from 640 to 1023px and `phone` the type sizes and content widths below 640px. Both are empty or left out of a size where it matches the desktop.',
 		'- `tokens/colours.json`: the palette, with what each colour is for.',
 		'- `fonts/`: the font files, any licences that came with them, and `fonts.css`, which loads them.',
 		'- `logos/`: the logos, and `LOGO-USAGE.md` on how to use them.',

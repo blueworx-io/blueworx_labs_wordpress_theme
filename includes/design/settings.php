@@ -392,7 +392,9 @@ function blueworx_design_save( $raw ) {
  *
  * Anything the preset leaves out takes the default, not the site's previous
  * value, so the same preset always gives the same look. The site's own brand
- * (its extra logos and social links) is not part of a look and is kept.
+ * (its extra logos and social links) is not part of a look and is kept. So are
+ * the content widths, which belong to the site's layout: a preset that sets
+ * them wins, and one that says nothing about them leaves them alone.
  *
  * @param string $id Preset id.
  * @return bool False when no such preset exists.
@@ -407,8 +409,9 @@ function blueworx_design_apply_preset( $id ) {
 	$settings = isset( $presets[ $id ]['settings'] ) && is_array( $presets[ $id ]['settings'] ) ? $presets[ $id ]['settings'] : array();
 	$current  = blueworx_design_settings();
 	$brand    = array_intersect_key( $current, array_flip( array( 'logo_dark', 'logo_mark', 'social' ) ) );
+	$widths   = array_diff_key( array_intersect_key( $current, blueworx_design_width_limits() ), $settings );
 
-	blueworx_design_save( array_merge( $settings, $brand, array( 'preset' => $id ) ) );
+	blueworx_design_save( array_merge( $settings, $widths, $brand, array( 'preset' => $id ) ) );
 
 	return true;
 }

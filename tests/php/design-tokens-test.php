@@ -328,10 +328,11 @@ $sized_css = blueworx_design_css( $sizes );
 check( 'the css has a tablet block', false !== strpos( $sized_css, '@media (min-width:640px) and (max-width:1023px){:root{--width-reading:720px;--width-page:900px;--width-wide:1440px;}}' ), true );
 check( 'the css has the phone width', (bool) preg_match( '/@media \(max-width:639px\)\{:root\{[^}]*--width-page:480px;/', $sized_css ), true );
 $sized_file = blueworx_design_tokens_file( $sizes );
-check( 'the tokens file has the tablet widths', false !== strpos( $sized_file, "@media (min-width: 640px) and (max-width: 1023px) {
+$tablet_block = "@media (min-width: 640px) and (max-width: 1023px) {
   :root {
     /* Layout */
-    --width-reading: 720px;" ), true );
+    --width-reading: 720px;";
+check( 'the tokens file has the tablet widths', false !== strpos( $sized_file, $tablet_block ), true );
 check( 'the tokens file has the phone widths', false !== strpos( $sized_file, '--width-page: 480px;' ), true );
 
 finish();
