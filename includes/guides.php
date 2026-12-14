@@ -1668,7 +1668,7 @@ function blueworx_get_feature_guide_tasks() {
 				'title' => $t( 'Letting BlueWorx look at the site' ),
 				'body'  => blueworx_guide_body(
 					array(
-						'where' => $t( 'BlueWorx > Support access' ),
+						'where' => $t( 'Support access, in the admin menu' ),
 						'steps' => array(
 							$t( 'Press *Generate key*.' ),
 							$t( 'Copy the key and send it to BlueWorx in the thread you are already talking in.' ),
@@ -1683,7 +1683,7 @@ function blueworx_get_feature_guide_tasks() {
 				'title' => $t( 'Closing the window early' ),
 				'body'  => blueworx_guide_body(
 					array(
-						'where' => $t( 'BlueWorx > Support access' ),
+						'where' => $t( 'Support access, in the admin menu' ),
 						'steps' => array(
 							$t( 'Press *Revoke access*.' ),
 						),
@@ -1931,9 +1931,8 @@ function blueworx_get_feature_guide_tasks() {
 				'title' => $t( 'Choosing which languages the button offers' ),
 				'body'  => blueworx_guide_body(
 					array(
-						'where' => $t( 'BlueWorx > Enhancements > Translation' ),
+						'where' => $t( 'Translation, in the admin menu' ),
 						'steps' => array(
-							$t( 'Open *On-page translation*.' ),
 							$t( 'Tick the languages to offer and choose which corner the button sits in.' ),
 							$t( 'Press *Save Changes*.' ),
 						),

@@ -49,17 +49,8 @@ function blueworx_register_settings_page() {
 	}
 
 	// Listed while the function is on, reachable but unlisted while it is off,
-	// the same as single sign-on, so the screen can explain itself.
-	add_submenu_page(
-		blueworx_feature_enabled( 'tracking_codes' ) ? 'blueworx-labs-wordpress' : null,
-		esc_html__( 'Tracking codes', 'blueworx-labs-wordpress' ),
-		esc_html__( 'Tracking codes', 'blueworx-labs-wordpress' ),
-		'manage_options',
-		'blueworx-tracking',
-		'blueworx_render_tracking_page'
-	);
-
-	// Gated the same way as tracking codes.
+	// so the screen can explain itself. Tracking codes has a screen of its own,
+	// see includes/feature-pages.php.
 	add_submenu_page(
 		blueworx_feature_enabled( 'cookie_consent' ) ? 'blueworx-labs-wordpress' : null,
 		esc_html__( 'Cookie consent', 'blueworx-labs-wordpress' ),
@@ -97,36 +88,6 @@ function blueworx_register_settings_page() {
 		'manage_options',
 		'blueworx-plugin-check',
 		'blueworx_render_plugin_check_page'
-	);
-
-	add_submenu_page(
-		'blueworx-labs-wordpress',
-		esc_html__( 'Support access', 'blueworx-labs-wordpress' ),
-		esc_html__( 'Support access', 'blueworx-labs-wordpress' ),
-		'manage_options',
-		'blueworx-support',
-		'blueworx_render_support_page'
-	);
-
-	// Listed while the function is on, reachable but unlisted while it is off,
-	// the same as single sign-on, so the screen can explain itself.
-	add_submenu_page(
-		blueworx_feature_enabled( 'mcp' ) ? 'blueworx-labs-wordpress' : null,
-		esc_html__( 'Connect Claude', 'blueworx-labs-wordpress' ),
-		esc_html__( 'Connect Claude', 'blueworx-labs-wordpress' ),
-		'manage_options',
-		'blueworx-mcp',
-		'blueworx_render_mcp_page'
-	);
-
-	// Directly under Connect Claude, and gated the same way.
-	add_submenu_page(
-		blueworx_feature_enabled( 'mcp' ) ? 'blueworx-labs-wordpress' : null,
-		esc_html__( 'Claude changelog', 'blueworx-labs-wordpress' ),
-		esc_html__( 'Claude changelog', 'blueworx-labs-wordpress' ),
-		'manage_options',
-		'blueworx-mcp-changelog',
-		'blueworx_render_mcp_changelog_page'
 	);
 
 	// Registered under the BlueWorx menu while the function is on, and under no
@@ -389,8 +350,8 @@ function blueworx_save_feature_settings() {
 	// Application Passwords detail.
 	update_option( 'blueworx_show_application_passwords', isset( $_POST['blueworx_show_application_passwords'] ) ? '1' : '0' );
 
-	// Translation detail: languages, position, label and exclusions.
-	blueworx_translate_save_settings( $_POST ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- check_admin_referer() ran at the top of this handler; the callee sanitizes every field.
+	// Translation has a screen of its own, which saves its settings. Saving them
+	// here would write the defaults over them, as this form no longer posts them.
 
 	// Single sign-on is not saved here. Its settings live on its own screen and
 	// are not posted by this form — writing them from an empty POST would clear
@@ -853,12 +814,6 @@ function blueworx_detail_stack( $fields ) {
  * @return void
  */
 function blueworx_render_feature_detail( $key ) {
-	// One panel owns its whole surface and renders itself.
-	if ( 'translate' === $key ) {
-		blueworx_translate_render_detail();
-		return;
-	}
-
 	$html = blueworx_get_feature_detail_html( $key );
 
 	if ( '' !== $html ) {
@@ -885,8 +840,24 @@ function blueworx_get_feature_detail_html( $key ) {
 		return blueworx_speed_detail_html( $key );
 	}
 
+	if ( 'translate' === $key ) {
+		return blueworx_ds_button(
+			array(
+				'label' => __( 'Open Translation page', 'blueworx-labs-wordpress' ),
+				'icon'  => 'globe',
+				'href'  => admin_url( 'admin.php?page=blueworx-translation' ),
+			)
+		);
+	}
+
 	if ( 'pagespeed' === $key ) {
-		return blueworx_psi_detail_html();
+		return blueworx_ds_button(
+			array(
+				'label' => __( 'Open Google speed check page', 'blueworx-labs-wordpress' ),
+				'icon'  => 'trending-up',
+				'href'  => admin_url( 'admin.php?page=blueworx-speed-check' ),
+			)
+		);
 	}
 
 	if ( 'pagespeed_hub' === $key ) {

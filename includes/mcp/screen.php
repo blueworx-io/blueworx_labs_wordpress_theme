@@ -93,7 +93,13 @@ function blueworx_render_mcp_page() {
 			'lede'    => blueworx_mcp_forge_active()
 				? __( 'Lets Claude read and change this site for you (its content, settings, SureCart and any plugin\'s settings, and anything in Forge), after an administrator approves it. Every change is listed in the Claude changelog. It cannot upload files, install or change plugins and themes, or change users.', 'blueworx-labs-wordpress' )
 				: __( 'Lets Claude read and change this site for you (its content, settings, SureCart and any plugin\'s settings), after an administrator approves it. Every change is listed in the Claude changelog. It cannot upload files, install or change plugins and themes, or change users.', 'blueworx-labs-wordpress' ),
-			'actions' => blueworx_ds_badge(
+			'actions' => blueworx_ds_button(
+				array(
+					'label' => __( 'Claude changelog', 'blueworx-labs-wordpress' ),
+					'icon'  => 'file-text',
+					'href'  => admin_url( 'admin.php?page=blueworx-mcp-changelog' ),
+				)
+			) . blueworx_ds_badge(
 				$on ? __( 'On', 'blueworx-labs-wordpress' ) : __( 'Off', 'blueworx-labs-wordpress' ),
 				$on ? 'success' : 'neutral',
 				true
