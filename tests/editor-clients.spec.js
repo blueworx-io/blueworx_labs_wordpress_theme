@@ -6,6 +6,7 @@
  * page still shows. Administrators keep both.
  */
 /* global wp */
+import { randomBytes } from 'node:crypto';
 import { test, expect, isPlaceholder, ADMIN_USER, ADMIN_PASS, LOGIN_PATH, login, cacheBust } from './helpers.js';
 
 const EXISTING = '<!-- wp:html --><div class="already-here">Old custom HTML</div><!-- /wp:html -->';
@@ -30,6 +31,12 @@ async function whatTheEditorOffers(page, id) {
     null,
     { timeout: 60_000 }
   );
+  // The welcome tour sits over the editor on a first visit.
+  await page.evaluate(() => {
+    wp.data.dispatch('core/preferences').set('core/edit-post', 'welcomeGuide', false);
+    wp.data.dispatch('core/preferences').set('core/edit-post', 'welcomeGuideTemplate', false);
+  });
+  await expect(page.locator('.components-modal__screen-overlay')).toHaveCount(0, { timeout: 15_000 });
   return page.evaluate(() => {
     const editor = wp.data.select('core/block-editor');
     const existing = editor.getBlocks().find((block) => block.name === 'core/html');
@@ -37,7 +44,8 @@ async function whatTheEditorOffers(page, id) {
       codeEditing: editor.getSettings().codeEditingEnabled,
       offersHtml: editor.getInserterItems().some((item) => item.name === 'core/html'),
       offersParagraph: editor.getInserterItems().some((item) => item.name === 'core/paragraph'),
-      existingHtml: existing ? existing.isValid : null,
+      existingHtml: existing ? existing.isValid && String(existing.originalContent).includes('Old custom HTML') : null,
+      canInsertHtml: editor.canInsertBlockType('core/html'),
     };
   });
 }
@@ -55,6 +63,7 @@ test.describe('Code view and Custom HTML', () => {
     const stamp = Date.now();
     const made = { page: 0, post: 0 };
     let userId = 0;
+    let adminId = 1;
 
     try {
       for (const [type, route] of [['page', 'pages'], ['post', 'posts']]) {
@@ -72,8 +81,9 @@ test.describe('Code view and Custom HTML', () => {
         made[type] = (await created.json()).id;
       }
 
+      adminId = (await (await page.request.get('/wp-json/wp/v2/users/me', { headers })).json()).id;
       const login_name = `pw-code-${stamp}`;
-      const password = `pw-code-${stamp}!Aa`;
+      const password = `${randomBytes(18).toString('base64url')}!Aa1`;
       const user = await page.request.post('/wp-json/wp/v2/users', {
         headers,
         data: { username: login_name, email: `${login_name}@example.test`, password, roles: ['editor'] },
@@ -99,7 +109,17 @@ test.describe('Code view and Custom HTML', () => {
         expect(offered.offersParagraph, `client still gets other blocks on a ${type}`).toBe(true);
         expect(offered.codeEditing, `client code editor on a ${type}`).toBe(false);
         expect(offered.offersHtml, `client Custom HTML on a ${type}`).toBe(false);
+        expect(offered.canInsertHtml, `client cannot add (or duplicate) Custom HTML on a ${type}`).toBe(false);
         expect(offered.existingHtml, `existing Custom HTML on a ${type} still loads`).toBe(true);
+        // It is drawn in the editor, and its menu offers no Duplicate.
+        const html = client.frameLocator('iframe[name="editor-canvas"]').locator('[data-type="core/html"]');
+        await expect(html).toBeVisible({ timeout: 60_000 });
+        await expect(html).toContainText('Old custom HTML');
+        await html.click({ position: { x: 5, y: 5 } });
+        await client.locator('.block-editor-block-toolbar').getByRole('button', { name: 'Options' }).click();
+        await expect(client.getByRole('menuitem', { name: /Delete|Remove/ }).first()).toBeVisible();
+        await expect(client.getByRole('menuitem', { name: /Duplicate/ })).toHaveCount(0);
+        await client.keyboard.press('Escape');
         await client.goto('/wp-admin/index.php');
       }
       await context.close();
@@ -107,7 +127,10 @@ test.describe('Code view and Custom HTML', () => {
       for (const [type, route] of [['page', 'pages'], ['post', 'posts']]) {
         if (made[type]) await page.request.delete(`/wp-json/wp/v2/${route}/${made[type]}?force=true`, { headers });
       }
-      if (userId) await page.request.delete(`/wp-json/wp/v2/users/${userId}?force=true&reassign=1`, { headers });
+      if (userId) {
+        const removed = await page.request.delete(`/wp-json/wp/v2/users/${userId}?force=true&reassign=${adminId}`, { headers });
+        expect(removed.ok(), await removed.text()).toBe(true);
+      }
     }
   });
 });

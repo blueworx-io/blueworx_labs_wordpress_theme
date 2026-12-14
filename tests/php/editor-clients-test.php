@@ -48,7 +48,11 @@ check( 'settings filter added', isset( $GLOBALS['filters']['block_editor_setting
 check( 'blocks filter added', isset( $GLOBALS['filters']['allowed_block_types_all'] ), true );
 
 echo "\nA client login on a page and a post\n";
-foreach ( array( 'page' => $page, 'post' => $post ) as $type => $context ) {
+$both = array(
+	'page' => $page,
+	'post' => $post,
+);
+foreach ( $both as $type => $context ) {
 	check( "$type: no code editor", apply_test_filter( 'block_editor_settings_all', array( 'codeEditingEnabled' => true ), $context )['codeEditingEnabled'], false );
 	check( "$type: other settings kept", apply_test_filter( 'block_editor_settings_all', array( 'a' => 1 ), $context )['a'], 1 );
 	check( "$type: Custom HTML taken from a list", apply_test_filter( 'allowed_block_types_all', array( 'core/html', 'acme/hero' ), $context ), array( 'acme/hero' ) );
@@ -68,7 +72,7 @@ check( 'synced pattern: list kept', apply_test_filter( 'allowed_block_types_all'
 check( 'no post (site editor): code editor kept', apply_test_filter( 'block_editor_settings_all', array( 'codeEditingEnabled' => true ), (object) array( 'post' => null ) )['codeEditingEnabled'], true );
 
 echo "\nAn administrator\n";
-$GLOBALS['admin'] = true;
+$GLOBALS['admin']  = true;
 $GLOBALS['inline'] = array();
 check( 'keeps the code editor', apply_test_filter( 'block_editor_settings_all', array( 'codeEditingEnabled' => true ), $page )['codeEditingEnabled'], true );
 check( 'keeps every block', apply_test_filter( 'allowed_block_types_all', true, $page ), true );

@@ -70,13 +70,19 @@ function blueworx_editor_clients_hide_html_inserter() {
 	}
 	$added = true;
 
-	wp_add_inline_script(
-		'wp-blocks',
-		"wp.hooks.addFilter( 'blocks.registerBlockType', 'blueworx/no-new-custom-html', function ( settings, name ) {\n" .
-		"\tif ( 'core/html' !== name ) { return settings; }\n" .
-		"\treturn Object.assign( {}, settings, { supports: Object.assign( {}, settings.supports, { inserter: false } ) } );\n" .
-		'} );'
-	);
+	// Not insertable at all, so Duplicate and paste are refused as well as the
+	// inserter. The supports flag keeps it out of the inserter's lists too.
+	$script = <<<'JS'
+wp.hooks.addFilter( 'blocks.registerBlockType', 'blueworx/no-new-custom-html', function ( settings, name ) {
+	if ( 'core/html' !== name ) { return settings; }
+	return Object.assign( {}, settings, { supports: Object.assign( {}, settings.supports, { inserter: false } ) } );
+} );
+wp.hooks.addFilter( 'blockEditor.__unstableCanInsertBlockType', 'blueworx/no-new-custom-html', function ( canInsert, blockType ) {
+	return blockType && 'core/html' === blockType.name ? false : canInsert;
+} );
+JS;
+
+	wp_add_inline_script( 'wp-blocks', $script );
 }
 
 /**
