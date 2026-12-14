@@ -1361,9 +1361,10 @@ function blueworx_ds_subheader( $args ) {
  * itself, so the bar still says where you are.
  *
  * @param string $page_slug Slug of the screen being shown.
+ * @param string $screen_title The screen's own title, for a screen the menu does not list.
  * @return array List of arrays with label, url and active.
  */
-function blueworx_ds_screen_tabs( $page_slug ) {
+function blueworx_ds_screen_tabs( $page_slug, $screen_title = '' ) {
 	global $submenu;
 
 	$parent = function_exists( 'get_admin_page_parent' ) ? (string) get_admin_page_parent() : '';
@@ -1395,10 +1396,15 @@ function blueworx_ds_screen_tabs( $page_slug ) {
 	}
 
 	if ( ! $found ) {
+		// The title the screen's own header uses comes first: WordPress leaves its
+		// $title empty for a page registered with no menu parent, which is what a
+		// screen whose feature is switched off is.
 		global $title;
 
+		$label = '' !== $screen_title ? $screen_title : (string) $title;
+
 		$tabs[] = array(
-			'label'  => '' !== (string) $title ? trim( wp_strip_all_tags( (string) $title ) ) : __( 'BlueWorx', 'blueworx-labs-wordpress' ),
+			'label'  => '' !== trim( $label ) ? trim( wp_strip_all_tags( $label ) ) : __( 'BlueWorx', 'blueworx-labs-wordpress' ),
 			'url'    => admin_url( add_query_arg( 'page', $page_slug, $base ) ),
 			'active' => true,
 		);
@@ -1410,9 +1416,10 @@ function blueworx_ds_screen_tabs( $page_slug ) {
 /**
  * Builds the sub header for the screen being shown.
  *
+ * @param string $screen_title The screen's own title, for a screen the menu does not list.
  * @return string HTML, or an empty string when no screen is being shown.
  */
-function blueworx_ds_screen_subheader() {
+function blueworx_ds_screen_subheader( $screen_title = '' ) {
 	$page = isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Reads which screen this is, changes nothing.
 
 	if ( '' === $page ) {
@@ -1434,7 +1441,7 @@ function blueworx_ds_screen_subheader() {
 		'blueworx_ds_subheader_args',
 		array(
 			'icon'     => isset( $icons[ $page ] ) ? $icons[ $page ] : 'layout-dashboard',
-			'tabs'     => blueworx_ds_screen_tabs( $page ),
+			'tabs'     => blueworx_ds_screen_tabs( $page, $screen_title ),
 			'badge'    => defined( 'BLUEWORX_LABS_VERSION' ) ? 'v' . BLUEWORX_LABS_VERSION : '',
 			'help_url' => current_user_can( 'edit_posts' ) ? admin_url( 'admin.php?page=blueworx-guides' ) : '',
 		),
@@ -1460,11 +1467,12 @@ function blueworx_ds_screen_subheader() {
  *
  * The sub header is added here, so no screen has to remember it.
  *
- * @param string $header_html Page header HTML.
+ * @param string $header_html  Page header HTML.
+ * @param string $screen_title The screen's title, for the sub header's tab on a screen the menu does not list.
  * @return string HTML.
  */
-function blueworx_ds_screen_open( $header_html ) {
-	return '<div class="wrap bw-admin bw-page">' . blueworx_ds_screen_subheader() . $header_html . '<hr class="wp-header-end" />';
+function blueworx_ds_screen_open( $header_html, $screen_title = '' ) {
+	return '<div class="wrap bw-admin bw-page">' . blueworx_ds_screen_subheader( $screen_title ) . $header_html . '<hr class="wp-header-end" />';
 }
 
 /**

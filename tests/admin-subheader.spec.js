@@ -1,4 +1,13 @@
-import { test, expect, isPlaceholder, ADMIN_USER, ADMIN_PASS, login } from './helpers.js';
+import {
+  test,
+  expect,
+  isPlaceholder,
+  ADMIN_USER,
+  ADMIN_PASS,
+  login,
+  setFeature,
+  saveEnhancements,
+} from './helpers.js';
 
 // Every BlueWorx screen opens with the same sub header: the screen's icon on the
 // left, tabs with a purple underline on the one you are on, and a version badge
@@ -110,6 +119,59 @@ test.describe('the BlueWorx sub header', () => {
     expect(await topics.count()).toBeGreaterThan(1);
     await topics.nth(1).click();
     await expect(topics.nth(1)).toHaveClass(/is-active/);
+  });
+
+  test('a screen the menu does not list still names itself in its tab', async ({ page }) => {
+    await login(page);
+    await page.goto('/wp-admin/admin.php?page=blueworx-tracking');
+
+    const tabs = page.locator('.bw-subhead .bw-tab');
+    await expect(tabs).toHaveCount(1);
+    await expect(tabs.first()).toHaveText(/tracking codes/i);
+    await expect(tabs.first()).toHaveClass(/is-active/);
+  });
+
+  test('on a phone the active tab is scrolled into view', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await login(page);
+    await page.goto(SCREENS[4][1]);
+
+    const inView = await page.evaluate(() => {
+      const strip = document.querySelector('.bw-subhead__tabs');
+      const tab = strip.querySelector('.bw-tab.is-active').getBoundingClientRect();
+      const box = strip.getBoundingClientRect();
+      return { scrolls: strip.scrollWidth > strip.clientWidth, visible: tab.left >= box.left - 1 && tab.right <= box.right + 1 };
+    });
+
+    expect(inView.scrolls, 'the strip should be wider than a phone').toBe(true);
+    expect(inView.visible, 'the active tab is off the edge of the strip').toBe(true);
+  });
+
+  test('the sub header is laid out when the admin theme is switched off', async ({ page }) => {
+    await login(page);
+    let off = false;
+
+    try {
+      await page.goto(SCREENS[0][1]);
+      await setFeature(page, 'admin_theme', false);
+      await saveEnhancements(page);
+      off = true;
+
+      await page.goto(SCREENS[0][1]);
+      // The re-skin's own stylesheet is not on the page, only the sub header's.
+      await expect(page.locator('link#blueworx-admin-theme-css')).toHaveCount(0);
+      await expect(page.locator('link#blueworx-admin-additions-css')).toHaveCount(1);
+      const head = page.locator('.bw-page > .bw-subhead');
+      await expect(head).toBeVisible();
+      expect(await head.evaluate((el) => getComputedStyle(el).display)).toBe('flex');
+      await expect(head.locator('.bw-tab.is-active')).toHaveCSS('border-bottom-width', '2px');
+    } finally {
+      if (off) {
+        await page.goto(SCREENS[0][1]);
+        await setFeature(page, 'admin_theme', true);
+        await saveEnhancements(page);
+      }
+    }
   });
 
   test('on a phone the tabs scroll and the badge and help stay in reach', async ({ page }) => {

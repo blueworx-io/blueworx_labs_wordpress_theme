@@ -89,7 +89,8 @@ function blueworx_open_admin_page( $args ) {
 				'actions'    => $args['actions'],
 				'capability' => 'manage_options',
 			)
-		)
+		),
+		$args['title']
 	);
 
 	if ( '' !== $args['form'] ) {

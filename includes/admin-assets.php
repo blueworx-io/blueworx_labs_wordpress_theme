@@ -160,6 +160,25 @@ function blueworx_enqueue_admin_design_style() {
 }
 
 /**
+ * Enqueues the patterns these screens need that the shared design system does
+ * not have yet.
+ *
+ * Its own function because the admin re-skin and the BlueWorx screens both need
+ * it: the sub header is on every BlueWorx screen, and a site can switch the
+ * re-skin off.
+ *
+ * @return void
+ */
+function blueworx_enqueue_admin_additions() {
+	wp_enqueue_style(
+		'blueworx-admin-additions',
+		BLUEWORX_LABS_URL . 'assets/css/admin-additions.css',
+		array( 'blueworx-admin-design' ),
+		blueworx_get_admin_asset_version( 'assets/css/admin-additions.css' )
+	);
+}
+
+/**
  * Loads the design system on the BlueWorx screens.
  *
  * Registered separately from blueworx_enqueue_admin_assets() on purpose: that
@@ -182,6 +201,17 @@ function blueworx_enqueue_admin_design_system( $hook_suffix ) {
 
 	blueworx_enqueue_admin_design_style();
 	blueworx_enqueue_admin_design_icons();
+	blueworx_enqueue_admin_additions();
+
+	// The sub header every BlueWorx screen opens with. Its styles are in the
+	// additions file above, so they load whether or not the admin re-skin is on.
+	wp_enqueue_script(
+		'blueworx-admin-subheader',
+		BLUEWORX_LABS_URL . 'assets/js/admin-subheader.js',
+		array(),
+		blueworx_get_admin_asset_version( 'assets/js/admin-subheader.js' ),
+		true
+	);
 
 	// The "+N more" dropdown on a role list. Loaded with the system rather than
 	// per screen: a page header, a guide card and the Enhancements panels all
