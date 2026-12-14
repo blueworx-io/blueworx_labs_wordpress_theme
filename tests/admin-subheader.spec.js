@@ -5,7 +5,9 @@ import {
   ADMIN_USER,
   ADMIN_PASS,
   login,
+  openSectionFor,
   setFeature,
+  featureIsOn,
   saveEnhancements,
 } from './helpers.js';
 
@@ -21,6 +23,35 @@ const SCREENS = [
   ['System additions', '/wp-admin/admin.php?page=blueworx-additions'],
   ['Guides', '/wp-admin/admin.php?page=blueworx-guides'],
 ];
+
+/**
+ * Runs a check with one feature forced on or off, then puts it back as it was.
+ *
+ * Restores from the state it found, not from a fixed value, and does so even
+ * when the check throws or the save's confirmation never arrives.
+ */
+async function withFeature(page, feature, wanted, check) {
+  await page.goto(SCREENS[0][1]);
+  await openSectionFor(page, feature);
+  const original = await featureIsOn(page, feature);
+  let changed = false;
+
+  try {
+    if (original !== wanted) {
+      changed = true;
+      await setFeature(page, feature, wanted);
+      await saveEnhancements(page);
+    }
+
+    await check();
+  } finally {
+    if (changed) {
+      await page.goto(SCREENS[0][1]);
+      await setFeature(page, feature, original);
+      await saveEnhancements(page);
+    }
+  }
+}
 
 test.describe('the BlueWorx sub header', () => {
   test.skip(
@@ -123,12 +154,18 @@ test.describe('the BlueWorx sub header', () => {
 
   test('a screen the menu does not list still names itself in its tab', async ({ page }) => {
     await login(page);
-    await page.goto('/wp-admin/admin.php?page=blueworx-tracking');
 
-    const tabs = page.locator('.bw-subhead .bw-tab');
-    await expect(tabs).toHaveCount(1);
-    await expect(tabs.first()).toHaveText(/tracking codes/i);
-    await expect(tabs.first()).toHaveClass(/is-active/);
+    // Only a screen with no menu row has to name itself: with Tracking codes on,
+    // the menu's own title would pass this by itself.
+    await withFeature(page, 'tracking_codes', false, async () => {
+      await page.goto('/wp-admin/admin.php?page=blueworx-tracking');
+
+      const tabs = page.locator('.bw-subhead .bw-tab');
+      await expect(page.locator('#adminmenu a[href$="page=blueworx-tracking"]')).toHaveCount(0);
+      await expect(tabs).toHaveCount(1);
+      await expect(tabs.first()).toHaveText(/tracking codes/i);
+      await expect(tabs.first()).toHaveClass(/is-active/);
+    });
   });
 
   test('on a phone the active tab is scrolled into view', async ({ page }) => {
@@ -149,29 +186,21 @@ test.describe('the BlueWorx sub header', () => {
 
   test('the sub header is laid out when the admin theme is switched off', async ({ page }) => {
     await login(page);
-    let off = false;
 
-    try {
-      await page.goto(SCREENS[0][1]);
-      await setFeature(page, 'admin_theme', false);
-      await saveEnhancements(page);
-      off = true;
-
-      await page.goto(SCREENS[0][1]);
-      // The re-skin's own stylesheet is not on the page, only the sub header's.
-      await expect(page.locator('link#blueworx-admin-theme-css')).toHaveCount(0);
-      await expect(page.locator('link#blueworx-admin-additions-css')).toHaveCount(1);
-      const head = page.locator('.bw-page > .bw-subhead');
-      await expect(head).toBeVisible();
-      expect(await head.evaluate((el) => getComputedStyle(el).display)).toBe('flex');
-      await expect(head.locator('.bw-tab.is-active')).toHaveCSS('border-bottom-width', '2px');
-    } finally {
-      if (off) {
-        await page.goto(SCREENS[0][1]);
-        await setFeature(page, 'admin_theme', true);
-        await saveEnhancements(page);
+    await withFeature(page, 'admin_theme', false, async () => {
+      // Plugin check is on no list of full-bleed screens, so it is the one that
+      // would lose the bar's styling first.
+      for (const path of [SCREENS[0][1], SCREENS[2][1]]) {
+        await page.goto(path);
+        // The re-skin's own stylesheet is not on the page, only the sub header's.
+        await expect(page.locator('link#blueworx-admin-theme-css')).toHaveCount(0);
+        await expect(page.locator('link#blueworx-admin-additions-css')).toHaveCount(1);
+        const head = page.locator('.bw-page > .bw-subhead');
+        await expect(head).toBeVisible();
+        expect(await head.evaluate((el) => getComputedStyle(el).display)).toBe('flex');
+        await expect(head.locator('.bw-tab.is-active')).toHaveCSS('border-bottom-width', '2px');
       }
-    }
+    });
   });
 
   test('on a phone the tabs scroll and the badge and help stay in reach', async ({ page }) => {

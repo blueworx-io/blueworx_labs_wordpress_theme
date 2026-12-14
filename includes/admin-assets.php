@@ -195,7 +195,12 @@ function blueworx_enqueue_admin_design_system( $hook_suffix ) {
 	// The view-as control goes into the sidebar, which is on every screen, and
 	// its icons come from the system's icon module. The stylesheet is scoped to
 	// .bw-admin either way, so what this widens is the download, not the reach.
-	if ( ! in_array( $hook_suffix, $screens, true ) && ! blueworx_feature_enabled( 'view_as_role' ) ) {
+	// Every BlueWorx screen opens with the sub header, whether or not its hook
+	// suffix is named above: a screen with no parent while its function is off has
+	// a suffix nobody listed, and would lose the bar's styling and script.
+	$page = isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only picks which assets to load.
+
+	if ( ! in_array( $hook_suffix, $screens, true ) && 0 !== strpos( $page, 'blueworx-' ) && ! blueworx_feature_enabled( 'view_as_role' ) ) {
 		return;
 	}
 

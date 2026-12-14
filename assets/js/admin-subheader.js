@@ -15,5 +15,9 @@
     return;
   }
 
-  strip.scrollLeft = active.offsetLeft - (strip.clientWidth - active.offsetWidth) / 2;
+  // Measured from the strip, not from its offset parent: the icon and the gap
+  // before the strip would otherwise be counted as part of the distance.
+  var offset = active.getBoundingClientRect().left - strip.getBoundingClientRect().left + strip.scrollLeft;
+
+  strip.scrollLeft = Math.max(0, offset - (strip.clientWidth - active.offsetWidth) / 2);
 })();
