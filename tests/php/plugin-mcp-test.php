@@ -1,6 +1,6 @@
 <?php
 /**
- * The approved plugins' own MCP switches are on, and only administrators get through.
+ * The approved plugins' abilities switches are on, their own MCP servers are not, and only administrators get through.
  *
  * Run with: php tests/php/plugin-mcp-test.php
  *
@@ -31,19 +31,20 @@ check( 'SureCart abilities', in_array( 'surecart_mcp_abilities_enabled', $option
 check( 'SureCart edit abilities', in_array( 'surecart_mcp_edit_abilities_enabled', $options, true ), true );
 check( 'SureForms abilities', in_array( 'srfm_abilities_api', $options, true ), true );
 check( 'SureForms edit abilities', in_array( 'srfm_abilities_api_edit', $options, true ), true );
-check( 'SureForms MCP server', in_array( 'srfm_mcp_server', $options, true ), true );
+check( 'SureForms delete abilities', in_array( 'srfm_abilities_api_delete', $options, true ), true );
+check( 'SureForms MCP server is not switched on', in_array( 'srfm_mcp_server', $options, true ), false );
 
 echo "\nSwitches the plugins ask through a filter\n";
 $filters = blueworx_plugin_mcp_filter_switches();
 check( 'SureRank abilities', in_array( 'surerank_abilities_api_enabled', $filters, true ), true );
-check( 'SureRank MCP server', in_array( 'surerank_mcp_server_enabled', $filters, true ), true );
+check( 'SureRank MCP server is not switched on', in_array( 'surerank_mcp_server_enabled', $filters, true ), false );
 check( 'SureCookie abilities', in_array( 'surecookie_abilities_api_enabled', $filters, true ), true );
 
 echo "\nLatePoint keeps its own settings table\n";
 check(
-	'abilities, edit, delete and MCP server',
+	'abilities, edit and delete, and not the MCP server',
 	blueworx_plugin_mcp_latepoint_settings(),
-	array( 'latepoint_abilities_api', 'latepoint_abilities_api_edit', 'latepoint_abilities_api_delete', 'latepoint_mcp_server' )
+	array( 'latepoint_abilities_api', 'latepoint_abilities_api_edit', 'latepoint_abilities_api_delete' )
 );
 
 echo "\nSureForms' settings screen shows them on too\n";
@@ -53,9 +54,10 @@ $grouped = blueworx_plugin_mcp_sureforms_grouped(
 		'other'              => 'x',
 	)
 );
-check( 'all four on', $grouped['srfm_abilities_api'] && $grouped['srfm_abilities_api_edit'] && $grouped['srfm_abilities_api_delete'] && $grouped['srfm_mcp_server'], true );
+check( 'all three on', $grouped['srfm_abilities_api'] && $grouped['srfm_abilities_api_edit'] && $grouped['srfm_abilities_api_delete'], true );
+check( 'the MCP server is left as it was', array_key_exists( 'srfm_mcp_server', $grouped ), false );
 check( 'anything else kept', $grouped['other'], 'x' );
-check( 'nothing saved yet', blueworx_plugin_mcp_sureforms_grouped( false )['srfm_mcp_server'], true );
+check( 'nothing saved yet', blueworx_plugin_mcp_sureforms_grouped( false )['srfm_abilities_api_delete'], true );
 
 echo "\nWhose abilities are fenced to administrators\n";
 check( 'SureCart', blueworx_is_plugin_ability( 'surecart/create-product' ), true );

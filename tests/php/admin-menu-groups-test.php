@@ -36,6 +36,9 @@ check( 'an unknown plugin', blueworx_get_default_admin_menu_group( 'some-plugin'
 check( 'a custom post type stays in Custom Content', blueworx_get_default_admin_menu_group( 'edit.php?post_type=event' ), 'custom' );
 check( 'Dashboard stays in Overview', blueworx_get_default_admin_menu_group( 'index.php' ), 'overview' );
 check( 'BlueWorx stays in Overview', blueworx_get_default_admin_menu_group( 'blueworx-labs-wordpress' ), 'overview' );
+foreach ( array( 'blueworx-support', 'blueworx-mcp', 'blueworx-tracking', 'blueworx-translation', 'blueworx-email-log', 'blueworx-speed-check' ) as $own_page ) {
+	check( $own_page . ' has a row of its own, in Overview, not Features', blueworx_get_default_admin_menu_group( $own_page ), 'overview' );
+}
 check( 'Pages stay in Content', blueworx_get_default_admin_menu_group( 'edit.php?post_type=page' ), 'content' );
 check( 'Settings stay in Site', blueworx_get_default_admin_menu_group( 'options-general.php' ), 'site' );
 check( "core's hidden Links menu is Content, so it never takes the Features heading", blueworx_get_default_admin_menu_group( 'edit-tags.php?taxonomy=link_category' ), 'content' );

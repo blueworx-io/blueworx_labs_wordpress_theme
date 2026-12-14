@@ -56,18 +56,29 @@
 		// the row you are pointing at, and the fly-out opened beside the heading.
 		var anchor = item.querySelector( ':scope > a.menu-top' ) || item;
 		var top = anchor.getBoundingClientRect().top;
-		var height = submenu.offsetHeight;
+
+		// Never above the foot of the top bar. The bar is fixed and paints over
+		// the fly-out, so a fly-out lifted to the top of the window opened with
+		// its first items underneath the bar, visible round the edges but
+		// impossible to click.
+		var floor = wrap ? wrap.getBoundingClientRect().top : 0;
+
+		// A fly-out taller than the room under the bar cannot be lifted far
+		// enough to fit, and the wheel over it would scroll the page rather than
+		// the menu. Mark it, and the stylesheet makes it fit and scroll inside
+		// itself. scrollHeight is the whole list whether or not it is clipped,
+		// so the answer does not flip once the mark is on.
+		var room = window.innerHeight - floor;
+		var tall = submenu.scrollHeight > room;
+
+		submenu.classList.toggle( 'bw-flyout-scrolls', tall );
+
+		var height = tall ? room : submenu.offsetHeight;
 
 		// Near the foot of the screen, lift it so its last item stays on screen.
 		if ( top + height > window.innerHeight ) {
 			top = window.innerHeight - height;
 		}
-
-		// But never above the foot of the top bar. The bar is fixed and paints
-		// over the fly-out, so a fly-out lifted to the top of the window opened
-		// with its first items underneath the bar, visible round the edges but
-		// impossible to click.
-		var floor = wrap ? wrap.getBoundingClientRect().top : 0;
 
 		top = Math.max( floor, top );
 

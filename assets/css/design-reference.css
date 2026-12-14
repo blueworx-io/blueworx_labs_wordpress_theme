@@ -61,6 +61,11 @@
 	padding: var(--space-3) var(--space-4) var(--space-3) var(--space-6);
 }
 
+/* Inside the admin's frame the admin screen carries the title and the download. */
+.bw-ref--embedded .bw-ref-bar {
+	display: none;
+}
+
 .bw-ref-bar__title {
 	font: 500 12px/1.3 var(--bw-ref-mono);
 	letter-spacing: 0.16em;

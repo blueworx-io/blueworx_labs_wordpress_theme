@@ -90,7 +90,8 @@ function update_option( $key, $value, $autoload = null ) {
 		return false;
 	}
 
-	$GLOBALS['options'][ $key ] = $value;
+	$GLOBALS['options'][ $key ]        = $value;
+	$GLOBALS['autoload_given'][ $key ] = $autoload;
 
 	if ( isset( $GLOBALS['option_cache'] ) ) {
 		$GLOBALS['option_cache'][ $key ] = $value;

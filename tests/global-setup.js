@@ -152,6 +152,11 @@ add_filter( 'blueworx_approved_plugins', static function ( $list ) {
 	if ( 'none' === $mode || 'prefix' === $mode ) {
 		return array();
 	}
+	// 'baseline' is the list as the theme builds it from an empty fetch: only
+	// what it always carries, SureRank and SureForms Pro.
+	if ( 'baseline' === $mode ) {
+		return blueworx_plugin_check_with_baseline( array() );
+	}
 	if ( ! function_exists( 'get_plugins' ) ) {
 		require_once ABSPATH . 'wp-admin/includes/plugin.php';
 	}
