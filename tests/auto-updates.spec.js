@@ -37,8 +37,10 @@ test.describe('Auto-updates are on by themselves', () => {
   });
 
   test('a new plugin, and every theme, get auto-updates switched on when the admin opens', async ({ page }) => {
-    fixture('add');
+    // Once to let it note what is already installed, then something new arrives.
     await login(page);
+    await page.goto('/wp-admin/plugins.php');
+    fixture('add');
     await page.goto('/wp-admin/plugins.php');
 
     const state = fixture('state');

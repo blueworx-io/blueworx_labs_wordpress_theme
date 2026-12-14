@@ -73,4 +73,16 @@ check( 'existing settings are kept, even for something no longer installed', $ke
 $again = blueworx_auto_update_plan( array( 'a/a.php', 'b/b.php' ), $first['enabled'], $first['seen'] );
 check( 'running again changes nothing', $again, $first );
 
+$prior = blueworx_auto_update_plan( array( 'a/a.php', 'b/b.php' ), array( 'a/a.php' ), array(), true );
+check( 'a site that already had its own list gets nothing switched on the first time', $prior['enabled'], array( 'a/a.php' ) );
+check( 'but what is installed is noted', $prior['seen'], array( 'a/a.php', 'b/b.php' ) );
+
+$after = blueworx_auto_update_plan( array( 'a/a.php', 'b/b.php', 'c/c.php' ), $prior['enabled'], $prior['seen'], true );
+check( 'and what is installed afterwards is switched on', $after['enabled'], array( 'a/a.php', 'c/c.php' ) );
+
+$gone = blueworx_auto_update_forget( array( 'a/a.php', 'b/b.php' ), 'b/b.php' );
+check( 'a deleted plugin is forgotten', $gone, array( 'a/a.php' ) );
+$back = blueworx_auto_update_plan( array( 'a/a.php', 'b/b.php' ), array( 'a/a.php' ), $gone );
+check( 'and switched on again when it is installed again', $back['enabled'], array( 'a/a.php', 'b/b.php' ) );
+
 finish();

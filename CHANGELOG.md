@@ -12,7 +12,7 @@ history is in the plugin's own repository,
 
 ### Added
 - The design system page now opens inside the BlueWorx admin, with the sidebar and top bar around it, instead of as a page of its own. "View design system" on the Design screen goes there.
-- Plugins and themes have "Enable auto-updates" switched on by themselves, and so does anything installed later. Turning it off for one by hand afterwards sticks. (Nothing recorded which ones were already off before this release, so the first time, everything is switched on.)
+- Plugins and themes have "Enable auto-updates" switched on by themselves, and so does anything installed later. Turning it off for one by hand sticks. A site that already had its own auto-update choices keeps them: only plugins and themes installed from now on are switched on. A plugin deleted and installed again counts as new.
 - Translation and the Google speed check each have a page of their own, with their own Save button. Their settings are kept as they were. They are still switched on and off from BlueWorx > Enhancements, which now has a button to each page.
 - Support access, Connect Claude, Tracking codes, Translation, Email logs and the Google speed check each have their own row in the admin menu instead of sitting under BlueWorx or Theme. The Claude changelog is opened from the Connect Claude page.
 - Plugin check lists SureRank and SureForms Pro. SureRank can be installed from the screen; SureForms Pro, being paid, still says "Install by hand".

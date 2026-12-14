@@ -64,22 +64,28 @@ add_filter( 'auto_update_theme', 'blueworx_force_own_auto_update', 10, 2 );
  * plugin that is briefly missing while WordPress swaps in its update must not
  * come back as new, and so be switched on again against somebody's choice.
  *
- * Nobody recorded a choice made before this ran, so on a site that already had
- * auto-updates switched off for something, the first run switches it on.
+ * Nobody recorded a choice made before this ran. But a site where somebody has
+ * already used the Enable and Disable auto-updates links has a list of its own,
+ * and that list is a sign of choices, including ones to leave something off. On
+ * such a site the first run only notes what is installed, and switches on
+ * nothing that was there; only what is installed afterwards is switched on.
  *
- * @param string[] $installed Plugin files or theme folders now installed.
- * @param string[] $enabled   The ones with auto-updates already on.
- * @param string[] $seen      The ones this has already dealt with.
+ * @param string[] $installed   Plugin files or theme folders now installed.
+ * @param string[] $enabled     The ones with auto-updates already on.
+ * @param string[] $seen        The ones this has already dealt with.
+ * @param bool     $has_choices Whether the site already had a list of its own
+ *                              before this first looked. Only matters while
+ *                              nothing has been seen.
  * @return array {
  *     @type string[] $enabled What the enabled list becomes.
  *     @type string[] $seen    What the seen list becomes.
  * }
  */
-function blueworx_auto_update_plan( $installed, $enabled, $seen ) {
+function blueworx_auto_update_plan( $installed, $enabled, $seen, $has_choices = false ) {
 	$installed = array_values( array_unique( array_map( 'strval', (array) $installed ) ) );
 	$enabled   = array_values( array_unique( array_map( 'strval', (array) $enabled ) ) );
 	$seen      = array_values( array_unique( array_map( 'strval', (array) $seen ) ) );
-	$new       = array_diff( $installed, $seen );
+	$new       = ( $has_choices && ! $seen ) ? array() : array_diff( $installed, $seen );
 
 	return array(
 		'enabled' => array_values( array_unique( array_merge( $enabled, $new ) ) ),
@@ -140,7 +146,8 @@ function blueworx_auto_update_everything() {
 		$plan = blueworx_auto_update_plan(
 			$installed,
 			get_site_option( 'auto_update_' . $kind, array() ),
-			get_site_option( 'blueworx_auto_update_seen_' . $kind, array() )
+			get_site_option( 'blueworx_auto_update_seen_' . $kind, array() ),
+			false !== get_site_option( 'auto_update_' . $kind, false )
 		);
 
 		// update_site_option() leaves a value that has not changed alone.
@@ -149,3 +156,45 @@ function blueworx_auto_update_everything() {
 	}
 }
 add_action( 'admin_init', 'blueworx_auto_update_everything' );
+
+/**
+ * The seen list without one name, for something that has been deleted.
+ *
+ * WordPress takes a deleted plugin or theme off the auto-update list too, so
+ * a copy installed again later is new, and is switched on like any other.
+ *
+ * @param string[] $seen The ones this has already dealt with.
+ * @param string   $name The plugin file or theme folder that was deleted.
+ * @return string[]
+ */
+function blueworx_auto_update_forget( $seen, $name ) {
+	return array_values( array_diff( array_map( 'strval', (array) $seen ), array( (string) $name ) ) );
+}
+
+/**
+ * Forgets a deleted plugin.
+ *
+ * @param string $plugin_file Plugin file, e.g. "folder/file.php".
+ * @param bool   $deleted     Whether the delete worked.
+ * @return void
+ */
+function blueworx_auto_update_forget_plugin( $plugin_file, $deleted ) {
+	if ( $deleted ) {
+		update_site_option( 'blueworx_auto_update_seen_plugins', blueworx_auto_update_forget( get_site_option( 'blueworx_auto_update_seen_plugins', array() ), $plugin_file ) );
+	}
+}
+add_action( 'deleted_plugin', 'blueworx_auto_update_forget_plugin', 10, 2 );
+
+/**
+ * Forgets a deleted theme.
+ *
+ * @param string $stylesheet Theme folder.
+ * @param bool   $deleted    Whether the delete worked.
+ * @return void
+ */
+function blueworx_auto_update_forget_theme( $stylesheet, $deleted ) {
+	if ( $deleted ) {
+		update_site_option( 'blueworx_auto_update_seen_themes', blueworx_auto_update_forget( get_site_option( 'blueworx_auto_update_seen_themes', array() ), $stylesheet ) );
+	}
+}
+add_action( 'deleted_theme', 'blueworx_auto_update_forget_theme', 10, 2 );
