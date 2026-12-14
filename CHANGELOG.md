@@ -8,6 +8,17 @@ Versions 1.x were the BlueWorx Labs | WordPress Enhancements plugin. Their
 history is in the plugin's own repository,
 [blueworx-io/blueworx_labs_wordpress](https://github.com/blueworx-io/blueworx_labs_wordpress/blob/main/CHANGELOG.md).
 
+## [2.41.0] - 2026-12-14
+
+### Added
+- Spectra Blocks now uses the site's design. A Spectra block set to "Main colour" (or any other site colour) changes when that colour changes on the Design screen, and looks the same in the editor as on the page.
+- Spectra's colour, font and size lists show only the site's own: its ten colours, its Heading, Body and Label fonts, its text sizes and nine new spacing sizes that follow the Design screen. WordPress's own colours, gradients and sizes, and the "custom" choices, are hidden. Needs Site styles on.
+- Spectra no longer loads fonts of its own (Inter, Cardo or any picked in its settings), so pages only load the site's fonts.
+- Spectra's Global Styles can no longer add colours, fonts or variables of their own, and an import keeps only its non-colour, non-font parts. A Style Guide saved earlier no longer repaints the site's colours. Spectra's Advanced Gradient switches and free colour pickers are hidden in the editor. Colours and fonts come from the Design screen.
+
+### Changed
+- Saving the Design screen now clears WordPress's saved colour, font and size lists, so a persistent cache cannot keep showing the old colours.
+
 ## [2.40.1] - 2026-12-14
 
 ### Added
