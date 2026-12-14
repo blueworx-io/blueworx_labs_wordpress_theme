@@ -11,7 +11,7 @@ history is in the plugin's own repository,
 ## [2.48.0] - 2026-12-14
 
 ### Added
-- A "Lock all pages" screen under Pages, for administrators. Pages made before the page lock was switched on are not locked; this lists the ones it would lock first, changes nothing until you press the button, and locks only the pages you saw. It keeps how each page was, and an "Undo the last lock" button puts them all back. It only runs when you press it, never on its own when the theme updates.
+- A "Lock all pages" screen under Pages, for administrators. Pages made before the page lock was switched on are not locked; this lists the ones it would lock first, changes nothing until you press the button, and locks only the pages you saw. It keeps how each page was, and an "Undo these locks" button puts them back, leaving alone any page whose lock you have changed by hand since. It only runs when you press it, never on its own when the theme updates.
 
 ## [2.47.0] - 2026-12-14
 

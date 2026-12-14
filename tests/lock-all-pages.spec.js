@@ -9,6 +9,7 @@
  */
 
 import { test, expect, isPlaceholder, ADMIN_USER, ADMIN_PASS, LOGIN_PATH, login, cacheBust } from './helpers.js';
+import { isHarness } from './test-target.js';
 
 const PARAGRAPH = (text) => `<!-- wp:paragraph --><p>${text}</p><!-- /wp:paragraph -->`;
 const ONE = PARAGRAPH('Alpha words.');
@@ -30,6 +31,8 @@ async function signIn(page, user, pass) {
 
 test.describe('Lock all pages', () => {
   test.skip(isPlaceholder || !ADMIN_USER || !ADMIN_PASS, 'No real staging/preview URL and/or WP_ADMIN_USER / WP_ADMIN_PASS configured yet.');
+  // The screen locks every unlocked page on the site, so it only runs on the disposable local test site.
+  test.skip(!isHarness, 'Locks every unlocked page on the site: runs on the local test site only.');
 
   test('lists the pages first, locks three, stops a client moving a section, then undoes it', async ({ page, browser }) => {
     test.setTimeout(300_000);
@@ -108,7 +111,7 @@ test.describe('Lock all pages', () => {
       // Locking.
       await page.getByRole('button', { name: /^Lock \d+ pages?$/ }).click();
       await expect(page.locator('.bw-notice').first()).toContainText(/Locked \d+ pages?/);
-      await expect(page.getByRole('button', { name: 'Undo the last lock' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Undo these locks' })).toBeVisible();
       for (const id of ids) {
         const read = await page.request.get(`/wp-json/wp/v2/pages/${id}?context=edit`, { headers });
         expect((await read.json()).meta._blueworx_page_lock).toBe(true);
@@ -132,22 +135,35 @@ test.describe('Lock all pages', () => {
         await expect(page.getByText(title)).toHaveCount(0);
       }
 
-      // Undo puts all three back as they were.
-      await page.getByRole('button', { name: 'Undo the last lock' }).click();
+      // The admin changes one page's lock by hand: unlocked, then locked again.
+      // It is theirs now, so Undo must leave it locked.
+      for (const lock of [false, true]) {
+        const manual = await page.request.post(`/wp-json/wp/v2/pages/${ids[1]}`, { headers, data: { meta: { _blueworx_page_lock: lock } } });
+        expect(manual.ok(), await manual.text()).toBe(true);
+      }
+
+      // Undo puts the other two back as they were.
+      await page.goto(SCREEN);
+      await page.getByRole('button', { name: 'Undo these locks' }).click();
       await expect(page.locator('.bw-notice').first()).toContainText(/back as/);
       for (const id of ids) {
+        const handLocked = id === ids[1];
         const read = await page.request.get(`/wp-json/wp/v2/pages/${id}?context=edit`, { headers });
-        expect((await read.json()).meta._blueworx_page_lock).toBe(false);
+        expect((await read.json()).meta._blueworx_page_lock).toBe(handLocked);
         const moved = await client.request.post(`/wp-json/wp/v2/pages/${id}`, {
           headers: clientHeaders,
           data: { content: TWO + PARAGRAPH('Alpha words, reworded.') },
         });
-        expect(moved.ok(), await moved.text()).toBe(true);
+        expect(moved.ok(), await moved.text()).toBe(!handLocked);
       }
       await page.goto(SCREEN);
-      await expect(page.getByRole('button', { name: 'Undo the last lock' })).toHaveCount(0);
+      await expect(page.getByRole('button', { name: 'Undo these locks' })).toHaveCount(0);
     } finally {
       if (context) await context.close();
+      // If the test stopped half-way, put back what the screen locked, so the site is as it was.
+      await page.goto(SCREEN).catch(() => {});
+      const undo = page.getByRole('button', { name: 'Undo these locks' });
+      if (await undo.count()) await undo.click().catch(() => {});
       for (const id of ids) await page.request.delete(`/wp-json/wp/v2/pages/${id}?force=true`, { headers });
       if (userId) await page.request.delete(`/wp-json/wp/v2/users/${userId}?force=true&reassign=1`, { headers });
     }

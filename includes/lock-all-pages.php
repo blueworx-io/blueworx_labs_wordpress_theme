@@ -93,9 +93,13 @@ function blueworx_lock_all_unlocked_pages() {
 		)
 	);
 
+	// One query for every page's settings, instead of one per page below.
+	$ids = array_map( 'intval', $ids );
+	update_meta_cache( 'post', $ids );
+
 	return array_values(
 		array_filter(
-			array_map( 'intval', $ids ),
+			$ids,
 			function ( $id ) {
 				return 'on' !== blueworx_lock_all_state( $id );
 			}
@@ -104,7 +108,26 @@ function blueworx_lock_all_unlocked_pages() {
 }
 
 /**
- * The record of the last run, if there is one still to undo.
+ * Whether this screen is writing the lock flag itself right now.
+ *
+ * Lets the hook that notices a hand-made change tell this screen's own writes
+ * from an administrator's.
+ *
+ * @param bool|null $set Pass a value to change it; null to read it.
+ * @return bool
+ */
+function blueworx_lock_all_busy( $set = null ) {
+	static $busy = false;
+
+	if ( null !== $set ) {
+		$busy = (bool) $set;
+	}
+
+	return $busy;
+}
+
+/**
+ * The record of the pages this screen has locked and can still put back.
  *
  * @return array{time:int,user:int,pages:array<int,string>}|array Empty when nothing can be undone.
  */
@@ -119,20 +142,68 @@ function blueworx_lock_all_undo_record() {
 }
 
 /**
+ * Keeps the record, or removes it when no page is left in it.
+ *
+ * @param array<int,string> $pages   Page ID => state before the lock ('none' or 'off').
+ * @param int               $user_id Who ran the last lock.
+ * @param int               $time    When the last lock ran.
+ * @return void
+ */
+function blueworx_lock_all_save_record( $pages, $user_id, $time ) {
+	if ( ! $pages ) {
+		delete_option( blueworx_lock_all_option() );
+		return;
+	}
+
+	update_option(
+		blueworx_lock_all_option(),
+		array(
+			'time'  => (int) $time,
+			'user'  => (int) $user_id,
+			'pages' => $pages,
+		),
+		false
+	);
+}
+
+/**
+ * Drops a page from the record when someone changes its lock by hand.
+ *
+ * A page an administrator has locked or unlocked themselves since the run is
+ * theirs now, so Undo leaves it alone.
+ *
+ * @param int|int[] $meta_ids Meta ID or IDs (unused).
+ * @param int       $post_id  Page ID.
+ * @param string    $meta_key Meta key.
+ * @return void
+ */
+function blueworx_lock_all_forget( $meta_ids, $post_id, $meta_key ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- Part of the hook signature.
+	if ( blueworx_lock_all_busy() || ! class_exists( '\Blueworx\PageLock\v1\Lock' ) || \Blueworx\PageLock\v1\Lock::META !== $meta_key ) {
+		return;
+	}
+
+	$record = blueworx_lock_all_undo_record();
+
+	if ( isset( $record['pages'][ (int) $post_id ] ) ) {
+		unset( $record['pages'][ (int) $post_id ] );
+		blueworx_lock_all_save_record( $record['pages'], isset( $record['user'] ) ? $record['user'] : 0, isset( $record['time'] ) ? $record['time'] : time() );
+	}
+}
+
+/**
  * Locks the given pages, remembering how each one was.
  *
  * Only pages that are still covered and still unlocked are touched, so what
- * was listed is the most this can do. A page already in the undo record keeps
- * the state it first had, so running twice never loses the original.
+ * was listed is the most this can do. How each page was is saved before any
+ * page changes, so a run that stops half-way can still be undone. A page
+ * already in the record keeps the state it first had.
  *
  * @param int[] $ids     Page IDs the person was shown.
  * @param int   $user_id Who ran it.
  * @return int How many pages were locked.
  */
 function blueworx_lock_all_run( $ids, $user_id ) {
-	$record   = blueworx_lock_all_undo_record();
-	$previous = isset( $record['pages'] ) ? $record['pages'] : array();
-	$locked   = 0;
+	$eligible = array();
 
 	foreach ( array_unique( array_filter( array_map( 'absint', (array) $ids ) ) ) as $id ) {
 		$post = get_post( $id );
@@ -142,50 +213,71 @@ function blueworx_lock_all_run( $ids, $user_id ) {
 		}
 
 		$state = blueworx_lock_all_state( $id );
-		if ( 'on' === $state ) {
-			continue;
+		if ( 'on' !== $state ) {
+			$eligible[ $id ] = $state;
 		}
+	}
 
-		if ( ! update_post_meta( $id, \Blueworx\PageLock\v1\Lock::META, true ) && ! \Blueworx\PageLock\v1\Lock::is_locked( $id ) ) {
-			continue;
-		}
+	if ( ! $eligible ) {
+		return 0;
+	}
 
+	$record   = blueworx_lock_all_undo_record();
+	$previous = isset( $record['pages'] ) ? $record['pages'] : array();
+	$added    = array();
+
+	foreach ( $eligible as $id => $state ) {
 		if ( ! isset( $previous[ $id ] ) ) {
 			$previous[ $id ] = $state;
+			$added[]         = $id;
 		}
-		++$locked;
 	}
 
-	if ( $locked ) {
-		update_option(
-			blueworx_lock_all_option(),
-			array(
-				'time'  => time(),
-				'user'  => (int) $user_id,
-				'pages' => $previous,
-			),
-			false
-		);
+	// Before any page changes, so a run that stops half-way can still be undone.
+	blueworx_lock_all_save_record( $previous, $user_id, time() );
+
+	$failed = array();
+
+	blueworx_lock_all_busy( true );
+	foreach ( array_keys( $eligible ) as $id ) {
+		update_post_meta( $id, \Blueworx\PageLock\v1\Lock::META, true );
+
+		if ( ! \Blueworx\PageLock\v1\Lock::is_locked( $id ) ) {
+			$failed[] = $id;
+		}
+	}
+	blueworx_lock_all_busy( false );
+
+	if ( $failed ) {
+		foreach ( array_intersect( $failed, $added ) as $id ) {
+			unset( $previous[ $id ] );
+		}
+		blueworx_lock_all_save_record( $previous, $user_id, time() );
 	}
 
-	return $locked;
+	return count( $eligible ) - count( $failed );
 }
 
 /**
- * Puts every page the last run locked back as it was, then forgets the record.
+ * Puts every page the record holds back as it was.
  *
- * @return int How many pages were put back.
+ * Each page is checked after it is put back. One that did not go back stays in
+ * the record so Undo can be tried again; the rest are removed from it.
+ *
+ * @return array{restored:int,failed:int} Pages put back, and pages that would not go back.
  */
 function blueworx_lock_all_undo() {
-	$record = blueworx_lock_all_undo_record();
-	$count  = 0;
+	$record   = blueworx_lock_all_undo_record();
+	$pages    = isset( $record['pages'] ) ? $record['pages'] : array();
+	$restored = 0;
+	$failed   = 0;
 
-	$pages = isset( $record['pages'] ) ? $record['pages'] : array();
-
+	blueworx_lock_all_busy( true );
 	foreach ( $pages as $id => $state ) {
 		$id = (int) $id;
 
 		if ( ! get_post( $id ) ) {
+			unset( $pages[ $id ] );
 			continue;
 		}
 
@@ -194,12 +286,22 @@ function blueworx_lock_all_undo() {
 		} else {
 			delete_post_meta( $id, \Blueworx\PageLock\v1\Lock::META );
 		}
-		++$count;
+
+		if ( blueworx_lock_all_state( $id ) === ( 'off' === $state ? 'off' : 'none' ) ) {
+			unset( $pages[ $id ] );
+			++$restored;
+		} else {
+			++$failed;
+		}
 	}
+	blueworx_lock_all_busy( false );
 
-	delete_option( blueworx_lock_all_option() );
+	blueworx_lock_all_save_record( $pages, isset( $record['user'] ) ? $record['user'] : 0, isset( $record['time'] ) ? $record['time'] : time() );
 
-	return $count;
+	return array(
+		'restored' => $restored,
+		'failed'   => $failed,
+	);
 }
 
 /**
@@ -295,9 +397,8 @@ function blueworx_lock_all_render_preview() {
 		return;
 	}
 
-	$shown = 200;
-	$rows  = '';
-	foreach ( array_slice( $ids, 0, $shown ) as $id ) {
+	$rows = '';
+	foreach ( $ids as $id ) {
 		$status = get_post_status_object( get_post_status( $id ) );
 		$state  = blueworx_lock_all_state( $id );
 		$title  = get_the_title( $id );
@@ -314,11 +415,6 @@ function blueworx_lock_all_render_preview() {
 		. '<th scope="col">' . esc_html__( 'Status', 'blueworx-labs-wordpress' ) . '</th>'
 		. '<th scope="col">' . esc_html__( 'Now', 'blueworx-labs-wordpress' ) . '</th>'
 		. '</tr></thead><tbody>' . $rows . '</tbody></table></div>';
-
-	if ( count( $ids ) > $shown ) {
-		/* translators: %d: number of pages not listed. */
-		$table .= '<p class="bw-field__help">' . esc_html( sprintf( _n( 'And %d more page.', 'And %d more pages.', count( $ids ) - $shown, 'blueworx-labs-wordpress' ), count( $ids ) - $shown ) ) . '</p>';
-	}
 
 	$form  = '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="bw-fields bw-fields--single">';
 	$form .= '<input type="hidden" name="action" value="blueworx_lock_all_pages" />';
@@ -378,7 +474,7 @@ function blueworx_lock_all_render_undo() {
 	$form .= wp_nonce_field( 'blueworx_lock_all_pages_undo', '_wpnonce', true, false );
 	$form .= '<div>' . blueworx_ds_button(
 		array(
-			'label'   => __( 'Undo the last lock', 'blueworx-labs-wordpress' ),
+			'label'   => __( 'Undo these locks', 'blueworx-labs-wordpress' ),
 			'variant' => 'secondary',
 			'type'    => 'submit',
 			'icon'    => 'rotate-ccw',
@@ -390,12 +486,12 @@ function blueworx_lock_all_render_undo() {
 			'eyebrow' => __( 'Undo', 'blueworx-labs-wordpress' ),
 			'title'   => sprintf(
 				/* translators: %s: number of pages. */
-				_n( '%s page was locked by the last run', '%s pages were locked by the last run', $count, 'blueworx-labs-wordpress' ),
+				_n( '%s page was locked from this screen', '%s pages were locked from this screen', $count, 'blueworx-labs-wordpress' ),
 				number_format_i18n( $count )
 			),
 			'note'    => sprintf(
 				/* translators: 1: date and time, 2: username. */
-				__( 'Run on %1$s by %2$s. Undoing puts each of these pages back as it was before, locked or not. Pages you locked yourself are not touched.', 'blueworx-labs-wordpress' ),
+				__( 'Last run on %1$s by %2$s. Undoing puts every page listed here back as it was before, including pages from earlier runs. A page whose lock you have changed by hand since is not touched.', 'blueworx-labs-wordpress' ),
 				wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), isset( $record['time'] ) ? (int) $record['time'] : time() ),
 				$user ? $user->user_login : __( 'someone', 'blueworx-labs-wordpress' )
 			),
@@ -411,6 +507,8 @@ function blueworx_lock_all_render_undo() {
  * @return void
  */
 function blueworx_lock_all_handle() {
+	blueworx_require_post_request();
+
 	if ( ! blueworx_lock_all_allowed() ) {
 		wp_die( esc_html__( 'You do not have permission to lock pages.', 'blueworx-labs-wordpress' ), 403 );
 	}
@@ -446,26 +544,44 @@ function blueworx_lock_all_handle() {
  * @return void
  */
 function blueworx_lock_all_handle_undo() {
+	blueworx_require_post_request();
+
 	if ( ! blueworx_lock_all_allowed() ) {
 		wp_die( esc_html__( 'You do not have permission to lock pages.', 'blueworx-labs-wordpress' ), 403 );
 	}
 
 	check_admin_referer( 'blueworx_lock_all_pages_undo' );
 
-	$restored = blueworx_lock_all_undo();
+	$result   = blueworx_lock_all_undo();
+	$restored = $result['restored'];
+	$failed   = $result['failed'];
 
-	blueworx_lock_all_set_notice(
-		array(
-			'tone'  => $restored ? 'success' : 'info',
-			'title' => $restored
-				? sprintf(
+	if ( $failed ) {
+		blueworx_lock_all_set_notice(
+			array(
+				'tone'  => 'warning',
+				'title' => sprintf(
 					/* translators: %s: number of pages. */
-					_n( 'Put %s page back as it was.', 'Put %s pages back as they were.', $restored, 'blueworx-labs-wordpress' ),
-					number_format_i18n( $restored )
-				)
-				: __( 'There was nothing to undo.', 'blueworx-labs-wordpress' ),
-		)
-	);
+					_n( '%s page would not go back.', '%s pages would not go back.', $failed, 'blueworx-labs-wordpress' ),
+					number_format_i18n( $failed )
+				),
+				'text'  => __( 'They are still listed below. Press the button to try again.', 'blueworx-labs-wordpress' ),
+			)
+		);
+	} else {
+		blueworx_lock_all_set_notice(
+			array(
+				'tone'  => $restored ? 'success' : 'info',
+				'title' => $restored
+					? sprintf(
+						/* translators: %s: number of pages. */
+						_n( 'Put %s page back as it was.', 'Put %s pages back as they were.', $restored, 'blueworx-labs-wordpress' ),
+						number_format_i18n( $restored )
+					)
+					: __( 'There was nothing to undo.', 'blueworx-labs-wordpress' ),
+			)
+		);
+	}
 
 	wp_safe_redirect( blueworx_lock_all_url() );
 	exit;
@@ -475,4 +591,7 @@ if ( blueworx_feature_enabled( 'page_lock' ) ) {
 	add_action( 'admin_menu', 'blueworx_lock_all_register_page' );
 	add_action( 'admin_post_blueworx_lock_all_pages', 'blueworx_lock_all_handle' );
 	add_action( 'admin_post_blueworx_lock_all_pages_undo', 'blueworx_lock_all_handle_undo' );
+	add_action( 'updated_post_meta', 'blueworx_lock_all_forget', 10, 3 );
+	add_action( 'added_post_meta', 'blueworx_lock_all_forget', 10, 3 );
+	add_action( 'deleted_post_meta', 'blueworx_lock_all_forget', 10, 3 );
 }
