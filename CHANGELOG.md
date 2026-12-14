@@ -8,7 +8,7 @@ Versions 1.x were the BlueWorx Labs | WordPress Enhancements plugin. Their
 history is in the plugin's own repository,
 [blueworx-io/blueworx_labs_wordpress](https://github.com/blueworx-io/blueworx_labs_wordpress/blob/main/CHANGELOG.md).
 
-## [2.40.0] - 2026-12-13
+## [2.42.0] - 2026-12-14
 
 ### Added
 - One shared place for every saved key (Klaviyo, the SureCart webhook secret, single sign-on, PageSpeed and the product feed). A key set in wp-config.php always wins and cannot be changed or removed from the dashboard. Otherwise it is saved as a site setting that is not loaded on every page. Keys saved before keep working.
@@ -18,6 +18,27 @@ history is in the plugin's own repository,
 
 ### Removed
 - The theme no longer switches on the MCP servers of SureForms, SureRank and LatePoint. Claude reaches the site through the Claude connection only. The abilities of those plugins stay available there, for administrators only. A LatePoint server that 2.38 or 2.39 switched on is left as it is: it does nothing without the MCP Adapter plugin, which is not approved.
+
+## [2.41.0] - 2026-12-14
+
+### Added
+- Spectra Blocks now uses the site's design. A Spectra block set to "Main colour" (or any other site colour) changes when that colour changes on the Design screen, and looks the same in the editor as on the page.
+- Spectra's colour, font and size lists show only the site's own: its ten colours, its Heading, Body and Label fonts, its text sizes and nine new spacing sizes that follow the Design screen. WordPress's own colours, gradients and sizes, and the "custom" choices, are hidden. Needs Site styles on.
+- Spectra no longer loads fonts of its own (Inter, Cardo or any picked in its settings), so pages only load the site's fonts.
+- Spectra's Global Styles can no longer add colours, fonts or variables of their own, and an import keeps only its non-colour, non-font parts. A Style Guide saved earlier no longer repaints the site's colours. Spectra's Advanced Gradient switches and free colour pickers are hidden in the editor. Colours and fonts come from the Design screen.
+
+### Changed
+- Saving the Design screen now clears WordPress's saved colour, font and size lists, so a persistent cache cannot keep showing the old colours.
+
+## [2.40.1] - 2026-12-14
+
+### Added
+- A findings note from the first Spectra trial (docs/superpowers/findings/2026-12-13-spectra-trial.md): what the page lock lets through, which colours, fonts and sizes Spectra offers, whether pages saved by Claude get their styles, and how long a page took. Nothing changes in how the theme behaves.
+
+## [2.40.0] - 2026-12-13
+
+### Added
+- A new "AI search for SureRank" switch under Enhancements > Content, on by default. On a site with SureRank, it turns on SureRank's AI search features (the llms.txt file, Markdown copies of pages, the AI Ready checks and Content Signals) the first time an administrator opens the dashboard, so ChatGPT and other AI tools can find and understand the site. It is done once, so switching them off inside SureRank sticks, and switching this switch off leaves SureRank alone. These features need SureRank Pro: the free SureRank only holds the switch.
 
 ## [2.39.0] - 2026-12-13
 
