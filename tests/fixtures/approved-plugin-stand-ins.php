@@ -114,6 +114,31 @@ add_action(
 				'permission_callback' => '__return_true',
 			)
 		);
+
+		// One that deletes, reachable over REST, to see the delete recorded in the Claude changelog.
+		wp_register_ability(
+			'surecart/bw-fake-delete-thing',
+			array(
+				'label'               => 'Delete a thing',
+				'description'         => 'Test.',
+				'category'            => 'surecart',
+				'input_schema'        => array(
+					'type'       => 'object',
+					'properties' => array( 'id' => array( 'type' => 'string' ) ),
+				),
+				'execute_callback'    => static function ( $input = null ) {
+					return array( 'deleted' => is_array( $input ) && isset( $input['id'] ) ? $input['id'] : '' );
+				},
+				'permission_callback' => '__return_true',
+				'meta'                => array(
+					'show_in_rest' => true,
+					'annotations'  => array(
+						'destructive' => true,
+						'idempotent'  => true,
+					),
+				),
+			)
+		);
 	}
 );
 

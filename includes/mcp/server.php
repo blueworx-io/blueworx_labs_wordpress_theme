@@ -547,6 +547,11 @@ function blueworx_mcp_tool_handlers() {
  * @return array tools/call result.
  */
 function blueworx_mcp_call_tool( $name, $args, $grant ) {
+	// An ability a plugin runs during this call is Claude's, and a delete made
+	// through one is recorded (includes/mcp/changelog-abilities.php).
+	blueworx_mcp_changelog_ability_grant( $grant );
+	blueworx_mcp_changelog_ability_state( 'reset' );
+
 	$not_approved = blueworx_mcp_site_grant_refusal( $name, $grant );
 
 	if ( $not_approved ) {
@@ -582,6 +587,12 @@ function blueworx_mcp_call_tool( $name, $args, $grant ) {
 	$tracked = blueworx_mcp_changelog_tracks( $name, $args );
 	$before  = $tracked ? blueworx_mcp_changelog_snapshot( $name, $args ) : null;
 	$result  = call_user_func( blueworx_mcp_tool_handlers()[ $name ], $args );
+
+	// Delete abilities that ran inside the call have their own records; one
+	// that never finished is written down as failed.
+	blueworx_mcp_changelog_ability_flush_failed();
+	$ability_rows = blueworx_mcp_changelog_ability_state( 'logged' );
+	$tracked      = $tracked && ! blueworx_mcp_changelog_ability_covers_tool( $name, $args, $ability_rows );
 	// An autosave overwrites the draft or an earlier autosave: which one is known only now.
 	$before = blueworx_mcp_changelog_settle_before( $before, $result );
 

@@ -95,7 +95,7 @@ function blueworx_psi_hub_url() {
  * @return bool
  */
 function blueworx_psi_hub_key_needs_retyping() {
-	return '' !== (string) get_option( 'blueworx_psi_hub_site_key', '' )
+	return '' !== blueworx_key_get_saved( 'psi_hub_site_key' )
 		&& ! blueworx_psi_constant_is_set( 'BLUEWORX_PSI_HUB_SITE_KEY' )
 		&& '' !== blueworx_psi_clean_hub_url( blueworx_psi_setting( 'BLUEWORX_PSI_HUB_URL', 'blueworx_psi_hub_url' ) )
 		&& '' === blueworx_psi_hub_site_key();
@@ -127,8 +127,8 @@ function blueworx_psi_hub_key_in_file_needs_address() {
  * @return string
  */
 function blueworx_psi_hub_site_key() {
-	if ( blueworx_psi_constant_is_set( 'BLUEWORX_PSI_HUB_SITE_KEY' ) ) {
-		return (string) constant( 'BLUEWORX_PSI_HUB_SITE_KEY' );
+	if ( blueworx_key_in_config( 'psi_hub_site_key' ) ) {
+		return blueworx_key_get( 'psi_hub_site_key' );
 	}
 
 	$active = blueworx_psi_clean_hub_url( blueworx_psi_setting( 'BLUEWORX_PSI_HUB_URL', 'blueworx_psi_hub_url' ) );
@@ -137,7 +137,7 @@ function blueworx_psi_hub_site_key() {
 		return '';
 	}
 
-	return (string) get_option( 'blueworx_psi_hub_site_key', '' );
+	return blueworx_key_get_saved( 'psi_hub_site_key' );
 }
 
 /**

@@ -18,11 +18,20 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Reads an SSO option.
  *
+ * The client secret is a key, so it comes from the key store: a
+ * BLUEWORX_SSO_CLIENT_SECRET line in wp-config.php first, then the saved copy.
+ *
  * @param string $name    Option name without the blueworx_sso_ prefix.
  * @param mixed  $fallback Value to return when the option is unset.
  * @return mixed Stored value, or $fallback.
  */
 function blueworx_sso_option( $name, $fallback = '' ) {
+	if ( 'client_secret' === $name ) {
+		$secret = blueworx_key_get( 'sso_client_secret' );
+
+		return '' !== $secret ? $secret : $fallback;
+	}
+
 	return get_option( 'blueworx_sso_' . $name, $fallback );
 }
 
