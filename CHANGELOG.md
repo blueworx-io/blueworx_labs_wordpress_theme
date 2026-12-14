@@ -11,7 +11,7 @@ history is in the plugin's own repository,
 ## [2.47.1] - 2026-12-14
 
 ### Added
-- A plan for automatic SEO on every page with SureRank (docs/superpowers/plans/2026-12-14-automatic-seo-surerank.md): what SureRank does by itself, what the theme sets by default, what the Claude connection needs to write a page's SEO title and description, how it is tested, nine build cards with hours, and the questions for Luke. Plan only: nothing on the site changes.
+- A plan for automatic SEO on every page with SureRank (docs/superpowers/plans/2026-12-14-automatic-seo-surerank.md): what SureRank does by itself, what the theme sets by default, what the Claude connection needs to write a page's SEO title and description, how it is tested, ten build cards with hours, and the questions for Luke. Plan only: nothing on the site changes.
 
 ## [2.47.0] - 2026-12-14
 
