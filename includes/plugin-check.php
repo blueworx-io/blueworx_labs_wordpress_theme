@@ -309,6 +309,9 @@ function blueworx_plugin_check_list( $force = false ) {
 		}
 	}
 
+	// SureRank and SureForms Pro are always on it. Added here, before the filter,
+	// so a list supplied through the filter is taken exactly as given.
+	$cached['plugins'] = blueworx_plugin_check_with_baseline( $cached['plugins'] );
 	// Lets a test, or a site with a reason, supply its own list. Null in means
 	// no list is known; an array out means there is one.
 	$cached['plugins'] = apply_filters( 'blueworx_approved_plugins', $cached['plugins'] );
@@ -316,6 +319,49 @@ function blueworx_plugin_check_list( $force = false ) {
 	$cached['rules'] = apply_filters( 'blueworx_approved_plugin_rules', isset( $cached['rules'] ) && is_array( $cached['rules'] ) ? $cached['rules'] : array() );
 
 	return $cached;
+}
+
+/**
+ * Plugins the check always knows about, whatever the fetched list says.
+ *
+ * SureRank is the SEO standard for every page and is free on wordpress.org, so
+ * it can be installed from the screen. SureForms Pro is paid: it is approved
+ * and listed, but a site installs it by hand, its licence being handled
+ * elsewhere. The fetched list wins on name and note; this only fills in what
+ * it leaves out, such as how to install.
+ *
+ * @return array Slug => entry.
+ */
+function blueworx_plugin_check_baseline() {
+	return array(
+		'surerank'      => array(
+			'name'    => 'SureRank',
+			'note'    => 'SEO. The standard for every page.',
+			'install' => 'wordpress.org',
+		),
+		'sureforms-pro' => array(
+			'name' => 'SureForms Pro',
+			'note' => 'Forms Builder. Paid: install it by hand and add its licence.',
+		),
+	);
+}
+
+/**
+ * The approved list with the baseline filled in.
+ *
+ * @param array|null $plugins Slug => entry as fetched, or null when no list is known.
+ * @return array|null Null stays null, so a site that cannot reach the list is not told every plugin is unapproved.
+ */
+function blueworx_plugin_check_with_baseline( $plugins ) {
+	if ( ! is_array( $plugins ) ) {
+		return null;
+	}
+
+	foreach ( blueworx_plugin_check_baseline() as $slug => $entry ) {
+		$plugins[ $slug ] = array_merge( $entry, isset( $plugins[ $slug ] ) && is_array( $plugins[ $slug ] ) ? $plugins[ $slug ] : array() );
+	}
+
+	return $plugins;
 }
 
 /**

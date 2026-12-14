@@ -58,7 +58,7 @@ test.describe('Plugin check', () => {
     await page.getByRole('button', { name: 'Check again' }).click();
     await expect(page.getByText('Checked again.')).toBeVisible();
     await expect(row).toContainText('Not approved');
-    await expect(page.locator('[data-testid="plugin-check-fetched"]')).toBeVisible();
+    await expect(page.locator('[data-testid="plugin-check-fetched"]')).toContainText('List last fetched');
   });
 
   test('only approved plugins shows all clear and no notice', async ({ page }) => {
@@ -105,6 +105,23 @@ test.describe('Plugin check', () => {
     await expect(row).toContainText('4.5.6');
     await expect(row).toContainText('Active');
     await expect(card.locator('[data-slug="bw-test-installable"]')).toHaveCount(0);
+  });
+
+  test('SureRank can be installed from here, and SureForms Pro still says install by hand', async ({ page }) => {
+    fixture('baseline');
+    await login(page);
+    await page.goto(SCREEN);
+
+    const card = page.locator('[data-testid="plugin-check-missing"]');
+    const surerank = card.locator('[data-testid="missing-row"][data-slug="surerank"]');
+    await expect(surerank).toContainText('SureRank');
+    await expect(surerank).toContainText('wordpress.org');
+    await expect(surerank.getByRole('checkbox')).toHaveCount(1);
+
+    const forms = card.locator('[data-testid="missing-row"][data-slug="sureforms-pro"]');
+    await expect(forms).toContainText('SureForms Pro');
+    await expect(forms).toContainText('Install by hand');
+    await expect(forms.getByRole('checkbox')).toHaveCount(0);
   });
 
   test('pressing install with nothing ticked installs nothing', async ({ page }) => {

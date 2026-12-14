@@ -124,6 +124,26 @@ add_filter( 'blueworx_page_source', static function ( $label, $post_id ) {
 	return $page && 'claimed-fixture' === $page->post_name ? 'Fixture page' : $label;
 }, 10, 2 );
 
+// Answers the approved plugins list's download here, instead of letting it go to
+// GitHub. The filter below swaps the list's contents, but the theme still
+// fetches the real file first (on the first admin screen after the daily cache
+// is empty, and on every "Check again"), so a slow or unreachable GitHub added
+// up to five seconds to those requests and made tests/plugin-check.spec.js time
+// out at random. A fetch that succeeds at once also gives the screen a real
+// "last fetched" time to show.
+add_filter( 'pre_http_request', static function ( $pre, $args, $url ) {
+	if ( false === strpos( (string) $url, 'approved-plugins.json' ) ) {
+		return $pre;
+	}
+	return array(
+		'headers'  => array(),
+		'body'     => '{"plugins":{}}',
+		'response' => array( 'code' => 200, 'message' => 'OK' ),
+		'cookies'  => array(),
+		'filename' => null,
+	);
+}, 10, 3 );
+
 // Stands in for the approved plugins list: 'none' approves nothing, anything
 // else approves everything installed. Driven by tests/fixtures/plugin-check.php.
 // The real list is never used here: once the harness could fetch it, the
@@ -132,6 +152,11 @@ add_filter( 'blueworx_approved_plugins', static function ( $list ) {
 	$mode = get_option( 'bw_test_approved_mode' );
 	if ( 'none' === $mode || 'prefix' === $mode ) {
 		return array();
+	}
+	// 'baseline' is the list as the theme builds it from an empty fetch: only
+	// what it always carries, SureRank and SureForms Pro.
+	if ( 'baseline' === $mode ) {
+		return blueworx_plugin_check_with_baseline( array() );
 	}
 	if ( ! function_exists( 'get_plugins' ) ) {
 		require_once ABSPATH . 'wp-admin/includes/plugin.php';

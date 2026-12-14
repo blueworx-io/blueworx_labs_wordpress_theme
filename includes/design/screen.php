@@ -366,7 +366,7 @@ function blueworx_render_design_page() {
 		array(
 			'label' => __( 'View design system', 'blueworx-labs-wordpress' ),
 			'icon'  => 'eye',
-			'href'  => blueworx_design_reference_url(),
+			'href'  => blueworx_design_reference_admin_url(),
 		)
 	)
 	. ' '
@@ -491,7 +491,7 @@ function blueworx_render_design_page() {
 					'href'    => admin_url( 'options-general.php' ),
 				)
 			),
-			'help'    => __( 'WordPress keeps the browser tab icon there.', 'blueworx-labs-wordpress' ),
+			'help'    => __( 'WordPress keeps the browser tab icon there. Until you set one, the small mark above is used.', 'blueworx-labs-wordpress' ),
 			'wide'    => true,
 		)
 	);

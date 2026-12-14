@@ -49,6 +49,92 @@ function blueworx_design_register() {
 add_action( 'init', 'blueworx_design_register' );
 
 /**
+ * The site icon when there is none: the design's small mark.
+ *
+ * The Site Icon (Settings > General) is the browser tab icon, the phone home
+ * screen icon and the square mark some plugins draw in a corner. The design
+ * screen already holds a square "small mark" for exactly those tight spaces, so
+ * a site that has no icon of its own uses that instead of showing nothing. An
+ * icon that is there, whether saved under Settings > General or supplied by a
+ * plugin, always wins.
+ *
+ * Works through core's own `get_site_icon_url`, so the tab icon, the touch
+ * icons and every plugin that asks for the site icon all follow it.
+ *
+ * "None" is an empty address, or the WordPress logo core offers for a request
+ * to /favicon.ico, which is not an icon the site chose. A saved icon whose
+ * image has gone also comes back empty, so the mark covers that too.
+ *
+ * Where the settings screen draws its Site Icon controls (in the page, after
+ * its notices and before its footer; a plugin's own page under Settings has
+ * none of these), core's own answer is kept, or they would
+ * show a "Remove Site Icon" button for an icon that was never saved, which
+ * saving cannot remove. The icon tags in the page's head, and plugins asking in
+ * a notice or the footer, still follow the design.
+ *
+ * @param string $url     The icon found so far, or what core falls back to.
+ * @param int    $size    Size asked for, in pixels.
+ * @param int    $blog_id Site the icon is asked for; 0 for the current one.
+ * @return string The icon's address.
+ */
+function blueworx_design_site_icon_fallback( $url, $size = 512, $blog_id = 0 ) {
+	global $pagenow, $plugin_page;
+
+	$url = (string) $url;
+
+	// The WordPress logo is core's own address for a /favicon.ico request (the
+	// blue file before WordPress 6.x moved to the gray one); an icon of the
+	// site's own with a similar name is not that.
+	if (
+		'' !== $url
+		&& includes_url( 'images/w-logo-gray-white-bg.png' ) !== $url
+		&& includes_url( 'images/w-logo-blue-white-bg.png' ) !== $url
+	) {
+		return $url;
+	}
+
+	if ( is_admin() ) {
+		// The Customizer's controls are drawn by script, not in a body that can
+		// be told from its head, so the whole screen keeps core's answer.
+		if ( 'customize.php' === $pagenow ) {
+			return $url;
+		}
+
+		// Settings > General draws its tags in the head and its controls in the
+		// page, after the notices and before the footer. Plugins asking in a
+		// notice or in the footer still get the design's mark.
+		if (
+			'options-general.php' === $pagenow
+			&& empty( $plugin_page )
+			&& did_action( 'all_admin_notices' ) && ! doing_action( 'all_admin_notices' )
+			&& ! did_action( 'in_admin_footer' )
+		) {
+			return $url;
+		}
+	}
+
+	// Core has put the current site back before this filter runs, so a request
+	// for another site's icon has to look at that site, not this one.
+	$switched = false;
+
+	if ( ! empty( $blog_id ) && function_exists( 'is_multisite' ) && is_multisite() && get_current_blog_id() !== (int) $blog_id ) {
+		switch_to_blog( (int) $blog_id );
+		$switched = true;
+	}
+
+	$settings = blueworx_design_settings();
+	$size     = max( 1, (int) $size );
+	$mark     = empty( $settings['logo_mark'] ) ? false : wp_get_attachment_image_url( (int) $settings['logo_mark'], array( $size, $size ) );
+
+	if ( $switched ) {
+		restore_current_blog();
+	}
+
+	return $mark ? $mark : $url;
+}
+add_filter( 'get_site_icon_url', 'blueworx_design_site_icon_fallback', 10, 3 );
+
+/**
  * Adds the design system to public pages.
  *
  * @return void

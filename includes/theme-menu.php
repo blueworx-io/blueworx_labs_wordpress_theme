@@ -44,15 +44,18 @@ function blueworx_theme_menu_items() {
 			'callback'   => 'blueworx_render_design_page',
 			'listed'     => true,
 		),
+		// Reached from the Design screen's View design system button, so not a row
+		// of its own in the sidebar.
+		array(
+			'slug'       => 'blueworx-design-system',
+			'title'      => __( 'Design system', 'blueworx-labs-wordpress' ),
+			'capability' => blueworx_design_capability(),
+			'callback'   => 'blueworx_render_design_reference_page',
+			'listed'     => false,
+		),
 	);
 
-	$items[] = array(
-		'slug'       => 'blueworx-email-log',
-		'title'      => __( 'Email logs', 'blueworx-labs-wordpress' ),
-		'capability' => 'manage_options',
-		'callback'   => 'blueworx_render_email_log_page',
-		'listed'     => blueworx_feature_enabled( 'email_log' ),
-	);
+	// Email logs has a row of its own now, see includes/feature-pages.php.
 
 	if ( blueworx_feature_enabled( 'cache_manual' ) ) {
 		$items[] = array(

@@ -68,6 +68,15 @@ function blueworx_get_admin_menu_group_rules() {
 		// own (see blueworx_register_guides_page()) because it explains the
 		// whole site rather than one plugin's screens.
 		'blueworx-guides'         => 'overview',
+		// The functions with a row of their own (see includes/feature-pages.php).
+		// They are BlueWorx's own screens, so they stay in Overview and leave
+		// Features to the plugins it is for.
+		'blueworx-support'        => 'overview',
+		'blueworx-mcp'            => 'overview',
+		'blueworx-tracking'       => 'overview',
+		'blueworx-translation'    => 'overview',
+		'blueworx-email-log'      => 'overview',
+		'blueworx-speed-check'    => 'overview',
 		'edit.php'                => 'content',
 		'upload.php'              => 'content',
 		'edit.php?post_type=page' => 'content',

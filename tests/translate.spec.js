@@ -29,7 +29,7 @@ async function setTranslate(browser, on) {
   // without it headless Chromium stops painting after the save. See helpers.js.
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await login(page);
-  await page.goto('/wp-admin/admin.php?page=blueworx-labs-wordpress&section=translation');
+  await page.goto(SWITCH_PATH);
   await setFeature(page, 'translate', on);
   await page.getByRole('button', { name: 'Save Changes', exact: true }).click();
   await expect(page.locator('.bw-notice--success').first()).toContainText('Settings saved');
@@ -46,16 +46,13 @@ test.afterAll(async ({ browser }) => {
   await setTranslate(browser, false);
 });
 
-// The section nav opens whichever section the URL names, so every navigation
-// in this spec lands with the Translation panel already open.
-const SETTINGS_PATH = '/wp-admin/admin.php?page=blueworx-labs-wordpress&section=translation';
+// Translation has a page of its own; the switch stays on BlueWorx > Enhancements.
+const SWITCH_PATH = '/wp-admin/admin.php?page=blueworx-labs-wordpress&section=translation';
+const SETTINGS_PATH = '/wp-admin/admin.php?page=blueworx-translation';
 
 async function gotoSettings(page) {
   await login(page);
   await page.goto(SETTINGS_PATH);
-  // Translation is behind the section nav now; everything this spec touches
-  // lives in that panel.
-  await openSectionFor(page, 'translate');
 }
 
 test.describe('BlueWorx on-page translation — settings', () => {
@@ -64,13 +61,24 @@ test.describe('BlueWorx on-page translation — settings', () => {
     'No real staging/preview URL and/or WP_ADMIN_USER / WP_ADMIN_PASS configured yet.'
   );
 
-  test('Translation section exposes the toggle and its detail panel', async ({ page }) => {
-    await gotoSettings(page);
+  test('Enhancements keeps the switch and points at the Translation page', async ({ page }) => {
+    await login(page);
+    await page.goto(SWITCH_PATH);
+    await openSectionFor(page, 'translate');
 
-    await expect(page.getByRole('heading', { name: 'Translation' })).toBeVisible();
     await expect(
       page.locator('input.blueworx-feature-toggle[data-blueworx-feature="translate"]')
     ).toBeVisible();
+    await expect(page.locator('[data-blueworx-detail="translate"] input[name="blueworx_translate_languages[]"]')).toHaveCount(0);
+    await page.locator('[data-blueworx-detail="translate"]').getByRole('link', { name: 'Open Translation page' }).click();
+    await expect(page).toHaveURL(/page=blueworx-translation/);
+    await expect(page.locator('#adminmenu a[href$="page=blueworx-translation"]')).toHaveCount(1);
+  });
+
+  test('Translation page exposes its settings', async ({ page }) => {
+    await gotoSettings(page);
+
+    await expect(page.getByRole('heading', { name: 'Translation' }).first()).toBeVisible();
 
     const detail = page.locator('[data-blueworx-detail="translate"]');
     await expect(detail).toBeVisible();
@@ -293,7 +301,6 @@ test.describe('BlueWorx on-page translation — who sees the switcher', () => {
     await restoreAll([
       ['translation audience', async () => {
         await page.goto(SETTINGS_PATH);
-        await openSectionFor(page, 'translate');
         const detail = page.locator('[data-blueworx-detail="translate"]');
         await detail.locator(AUDIENCE + '[value="everyone"]').check();
         await detail.locator(ROLES + '[value="editor"]').setChecked(false);

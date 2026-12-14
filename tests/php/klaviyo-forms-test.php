@@ -75,6 +75,7 @@ function number_format_i18n( $number ) {
 
 // phpcs:enable Squiz.Commenting.FunctionComment.Missing
 
+require dirname( __DIR__, 2 ) . '/includes/key-store.php';
 require dirname( __DIR__, 2 ) . '/includes/klaviyo/settings.php';
 require dirname( __DIR__, 2 ) . '/includes/klaviyo/client.php';
 require dirname( __DIR__, 2 ) . '/includes/klaviyo/queue.php';
