@@ -73,4 +73,39 @@ echo "\nPost type support\n";
 blueworx_disable_comments_post_types_support();
 check( 'removed from ordinary types only', $GLOBALS['supports'], array( 'post:comments', 'post:trackbacks', 'page:comments', 'page:trackbacks' ) );
 
+echo "\nNew posts start with comments closed\n";
+check( 'a new post: closed', blueworx_disable_comments_default_status( 'open', 'post' ), 'closed' );
+check( 'a new page: closed', blueworx_disable_comments_default_status( 'open', 'page' ), 'closed' );
+check( 'a new SureDash space keeps its default', blueworx_disable_comments_default_status( 'open', 'portal' ), 'open' );
+$saved = blueworx_disable_comments_close_on_save(
+	array(
+		'post_type'      => 'post',
+		'comment_status' => 'open',
+		'ping_status'    => 'open',
+	)
+);
+check( 'a post saved as open is closed', array( $saved['comment_status'], $saved['ping_status'] ), array( 'closed', 'closed' ) );
+$kept = blueworx_disable_comments_close_on_save(
+	array(
+		'post_type'      => 'community-post',
+		'comment_status' => 'open',
+		'ping_status'    => 'closed',
+	)
+);
+check( 'a SureDash post keeps its own setting', array( $kept['comment_status'], $kept['ping_status'] ), array( 'open', 'closed' ) );
+
+echo "\nThe comment methods are gone from XML-RPC\n";
+$methods = blueworx_disable_comments_xmlrpc(
+	array(
+		'wp.newComment'  => 'a',
+		'pingback.ping'  => 'b',
+		'wp.getUsersBlogs' => 'c',
+	)
+);
+check( 'only the unrelated method is left', array_keys( $methods ), array( 'wp.getUsersBlogs' ) );
+
+echo "\nThe REST list is narrowed to what is left alone\n";
+$query = blueworx_disable_comments_rest_query( array( 'post' => array( 1 ) ) );
+check( 'only the left-alone post types are listed', $query['post_type'], array( 'portal', 'community-post', 'community-content' ) );
+
 finish();

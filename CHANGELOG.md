@@ -8,6 +8,12 @@ Versions 1.x were the BlueWorx Labs | WordPress Enhancements plugin. Their
 history is in the plugin's own repository,
 [blueworx-io/blueworx_labs_wordpress](https://github.com/blueworx-io/blueworx_labs_wordpress/blob/main/CHANGELOG.md).
 
+## [2.48.0] - 2026-12-14
+
+### Changed
+- Comments are now off for good on every site with "Comments disabled" switched on. New posts and pages start with comments and pings closed, the Discussion settings screen is gone from Settings, and the comment feeds, the public comments list and posting through the API or XML-RPC no longer work. SureDash's community content keeps its own comment setting.
+- The first time an administrator opens the admin after this update, the site's existing comments are saved to a file and then deleted, once per site. The file is a spreadsheet (CSV) in the uploads folder (`uploads/blueworx-comments-backup/`), and a notice says how many comments were removed, where the copy is, and has a Download button. If the file cannot be saved, nothing is deleted. Later updates never delete comments again.
+
 ## [2.47.0] - 2026-12-14
 
 ### Changed

@@ -90,13 +90,25 @@ if ( blueworx_feature_enabled( 'comments' ) ) {
 }
 
 /**
- * Redirects any direct attempt to access the comments admin page.
+ * Removes Settings > Discussion, which holds only comment settings.
+ *
+ * @return void
+ */
+function blueworx_disable_comments_discussion_menu() {
+	remove_submenu_page( 'options-general.php', 'options-discussion.php' );
+}
+if ( blueworx_feature_enabled( 'comments' ) ) {
+	add_action( 'admin_menu', 'blueworx_disable_comments_discussion_menu' );
+}
+
+/**
+ * Redirects any direct attempt to reach a comments admin page.
  *
  * @return void
  */
 function blueworx_disable_comments_admin_redirect() {
 	global $pagenow;
-	if ( 'edit-comments.php' === $pagenow ) {
+	if ( in_array( $pagenow, array( 'edit-comments.php', 'options-discussion.php', 'comment.php' ), true ) ) {
 		wp_safe_redirect( admin_url() );
 		exit;
 	}
@@ -161,4 +173,146 @@ function blueworx_disable_comments_post_types_support() {
 }
 if ( blueworx_feature_enabled( 'comments' ) ) {
 	add_action( 'admin_init', 'blueworx_disable_comments_post_types_support' );
+}
+
+/**
+ * Makes every new post start with comments closed.
+ *
+ * This is the default a new post is given before anyone touches it.
+ *
+ * @param string $status    Default comment status.
+ * @param string $post_type Post type being created.
+ * @return string
+ */
+function blueworx_disable_comments_default_status( $status, $post_type = '' ) {
+	return in_array( $post_type, blueworx_comments_allowed_post_types(), true ) ? $status : 'closed';
+}
+if ( blueworx_feature_enabled( 'comments' ) ) {
+	add_filter( 'default_comment_status', 'blueworx_disable_comments_default_status', 20, 2 );
+}
+
+/**
+ * Saves every post, apart from those left alone, with comments and pings closed.
+ *
+ * Covers posts made by a tool that sets its own comment status (an import, the
+ * REST API, a connected assistant), not only the editor.
+ *
+ * @param array $data Post data about to be saved.
+ * @return array
+ */
+function blueworx_disable_comments_close_on_save( $data ) {
+	$type = isset( $data['post_type'] ) ? (string) $data['post_type'] : '';
+
+	if ( in_array( $type, blueworx_comments_allowed_post_types(), true ) ) {
+		return $data;
+	}
+
+	$data['comment_status'] = 'closed';
+	$data['ping_status']    = 'closed';
+
+	return $data;
+}
+if ( blueworx_feature_enabled( 'comments' ) ) {
+	add_filter( 'wp_insert_post_data', 'blueworx_disable_comments_close_on_save', 20 );
+}
+
+/**
+ * Takes the comment feeds away.
+ *
+ * @return void
+ */
+function blueworx_disable_comments_feeds() {
+	if ( ! is_comment_feed() ) {
+		return;
+	}
+
+	if ( is_singular() && blueworx_comments_allowed_for( get_queried_object_id() ) ) {
+		return;
+	}
+
+	wp_die(
+		esc_html__( 'Comments are switched off on this site.', 'blueworx-labs-wordpress' ),
+		'',
+		array( 'response' => 404 )
+	);
+}
+if ( blueworx_feature_enabled( 'comments' ) ) {
+	add_filter( 'feed_links_show_comments_feed', '__return_false' );
+	add_action( 'template_redirect', 'blueworx_disable_comments_feeds', 1 );
+}
+
+/**
+ * Keeps comments on posts that are not left alone out of the REST API.
+ *
+ * A single comment on any other post type is reported as not found, and posting
+ * one is refused. (Lists are narrowed by blueworx_disable_comments_rest_query.)
+ *
+ * @param mixed           $result  Response so far; anything but null stops the request.
+ * @param WP_REST_Server  $server  The REST server.
+ * @param WP_REST_Request $request The request.
+ * @return mixed
+ */
+function blueworx_disable_comments_rest_guard( $result, $server, $request ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.FoundBeforeLastUsed -- $server is required by the "rest_pre_dispatch" signature.
+	if ( null !== $result ) {
+		return $result;
+	}
+
+	if ( ! preg_match( '#^/wp/v2/comments(?:/(\d+))?/?$#', (string) $request->get_route(), $found ) ) {
+		return $result;
+	}
+
+	$id = isset( $found[1] ) ? (int) $found[1] : 0;
+
+	if ( 0 === $id && 'POST' === $request->get_method() ) {
+		if ( ! blueworx_comments_allowed_for( (int) $request->get_param( 'post' ) ) ) {
+			return new WP_Error( 'rest_comment_closed', __( 'Comments are switched off on this site.', 'blueworx-labs-wordpress' ), array( 'status' => 403 ) );
+		}
+
+		return $result;
+	}
+
+	if ( $id > 0 ) {
+		$comment = get_comment( $id );
+
+		if ( $comment && ! blueworx_comments_allowed_for( (int) $comment->comment_post_ID ) ) {
+			return new WP_Error( 'rest_comment_invalid_id', __( 'Invalid comment ID.', 'blueworx-labs-wordpress' ), array( 'status' => 404 ) );
+		}
+	}
+
+	return $result;
+}
+
+/**
+ * Narrows a REST comment list to the post types left alone.
+ *
+ * @param array $args Comment query arguments.
+ * @return array
+ */
+function blueworx_disable_comments_rest_query( $args ) {
+	$types = blueworx_comments_allowed_post_types();
+
+	$args['post_type'] = $types ? $types : array( 'blueworx-no-such-type' );
+
+	return $args;
+}
+if ( blueworx_feature_enabled( 'comments' ) ) {
+	add_filter( 'rest_pre_dispatch', 'blueworx_disable_comments_rest_guard', 10, 3 );
+	add_filter( 'rest_comment_query', 'blueworx_disable_comments_rest_query' );
+}
+
+/**
+ * Takes the comment and pingback methods out of XML-RPC.
+ *
+ * @param array $methods XML-RPC methods.
+ * @return array
+ */
+function blueworx_disable_comments_xmlrpc( $methods ) {
+	foreach ( array( 'wp.newComment', 'wp.getComment', 'wp.getComments', 'wp.getCommentCount', 'wp.editComment', 'wp.deleteComment', 'wp.getCommentStatusList', 'pingback.ping', 'pingback.extensions.getPingbacks' ) as $method ) {
+		unset( $methods[ $method ] );
+	}
+
+	return $methods;
+}
+if ( blueworx_feature_enabled( 'comments' ) ) {
+	add_filter( 'xmlrpc_methods', 'blueworx_disable_comments_xmlrpc' );
 }

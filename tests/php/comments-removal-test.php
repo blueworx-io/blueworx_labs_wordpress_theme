@@ -1,0 +1,219 @@
+<?php
+/**
+ * Existing comments are saved to a file, then removed, once.
+ *
+ * Run with: php tests/php/comments-removal-test.php
+ *
+ * @package BlueWorxLabs
+ */
+
+// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals
+// phpcs:disable Squiz.Commenting.FunctionComment.Missing -- Test stubs mirror core signatures.
+// phpcs:disable Generic.CodeAnalysis.UnusedFunctionParameter
+
+require __DIR__ . '/stubs.php';
+
+
+function blueworx_feature_enabled( $key ) {
+	return true;
+}
+function add_filter( $hook, $callback, $priority = 10, $args = 1 ) {}
+function add_action( $hook, $callback, $priority = 10, $args = 1 ) {
+	$GLOBALS['registered'][ $hook ] = $callback;
+}
+function get_post_type( $post = null ) {
+	return false;
+}
+function current_user_can( $cap ) {
+	return ! empty( $GLOBALS['admin'] );
+}
+function wp_mkdir_p( $dir ) {
+	return is_dir( $dir ) || @mkdir( $dir, 0777, true ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- A check makes this fail on purpose.
+}
+function wp_upload_dir( $time = null, $create = true ) {
+	return array( 'basedir' => $GLOBALS['uploads'] );
+}
+function wp_delete_file( $path ) {
+	unlink( $path );
+}
+function clean_comment_cache( $ids ) {
+	$GLOBALS['cleaned'] = array_merge( $GLOBALS['cleaned'], (array) $ids );
+}
+function wp_cache_delete( $key, $group = '' ) {}
+function _n( $single, $plural, $number, $domain = '' ) {
+	return 1 === $number ? $single : $plural;
+}
+function number_format_i18n( $n ) {
+	return (string) $n;
+}
+
+/**
+ * A database holding comments, answering only the queries the code makes.
+ */
+class Fake_Wpdb {
+	public $comments    = 'wp_comments';
+	public $commentmeta = 'wp_commentmeta';
+	public $posts       = 'wp_posts';
+	public $log         = array();
+	/** @var array<int,array> comment rows by id. */
+	public $rows = array();
+
+	public function prepare( $sql, $args = array() ) {
+		return array( $sql, $args );
+	}
+	public function get_var( $q ) {
+		return count( $this->in_scope( 0 ) );
+	}
+	public function get_results( $q ) {
+		return array_slice( $this->in_scope( $q[1][0] ), 0, 500 );
+	}
+	public function query( $q ) {
+		$this->log[] = $q;
+		if ( is_array( $q ) && 0 === strpos( $q[0], 'DELETE FROM wp_comments' ) ) {
+			foreach ( $q[1] as $id ) {
+				unset( $this->rows[ $id ] );
+			}
+		}
+	}
+	/** Comments past $after on a post type that is not left alone. */
+	private function in_scope( $after ) {
+		$out = array();
+		foreach ( $this->rows as $id => $row ) {
+			if ( $id > $after && ! in_array( $row->post_type, array( 'portal', 'community-post', 'community-content' ), true ) ) {
+				$out[] = $row;
+			}
+		}
+		return $out;
+	}
+}
+
+function comment_row( $id, $type, $content, $extra = array() ) {
+	return (object) array_merge(
+		array(
+			'comment_ID'           => $id,
+			'post_ID'              => 7,
+			'post_title'           => 'A post',
+			'post_type'            => $type,
+			'comment_type'         => 'comment',
+			'comment_approved'     => '1',
+			'comment_date'         => '2026-01-01 10:00:00',
+			'comment_author'       => 'Ann',
+			'comment_author_email' => 'ann@example.com',
+			'comment_author_url'   => '',
+			'comment_author_IP'    => '203.0.113.9',
+			'comment_parent'       => 0,
+			'comment_content'      => $content,
+		),
+		$extra
+	);
+}
+
+$GLOBALS['uploads'] = sys_get_temp_dir() . '/bw-comments-test-' . getmypid();
+$GLOBALS['cleaned'] = array();
+$GLOBALS['admin']   = true;
+
+require __DIR__ . '/../../includes/disable-comments.php';
+require __DIR__ . '/../../includes/comments-removal.php';
+
+echo "A spreadsheet cannot run a comment as a formula\n";
+check( 'plain text is left alone', blueworx_comments_removal_cell( 'Hello' ), 'Hello' );
+check( '= gets an apostrophe', blueworx_comments_removal_cell( '=HYPERLINK("x")' ), "'=HYPERLINK(\"x\")" );
+check( '+ gets an apostrophe', blueworx_comments_removal_cell( '+1' ), "'+1" );
+check( '- gets an apostrophe', blueworx_comments_removal_cell( '-1' ), "'-1" );
+check( '@ gets an apostrophe', blueworx_comments_removal_cell( '@sum' ), "'@sum" );
+check( 'empty stays empty', blueworx_comments_removal_cell( '' ), '' );
+
+echo "\nOne line of the file\n";
+$line = blueworx_comments_removal_line( comment_row( 3, 'post', "Line one,\n\"quoted\"" ) );
+check( 'commas, quotes and new lines stay inside one cell', str_getcsv( $line, ',', '"', '' )[11], "Line one,\n\"quoted\"" );
+check( 'the email is in the file', in_array( 'ann@example.com', str_getcsv( $line, ',', '"', '' ), true ), true );
+
+echo "\nThe download only ever serves a file this code made\n";
+check( 'a made-up name', blueworx_comments_removal_path( '../../wp-config.php' ), '' );
+check( 'a name with the wrong shape', blueworx_comments_removal_path( 'comments-x.csv' ), '' );
+check( 'not a string', blueworx_comments_removal_path( array() ), '' );
+
+echo "\nThe removal\n";
+$wpdb       = new Fake_Wpdb();
+$wpdb->rows = array(
+	1 => comment_row( 1, 'post', 'first' ),
+	2 => comment_row( 2, 'page', '=cmd|calc' ),
+	3 => comment_row( 3, 'portal', 'SureDash space comment' ),
+	4 => comment_row( 4, 'post', 'spam one', array( 'comment_approved' => 'spam' ) ),
+);
+
+blueworx_comments_removal_maybe_run();
+
+$record = get_option( BLUEWORX_COMMENTS_REMOVED_OPTION );
+check( 'it counts the comments removed', $record['count'], 3 );
+check( 'only the comment SureDash owns is left', array_keys( $wpdb->rows ), array( 3 ) );
+check( 'the removed ones are cleared from the cache', $GLOBALS['cleaned'], array( 1, 2, 4 ) );
+check( 'the notice is not dismissed yet', $record['dismissed'], false );
+check( 'the posts are closed', (bool) array_filter( $wpdb->log, static function ( $q ) {
+	return is_array( $q ) && false !== strpos( $q[0], "comment_status = 'closed'" );
+} ), true );
+
+$saved = $GLOBALS['uploads'] . '/blueworx-comments-backup/' . $record['file'];
+check( 'the file exists', is_file( $saved ), true );
+$csv = (string) file_get_contents( $saved );
+check( 'it holds a header and all three comments', substr_count( $csv, "\n" ), 4 );
+check( 'it holds the comment text', false !== strpos( $csv, 'first' ), true );
+check( 'it holds the spam comment too', false !== strpos( $csv, 'spam one' ), true );
+check( 'the formula is made safe', false !== strpos( $csv, "'=cmd|calc" ), true );
+check( 'it does not hold the SureDash comment', false === strpos( $csv, 'SureDash space comment' ), true );
+check( 'the folder is closed to direct web access', is_file( $GLOBALS['uploads'] . '/blueworx-comments-backup/.htaccess' ), true );
+check( 'and has an index file', is_file( $GLOBALS['uploads'] . '/blueworx-comments-backup/index.php' ), true );
+
+echo "\nThe notice\n";
+$message = blueworx_comments_removal_message( $record );
+check( 'says how many', 0 === strpos( $message, '3 comments were removed' ), true );
+check( 'says where the copy is', false !== strpos( $message, 'uploads/blueworx-comments-backup/' . $record['file'] ), true );
+check( 'one comment reads in the singular', 0 === strpos( blueworx_comments_removal_message( array( 'count' => 1, 'file' => 'f.csv' ) ), '1 comment was removed' ), true );
+
+echo "\nIt never happens twice\n";
+$wpdb->rows[ 9 ] = comment_row( 9, 'post', 'a later comment' );
+$before          = $record;
+blueworx_comments_removal_maybe_run();
+check( 'a later admin visit deletes nothing', isset( $wpdb->rows[9] ), true );
+check( 'and the record is unchanged', get_option( BLUEWORX_COMMENTS_REMOVED_OPTION ), $before );
+
+echo "\nA site with no comments\n";
+$GLOBALS['options'] = array();
+$wpdb->rows         = array( 3 => comment_row( 3, 'portal', 'kept' ) );
+blueworx_comments_removal_maybe_run();
+$none = get_option( BLUEWORX_COMMENTS_REMOVED_OPTION );
+check( 'is marked done with a count of nothing', $none['count'], 0 );
+check( 'with no file made', $none['file'], '' );
+
+echo "\nOnly an administrator triggers it\n";
+$GLOBALS['options'] = array();
+$GLOBALS['admin']   = false;
+$wpdb->rows         = array( 1 => comment_row( 1, 'post', 'x' ) );
+blueworx_comments_removal_maybe_run();
+check( 'a visitor who is not an administrator deletes nothing', array_keys( $wpdb->rows ), array( 1 ) );
+check( 'and nothing is recorded', blueworx_comments_removal_done(), false );
+
+echo "\nIf the file cannot be saved, nothing is deleted\n";
+$GLOBALS['admin']   = true;
+$GLOBALS['uploads'] = $GLOBALS['uploads'] . '/blueworx-comments-backup/index.php/nope'; // A folder under a file: cannot be made.
+blueworx_comments_removal_maybe_run();
+check( 'the comment is still there', array_keys( $wpdb->rows ), array( 1 ) );
+check( 'nothing is recorded, so it tries again', blueworx_comments_removal_done(), false );
+check( 'the error is kept for the notice', is_string( get_transient( BLUEWORX_COMMENTS_REMOVAL_ERROR ) ), true );
+
+echo "\nThe handlers are registered\n";
+check( 'the first admin visit runs it', $GLOBALS['registered']['admin_init'], 'blueworx_comments_removal_maybe_run' );
+check( 'the notice is shown', $GLOBALS['registered']['admin_notices'], 'blueworx_comments_removal_notice' );
+check( 'the download is registered', $GLOBALS['registered']['admin_post_blueworx_comments_backup_download'], 'blueworx_comments_removal_download' );
+
+// Tidy the temp folder.
+$base = sys_get_temp_dir() . '/bw-comments-test-' . getmypid();
+foreach ( (array) glob( $base . '/blueworx-comments-backup/{,.}*', GLOB_BRACE ) as $f ) {
+	if ( is_file( $f ) ) {
+		unlink( $f );
+	}
+}
+@rmdir( $base . '/blueworx-comments-backup' );
+@rmdir( $base );
+
+finish();

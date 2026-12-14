@@ -70,7 +70,7 @@ $blueworx_update_checker->getVcsApi()->enableReleaseAssets();
 // Kept under the plugin's name: client plugins such as Clubhouse check it to
 // know the BlueWorx base is present and new enough.
 if ( ! defined( 'BLUEWORX_LABS_VERSION' ) ) {
-	define( 'BLUEWORX_LABS_VERSION', '2.47.0' );
+	define( 'BLUEWORX_LABS_VERSION', '2.48.0' );
 }
 
 // The template directory, never the stylesheet one, so a child theme still
@@ -145,6 +145,7 @@ require_once BLUEWORX_LABS_PATH . 'includes/admin-pages.php';
 require_once BLUEWORX_LABS_PATH . 'includes/page-sources.php';
 require_once BLUEWORX_LABS_PATH . 'includes/admin-guides.php';
 require_once BLUEWORX_LABS_PATH . 'includes/disable-comments.php';
+require_once BLUEWORX_LABS_PATH . 'includes/comments-removal.php';
 require_once BLUEWORX_LABS_PATH . 'includes/email-notifications.php';
 require_once BLUEWORX_LABS_PATH . 'includes/email-log.php';
 require_once BLUEWORX_LABS_PATH . 'includes/email-log-screen.php';
