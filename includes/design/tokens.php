@@ -191,9 +191,8 @@ function blueworx_design_tokens( $settings = null ) {
 	$t['--focus-ring'] = sprintf( '0 0 0 3px rgba(%d, %d, %d, .28)', $r, $g, $b );
 	$t['--overlay']    = 'rgba(17, 24, 39, .55)';
 
-	$t['--width-reading'] = '720px';
-	$t['--width-page']    = '1200px';
-	$t['--width-wide']    = '1440px';
+	$t += blueworx_design_width_tokens( $s['width_desktop'] );
+
 	$t['--gutter']        = sprintf( 'clamp(%dpx, 3vw, %dpx)', round( 16 * $space ), round( 32 * $space ) );
 	$t['--section-space'] = sprintf( 'clamp(%dpx, 8vw, %dpx)', round( 56 * $space ), round( 96 * $space ) );
 
@@ -210,7 +209,57 @@ function blueworx_design_tokens( $settings = null ) {
 }
 
 /**
- * The type sizes used below 640px.
+ * The three content widths for one screen size.
+ *
+ * The page width is the one that is set. The wide width stays at 1440px until
+ * the page is wider than that, and the reading column stays at 720px until the
+ * page is narrower, so neither ends up on the wrong side of it.
+ *
+ * @param int $page Content width in px.
+ * @return array Named styles to values.
+ */
+function blueworx_design_width_tokens( $page ) {
+	$page = (int) $page;
+
+	return array(
+		'--width-reading' => min( 720, $page ) . 'px',
+		'--width-page'    => $page . 'px',
+		'--width-wide'    => max( 1440, $page ) . 'px',
+	);
+}
+
+/**
+ * The content widths a screen size changes.
+ *
+ * Empty when they match the desktop's, so a site that never set them prints
+ * exactly what it always has.
+ *
+ * @param array  $s    Clean settings.
+ * @param string $size 'tablet' or 'phone'.
+ * @return array Named styles to values.
+ */
+function blueworx_design_width_overrides( $s, $size ) {
+	if ( (int) $s[ 'width_' . $size ] === (int) $s['width_desktop'] ) {
+		return array();
+	}
+
+	return blueworx_design_width_tokens( $s[ 'width_' . $size ] );
+}
+
+/**
+ * The named styles used on tablets, 640 to 1023px: the content widths.
+ *
+ * @param array|null $settings Choices; null reads the site's.
+ * @return array Values keyed by named style; empty when tablets match desktop.
+ */
+function blueworx_design_tablet_tokens( $settings = null ) {
+	$s = null === $settings ? blueworx_design_settings() : blueworx_design_sanitize( $settings );
+
+	return blueworx_design_width_overrides( $s, 'tablet' );
+}
+
+/**
+ * The type sizes and content widths used below 640px.
  *
  * @param array|null $settings Choices; null reads the site's.
  * @return array Values keyed by named style.
@@ -226,7 +275,7 @@ function blueworx_design_phone_tokens( $settings = null ) {
 		}
 	}
 
-	return $phone;
+	return $phone + blueworx_design_width_overrides( $s, 'phone' );
 }
 
 /**
@@ -320,7 +369,10 @@ function blueworx_design_tokens_file( $settings = null ) {
 		return $out;
 	};
 
+	$tablet = blueworx_design_tablet_tokens( $settings );
+
 	return ":root {\n" . $lines( blueworx_design_tokens( $settings ), '  ', 'Type sizes' ) . "}\n\n"
+		. ( $tablet ? "@media (min-width: 640px) and (max-width: 1023px) {\n  :root {\n" . $lines( $tablet, '    ', 'Type sizes on tablets' ) . "  }\n}\n\n" : '' )
 		. "@media (max-width: 639px) {\n  :root {\n" . $lines( blueworx_design_phone_tokens( $settings ), '    ', 'Type sizes on phones' ) . "  }\n}\n";
 }
 
@@ -328,10 +380,13 @@ function blueworx_design_tokens_file( $settings = null ) {
  * The named styles as CSS.
  *
  * @param array|null $settings Choices; null reads the site's.
- * @return string A :root block, then the phone sizes.
+ * @return string A :root block, the tablet widths when they differ, then the phone sizes.
  */
 function blueworx_design_css( $settings = null ) {
+	$tablet = blueworx_design_tablet_tokens( $settings );
+
 	return ':root{' . blueworx_design_declarations( blueworx_design_tokens( $settings ) ) . '}'
+		. ( $tablet ? '@media (min-width:640px) and (max-width:1023px){:root{' . blueworx_design_declarations( $tablet ) . '}}' : '' )
 		. '@media (max-width:639px){:root{' . blueworx_design_declarations( blueworx_design_phone_tokens( $settings ) ) . '}}';
 }
 

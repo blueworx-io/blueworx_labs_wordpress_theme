@@ -84,8 +84,9 @@ function blueworx_design_download_manifest( $settings = null ) {
 	$files['tokens/tokens.json'] = array(
 		'content' => wp_json_encode(
 			array(
-				'root'  => $tokens,
-				'phone' => blueworx_design_phone_tokens( $s ),
+				'root'   => $tokens,
+				'tablet' => blueworx_design_tablet_tokens( $s ),
+				'phone'  => blueworx_design_phone_tokens( $s ),
 			),
 			JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES
 		) . "\n",

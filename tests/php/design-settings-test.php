@@ -100,6 +100,12 @@ $old = blueworx_design_sanitize(
 );
 check( 'settings saved before 2.39.0 get the new keys', array( $old['third'], $old['fourth'], $old['label_font'] ), array( '', '', '' ) );
 check( 'settings saved before 2.39.0 keep their own', array( $old['primary'], $old['accent'], $old['body_font'] ), array( '#d1202f', '#ffcc00', 'system' ) );
+check( 'a width is a whole number of px', blueworx_design_sanitize( array( 'width_desktop' => '1100.4' ) )['width_desktop'], 1100 );
+check( 'a width too wide is held at the limit', blueworx_design_sanitize( array( 'width_desktop' => 99999 ) )['width_desktop'], 2400 );
+check( 'a width too narrow is held at the limit', blueworx_design_sanitize( array( 'width_phone' => 10 ) )['width_phone'], 280 );
+check( 'a width that is not a number takes the default', blueworx_design_sanitize( array( 'width_tablet' => 'wide' ) )['width_tablet'], 1200 );
+check( 'a width that is an array takes the default', blueworx_design_sanitize( array( 'width_tablet' => array( 1 ) ) )['width_tablet'], 1200 );
+check( 'a site saved before the widths existed gets the old width', blueworx_design_sanitize( array( 'primary' => '#112233' ) )['width_desktop'], 1200 );
 check( 'a good link is kept', blueworx_design_sanitize( array( 'social' => array( 'instagram' => 'https://instagram.com/site' ) ) )['social'], array( 'instagram' => 'https://instagram.com/site' ) );
 check( 'a non-array stored value is survived', blueworx_design_sanitize( array( 'social' => 'oops' ) )['social'], array() );
 

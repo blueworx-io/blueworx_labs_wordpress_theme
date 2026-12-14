@@ -29,23 +29,43 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 function blueworx_design_defaults() {
 	return array(
-		'primary'      => '#2f5bea',
-		'accent'       => '#f08a2c',
-		'third'        => '',
-		'fourth'       => '',
-		'background'   => '#ffffff',
-		'text'         => '#16181d',
-		'heading_font' => 'sora',
-		'body_font'    => 'inter',
-		'label_font'   => '',
-		'type_scale'   => 'standard',
-		'spacing'      => 'standard',
-		'corners'      => 'rounded',
-		'buttons'      => 'rounded',
-		'logo_dark'    => 0,
-		'logo_mark'    => 0,
-		'social'       => array(),
-		'preset'       => '',
+		'primary'       => '#2f5bea',
+		'accent'        => '#f08a2c',
+		'third'         => '',
+		'fourth'        => '',
+		'background'    => '#ffffff',
+		'text'          => '#16181d',
+		'heading_font'  => 'sora',
+		'body_font'     => 'inter',
+		'label_font'    => '',
+		'type_scale'    => 'standard',
+		'spacing'       => 'standard',
+		'corners'       => 'rounded',
+		'buttons'       => 'rounded',
+		'width_desktop' => 1200,
+		'width_tablet'  => 1200,
+		'width_phone'   => 1200,
+		'logo_dark'     => 0,
+		'logo_mark'     => 0,
+		'social'        => array(),
+		'preset'        => '',
+	);
+}
+
+/**
+ * The widest the content may be on each screen size, in px.
+ *
+ * Desktop is 1024px and up, tablet 640 to 1023px, phone under 640px. The
+ * default on every size is the width pages have always had (1200px), so a site
+ * only moves when someone changes one.
+ *
+ * @return array Keyed by setting name: array( min, max ) in px.
+ */
+function blueworx_design_width_limits() {
+	return array(
+		'width_desktop' => array( 600, 2400 ),
+		'width_tablet'  => array( 320, 1600 ),
+		'width_phone'   => array( 280, 1200 ),
 	);
 }
 
@@ -306,6 +326,13 @@ function blueworx_design_sanitize( $raw ) {
 	foreach ( $choices as $key => $options ) {
 		if ( isset( $raw[ $key ] ) && is_string( $raw[ $key ] ) && isset( $options[ $raw[ $key ] ] ) ) {
 			$clean[ $key ] = $raw[ $key ];
+		}
+	}
+
+	// A whole number of px, kept inside what the screen size can sensibly hold.
+	foreach ( blueworx_design_width_limits() as $key => $limit ) {
+		if ( isset( $raw[ $key ] ) && is_scalar( $raw[ $key ] ) && is_numeric( $raw[ $key ] ) ) {
+			$clean[ $key ] = (int) max( $limit[0], min( $limit[1], round( (float) $raw[ $key ] ) ) );
 		}
 	}
 
