@@ -106,6 +106,26 @@ test.describe('Code view and Custom HTML', () => {
         expect(offered.codeEditing, `client code editor on a ${type}`).toBe(false);
         expect(offered.offersHtml, `client Custom HTML on a ${type}`).toBe(false);
         expect(offered.existingHtml, `existing Custom HTML on a ${type} still loads`).toBe(true);
+
+        // The existing block is drawn in the editor (the editor canvas is a
+        // frame on some setups and the page itself on others).
+        const canvas = (await client.locator('iframe[name="editor-canvas"]').count())
+          ? client.frameLocator('iframe[name="editor-canvas"]')
+          : client;
+        await expect(canvas.locator('[data-type="core/html"]').first()).toBeVisible({ timeout: 60_000 });
+
+        // Duplicating it, and adding one outright, leave the page with the one it had.
+        await client.evaluate(() => {
+          const blocks = wp.data.select('core/block-editor');
+          const id = blocks.getBlocks().find((block) => block.name === 'core/html').clientId;
+          wp.data.dispatch('core/block-editor').duplicateBlocks([id]);
+          wp.data.dispatch('core/block-editor').insertBlock(wp.blocks.createBlock('core/html', { content: '<p>New</p>' }));
+        });
+        await client.waitForTimeout(1500);
+        const count = await client.evaluate(
+          () => wp.data.select('core/block-editor').getBlocks().filter((block) => block.name === 'core/html').length
+        );
+        expect(count, `still one Custom HTML block on a ${type}`).toBe(1);
         await client.goto('/wp-admin/index.php');
       }
       await context.close();

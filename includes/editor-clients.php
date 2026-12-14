@@ -54,7 +54,7 @@ function blueworx_editor_clients_settings( $settings, $context = null ) {
 }
 
 /**
- * Keeps the Custom HTML block out of the inserter, in the browser.
+ * Keeps new Custom HTML blocks out of the editor, in the browser.
  *
  * Used when every block is allowed, so the list cannot be built in PHP without
  * dropping blocks that plugins register only in JavaScript. The block is still
@@ -70,14 +70,40 @@ function blueworx_editor_clients_hide_html_inserter() {
 	}
 	$added = true;
 
-	// Out of the inserter's lists. Not made un-insertable in the editor's own
-	// rules, because those also decide whether a block already on the page can be
-	// moved into or out of a Group.
-	$script = <<<'JS'
+	$notice = wp_json_encode( __( "Custom HTML can't be added here, so the block was removed.", 'blueworx-labs-wordpress' ) );
+
+	// Two parts. The block is kept out of the inserter's lists. And any
+	// Custom HTML block that was not on the page when it opened is taken off
+	// again, which stops Duplicate, paste and a duplicated Group from adding one,
+	// while a block already there can still be moved, even into a Group.
+	$script = <<<JS
 wp.hooks.addFilter( 'blocks.registerBlockType', 'blueworx/no-new-custom-html', function ( settings, name ) {
 	if ( 'core/html' !== name ) { return settings; }
 	return Object.assign( {}, settings, { supports: Object.assign( {}, settings.supports, { inserter: false } ) } );
 } );
+( function () {
+	var known = null;
+	var busy = false;
+	wp.data.subscribe( function () {
+		var blocks = wp.data.select( 'core/block-editor' );
+		var post = wp.data.select( 'core/editor' );
+		if ( busy || ! blocks || ! post || ! post.getCurrentPostId() ) { return; }
+		var ids = blocks.getClientIdsWithDescendants().filter( function ( id ) {
+			return 'core/html' === blocks.getBlockName( id );
+		} );
+		if ( null === known ) {
+			// Wait until the page's own blocks are in, so none of them counts as new.
+			if ( blocks.getBlockCount() > 0 || '' === post.getEditedPostAttribute( 'content' ) ) { known = ids; }
+			return;
+		}
+		var added = ids.filter( function ( id ) { return -1 === known.indexOf( id ); } );
+		if ( ! added.length ) { return; }
+		busy = true;
+		wp.data.dispatch( 'core/block-editor' ).removeBlocks( added );
+		wp.data.dispatch( 'core/notices' ).createNotice( 'info', {$notice}, { type: 'snackbar' } );
+		busy = false;
+	} );
+}() );
 JS;
 
 	wp_add_inline_script( 'wp-blocks', $script );
