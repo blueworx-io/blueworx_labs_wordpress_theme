@@ -9,7 +9,9 @@
 import { randomBytes } from 'node:crypto';
 import { test, expect, isPlaceholder, ADMIN_USER, ADMIN_PASS, LOGIN_PATH, login, cacheBust } from './helpers.js';
 
-const EXISTING = '<!-- wp:html --><div class="already-here">Old custom HTML</div><!-- /wp:html -->';
+const EXISTING =
+  '<!-- wp:html --><div class="already-here">Old custom HTML</div><!-- /wp:html -->' +
+  '<!-- wp:paragraph --><p>Keep me</p><!-- /wp:paragraph -->';
 
 async function restNonce(page) {
   return (await (await page.request.get('/wp-admin/admin-ajax.php?action=rest-nonce')).text()).trim();
@@ -107,25 +109,81 @@ test.describe('Code view and Custom HTML', () => {
         expect(offered.offersHtml, `client Custom HTML on a ${type}`).toBe(false);
         expect(offered.existingHtml, `existing Custom HTML on a ${type} still loads`).toBe(true);
 
-        // The existing block is drawn in the editor (the editor canvas is a
-        // frame on some setups and the page itself on others).
+        // The existing block draws its HTML in the editor, read-only (the
+        // editor canvas is a frame on some setups and the page itself on others).
         const canvas = (await client.locator('iframe[name="editor-canvas"]').count())
           ? client.frameLocator('iframe[name="editor-canvas"]')
           : client;
-        await expect(canvas.locator('[data-type="core/html"]').first()).toBeVisible({ timeout: 60_000 });
-
-        // Duplicating it, and adding one outright, leave the page with the one it had.
-        await client.evaluate(() => {
-          const blocks = wp.data.select('core/block-editor');
-          const id = blocks.getBlocks().find((block) => block.name === 'core/html').clientId;
-          wp.data.dispatch('core/block-editor').duplicateBlocks([id]);
-          wp.data.dispatch('core/block-editor').insertBlock(wp.blocks.createBlock('core/html', { content: '<p>New</p>' }));
+        const shown = canvas.locator('[data-type="core/html"].blueworx-custom-html-read-only').first();
+        await expect(shown).toBeVisible({ timeout: 60_000 });
+        await expect(shown.frameLocator('iframe').first().locator('.already-here')).toHaveText('Old custom HTML', {
+          timeout: 30_000,
         });
-        await client.waitForTimeout(1500);
-        const count = await client.evaluate(
-          () => wp.data.select('core/block-editor').getBlocks().filter((block) => block.name === 'core/html').length
-        );
-        expect(count, `still one Custom HTML block on a ${type}`).toBe(1);
+
+        // Each change runs on the page as it opened, and reports what is left.
+        const after = async (change) => {
+          await client.evaluate(change);
+          await client.waitForTimeout(1500);
+          return client.evaluate(() => {
+            const all = wp.data.select('core/block-editor').getClientIdsWithDescendants();
+            const names = all.map((id) => wp.data.select('core/block-editor').getBlockName(id));
+            const content = wp.data.select('core/editor').getEditedPostContent();
+            return {
+              html: names.filter((name) => name === 'core/html').length,
+              keep: content.includes('Keep me'),
+              old: content.includes('Old custom HTML'),
+              grouped: names.includes('core/group'),
+            };
+          });
+        };
+        const htmlId = 'wp.data.select("core/block-editor").getClientIdsWithDescendants().find((id) => wp.data.select("core/block-editor").getBlockName(id) === "core/html")';
+
+        // Duplicate, Duplicate of a locked one, and adding one outright are undone.
+        let state = await after(`wp.data.dispatch('core/block-editor').duplicateBlocks([${htmlId}])`);
+        expect(state, `duplicate refused on a ${type}`).toMatchObject({ html: 1, keep: true, old: true });
+        state = await after(`(() => {
+          const id = ${htmlId};
+          wp.data.dispatch('core/block-editor').updateBlockAttributes(id, { lock: { remove: true } });
+          wp.data.dispatch('core/block-editor').duplicateBlocks([id]);
+        })()`);
+        expect(state, `locked duplicate refused on a ${type}`).toMatchObject({ html: 1, keep: true, old: true });
+        state = await after(`wp.data.dispatch('core/block-editor').insertBlock(wp.blocks.createBlock('core/html', { content: '<p>New</p>' }))`);
+        expect(state, `new Custom HTML refused on a ${type}`).toMatchObject({ html: 1, keep: true, old: true });
+
+        // Pasting a copy over other blocks keeps the blocks it would have replaced.
+        state = await after(`(() => {
+          const editor = wp.data.select('core/block-editor');
+          const keep = editor.getBlocks().find((block) => block.name === 'core/paragraph').clientId;
+          const copy = wp.blocks.parse(wp.blocks.serialize(editor.getBlock(${htmlId})));
+          wp.data.dispatch('core/block-editor').replaceBlocks([keep], copy);
+        })()`);
+        expect(state, `paste over a paragraph refused, paragraph kept on a ${type}`).toMatchObject({ html: 1, keep: true, old: true });
+
+        // A Group holding a copy is refused too.
+        state = await after(`(() => {
+          const editor = wp.data.select('core/block-editor');
+          const copy = wp.blocks.parse(wp.blocks.serialize(editor.getBlock(${htmlId})));
+          wp.data.dispatch('core/block-editor').insertBlock(wp.blocks.createBlock('core/group', {}, copy));
+        })()`);
+        expect(state, `Group with a copy refused on a ${type}`).toMatchObject({ html: 1, grouped: false });
+
+        // Cut and paste moves the existing block rather than losing it.
+        state = await after(`(() => {
+          const editor = wp.data.select('core/block-editor');
+          const id = ${htmlId};
+          const copy = wp.blocks.parse(wp.blocks.serialize(editor.getBlock(id)));
+          wp.data.dispatch('core/block-editor').updateBlockAttributes(id, { lock: undefined });
+          wp.data.dispatch('core/block-editor').removeBlocks([id], false);
+          wp.data.dispatch('core/block-editor').insertBlocks(copy, 0);
+        })()`);
+        expect(state, `cut and paste keeps it on a ${type}`).toMatchObject({ html: 1, keep: true, old: true });
+
+        // Restoring the browser's backup of the page keeps it too.
+        state = await after(`wp.data.dispatch('core/editor').resetEditorBlocks(
+          wp.blocks.parse(wp.data.select('core/editor').getCurrentPostAttribute('content'))
+        )`);
+        expect(state, `backup restore keeps it on a ${type}`).toMatchObject({ html: 1, keep: true, old: true });
+
         await client.goto('/wp-admin/index.php');
       }
       await context.close();

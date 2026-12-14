@@ -62,8 +62,12 @@ foreach ( $both as $type => $context ) {
 
 echo "\nWhen every block is allowed\n";
 check( 'the list is left alone, so browser-only blocks stay', apply_test_filter( 'allowed_block_types_all', true, $page ), true );
-check( 'the inserter hide is added once, to the blocks script', count( $GLOBALS['inline'] ), 1 );
-check( 'it hides only Custom HTML', strpos( $GLOBALS['inline'][0][1], "'core/html' !== name" ) !== false && 'wp-blocks' === $GLOBALS['inline'][0][0], true );
+check( 'the browser guard is added once, to the blocks script', count( $GLOBALS['inline'] ), 1 );
+$guard = $GLOBALS['inline'][0][1];
+check( 'it hides only Custom HTML', strpos( $guard, "'core/html' !== name" ) !== false && 'wp-blocks' === $GLOBALS['inline'][0][0], true );
+check( 'existing Custom HTML shows with nothing to edit', strpos( $guard, "'editor.BlockEdit'" ) !== false && strpos( $guard, 'SandBox' ) !== false, true );
+check( 'new Custom HTML is undone without a step in Undo', strpos( $guard, 'undoIgnore: true' ) !== false, true );
+check( 'the notice text is filled in', strpos( $guard, 'NOTICE' ) === false && strpos( $guard, 'that change was undone' ) !== false, true );
 
 echo "\nOther editors are left alone\n";
 $pattern = editor_for( 'wp_block' );

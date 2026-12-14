@@ -11,7 +11,7 @@ history is in the plugin's own repository,
 ## [2.48.0] - 2026-12-14
 
 ### Changed
-- Client logins no longer get the code editor or the Custom HTML block in the page and post editor, on every page and post, blog posts included. A Custom HTML block already on a page stays; clients just cannot add new ones. Administrators keep both.
+- Client logins no longer get the code editor or the Custom HTML block in the page and post editor, on every page and post, blog posts included. A Custom HTML block already on a page stays and shows as it looks; clients cannot add, copy or change one, but can still move or delete it. Administrators keep both.
 
 ## [2.47.0] - 2026-12-14
 
