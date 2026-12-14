@@ -27,6 +27,9 @@ function get_post_type( $post = null ) {
 function current_user_can( $cap ) {
 	return ! empty( $GLOBALS['admin'] );
 }
+function wp_raise_memory_limit( $context = 'admin' ) {
+	return false;
+}
 function wp_doing_ajax() {
 	return ! empty( $GLOBALS['ajax'] );
 }
@@ -306,7 +309,7 @@ try {
 }
 $half = get_option( BLUEWORX_COMMENTS_REMOVED_OPTION );
 check( 'it died after the file was written', $died, 'the request died' );
-check( 'the record is kept, not complete', array( $half['complete'], $half['count'] ), array( false, 0 ) );
+check( 'the record is kept, not complete', array( $half['complete'], $half['count'], $half['pending'] ), array( false, 2, array( 21, 22 ) ) );
 check( 'so it is not counted as done', blueworx_comments_removal_done(), false );
 check( 'the comments were not deleted yet', array_keys( $wpdb->rows ), array( 21, 22 ) );
 $half_file = $uploads_dir . '/blueworx-comments-backup/' . $half['file'];
@@ -318,6 +321,8 @@ rename( $half_file, $uploads_dir . '/blueworx-comments-backup/' . $real_name ); 
 $half['file'] = $real_name;
 $GLOBALS['options'][ BLUEWORX_COMMENTS_REMOVED_OPTION ] = $half;
 $wpdb->rows[23] = comment_row( 23, 'post', 'arrived-after' );
+// A comment with a lower id that only now falls in scope (its post type stopped being kept) is not mistaken for one already saved.
+$wpdb->rows[10] = comment_row( 10, 'post', 'older-newly-eligible' );
 
 $done = blueworx_comments_removal_run();
 $text = (string) file_get_contents( $uploads_dir . '/blueworx-comments-backup/' . $real_name );
@@ -327,12 +332,53 @@ check( 'every comment is removed', $wpdb->rows, array() );
 check( 'none is written twice', substr_count( $text, 'one-before-dying' ), 1 );
 check( 'the one that arrived later is in the file too', substr_count( $text, 'arrived-after' ), 1 );
 check( 'one header only', substr_count( $text, 'comment_ID' ), 1 );
-check( 'the count covers them all', $done['count'], 3 );
+check( 'the older comment that became eligible is saved too', substr_count( $text, 'older-newly-eligible' ), 1 );
+check( 'the count covers them all', $done['count'], 4 );
+check( 'nothing is left pending', isset( $done['pending'] ), false );
 check( 'and now it counts as done', blueworx_comments_removal_done(), true );
 unlink( $uploads_dir . '/blueworx-comments-backup/' . $real_name );
 $GLOBALS['options'] = array();
 $GLOBALS['cleaned'] = array();
 $wpdb->rows         = array();
+
+echo "\nAn earlier finished removal is not run again by an update\n";
+$GLOBALS['options'] = array(
+	BLUEWORX_COMMENTS_REMOVED_OPTION => array(
+		'count'     => 5,
+		'file'      => 'comments-2026-01-01-000000-abcdefghijklmnop.csv',
+		'time'      => 1,
+		'dismissed' => false,
+	),
+);
+$wpdb->rows         = array( 1 => comment_row( 1, 'post', 'added since' ) );
+blueworx_comments_removal_maybe_run();
+check( 'a record without the new flag counts as finished', blueworx_comments_removal_done(), true );
+check( 'a later comment is left alone', array_keys( $wpdb->rows ), array( 1 ) );
+
+echo "\nA backup that cannot be found right now keeps its record\n";
+$record_before      = array(
+	'count'     => 2,
+	'file'      => 'comments-2026-01-01-000000-abcdefghijklmnop.csv',
+	'time'      => 1,
+	'dismissed' => false,
+	'complete'  => false,
+	'pending'   => array( 1 ),
+);
+$GLOBALS['options'] = array( BLUEWORX_COMMENTS_REMOVED_OPTION => $record_before );
+$answer             = blueworx_comments_removal_run();
+check( 'it stops with a reason', is_wp_error( $answer ) ? $answer->get_error_code() : null, 'file_missing' );
+check( 'the record is as it was', get_option( BLUEWORX_COMMENTS_REMOVED_OPTION ), $record_before );
+check( 'and nothing was deleted', array_keys( $wpdb->rows ), array( 1 ) );
+
+echo "\nA request that lost the lock stops\n";
+$GLOBALS['options'] = array( BLUEWORX_COMMENTS_REMOVAL_LOCK => time() . ':someone-else' );
+$answer             = blueworx_comments_removal_run( 'my-token' );
+check( 'it stops with lock_lost', is_wp_error( $answer ) ? $answer->get_error_code() : null, 'lock_lost' );
+check( 'and deletes nothing', array_keys( $wpdb->rows ), array( 1 ) );
+blueworx_comments_removal_unlock( 'my-token' );
+check( 'it cannot release a lock that is not its own', array_key_exists( BLUEWORX_COMMENTS_REMOVAL_LOCK, $GLOBALS['options'] ), true );
+blueworx_comments_removal_unlock( 'someone-else' );
+check( 'the owner can', array_key_exists( BLUEWORX_COMMENTS_REMOVAL_LOCK, $GLOBALS['options'] ), false );
 
 echo "\nA site with no comments\n";
 $GLOBALS['options'] = array();
