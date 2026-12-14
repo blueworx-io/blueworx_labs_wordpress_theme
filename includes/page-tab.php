@@ -13,8 +13,12 @@
  * - WordPress 7.1 and newer draws the Page tab from a form the server hands
  *   to the editor. The `get_entity_view_config_posttype_page` filter takes the
  *   fields out of that form.
- * - "Order" is an item in the page's Actions menu. assets/js/editor-page-tab.js
- *   hides it by its label, in the page editor only.
+ * - "Order" is an item in the page's Actions menu. WordPress 7.2 and newer
+ *   take it from a registry, which is edited here; assets/js/editor-page-tab.js
+ *   hides it by its label in the editors before that.
+ *
+ * Only the page editor is tidied: the Site Editor's Pages list, which shares
+ * the form and the actions, is left as it is.
  * - Earlier editors draw one panel per control, each with a fixed name, and
  *   some controls (template, author, slug) as rows of the Summary panel.
  *   assets/js/editor-page-tab.js removes the panels by name and hides the rows
@@ -75,10 +79,19 @@ function blueworx_page_tab_hidden_row_labels() {
 }
 
 /**
+ * The ids of the page actions that clients do not get (WordPress 7.2+).
+ *
+ * @return string[] Action ids.
+ */
+function blueworx_page_tab_hidden_actions() {
+	return array( 'order-pages' );
+}
+
+/**
  * The labels of the page menu items that clients do not get.
  *
- * "Order" is an action in the page's Actions menu. It is hidden in the page
- * editor only, by label, so the Site Editor's Pages list keeps it.
+ * "Order" is an action in the page's Actions menu. Editors before 7.2 draw it
+ * themselves, so the script hides it by its label there.
  *
  * @return string[] Menu item labels.
  */
@@ -100,13 +113,38 @@ function blueworx_page_tab_applies() {
 }
 
 /**
+ * Whether this request is for the page editor, as opposed to the Site Editor.
+ *
+ * WordPress shares the page form and the page actions between the page editor
+ * and the Site Editor's Pages list (Quick Edit, the actions menu). Only the
+ * page editor is tidied. The editor's own page load is told by the screen; the
+ * requests it makes after that by the page they come from.
+ *
+ * @return bool
+ */
+function blueworx_page_tab_in_page_editor() {
+	global $pagenow;
+
+	$editor_screens = array( 'post.php', 'post-new.php' );
+
+	if ( in_array( $pagenow, $editor_screens, true ) ) {
+		return true;
+	}
+
+	$referer = isset( $_SERVER['HTTP_REFERER'] ) ? sanitize_text_field( wp_unslash( $_SERVER['HTTP_REFERER'] ) ) : '';
+	$path    = (string) wp_parse_url( $referer, PHP_URL_PATH );
+
+	return in_array( basename( $path ), $editor_screens, true );
+}
+
+/**
  * Takes the hidden fields out of the page editor's form, for clients.
  *
  * @param object $data The view configuration container (WP_View_Config_Data).
  * @return object The same container.
  */
 function blueworx_page_tab_filter_form( $data ) {
-	if ( ! blueworx_page_tab_applies() || ! is_object( $data ) || ! method_exists( $data, 'remove' ) ) {
+	if ( ! blueworx_page_tab_applies() || ! blueworx_page_tab_in_page_editor() || ! is_object( $data ) || ! method_exists( $data, 'remove' ) ) {
 		return $data;
 	}
 
@@ -122,6 +160,22 @@ function blueworx_page_tab_filter_form( $data ) {
 	return $data;
 }
 add_filter( 'get_entity_view_config_posttype_page', 'blueworx_page_tab_filter_form', 20 );
+
+/**
+ * Takes the page actions that clients do not get out of the actions registry.
+ *
+ * WordPress 7.2 and newer. Earlier ones have the item hidden by the script.
+ *
+ * @return void
+ */
+function blueworx_page_tab_filter_actions() {
+	if ( ! blueworx_page_tab_applies() || ! blueworx_page_tab_in_page_editor() || ! function_exists( 'wp_unregister_entity_actions' ) ) {
+		return;
+	}
+
+	wp_unregister_entity_actions( 'postType', 'page', blueworx_page_tab_hidden_actions() );
+}
+add_action( 'wp_entity_actions_api_init', 'blueworx_page_tab_filter_actions', 20 );
 
 /**
  * Loads the script that removes the hidden panels, on the page editor only.

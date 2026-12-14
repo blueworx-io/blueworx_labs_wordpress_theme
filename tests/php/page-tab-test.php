@@ -13,14 +13,26 @@
 
 require __DIR__ . '/stubs.php';
 
-$GLOBALS['can_manage'] = false;
-$GLOBALS['signed_in']  = true;
+$GLOBALS['can_manage']   = false;
+$GLOBALS['signed_in']    = true;
+$GLOBALS['pagenow']      = 'admin-ajax.php';
+$_SERVER['HTTP_REFERER'] = 'http://example.test/wp-admin/post.php?post=4&action=edit';
+$GLOBALS['unregistered'] = array();
 
 function is_user_logged_in() {
 	return $GLOBALS['signed_in'];
 }
 function current_user_can( $cap ) {
 	return 'manage_options' === $cap && $GLOBALS['can_manage'];
+}
+function wp_unslash( $value ) {
+	return $value;
+}
+function wp_parse_url( $url, $component = -1 ) {
+	return parse_url( $url, $component );
+}
+function wp_unregister_entity_actions( $kind, $name, $ids = null ) {
+	$GLOBALS['unregistered'][] = array( $kind, $name, $ids );
 }
 function add_filter( $hook, $callback, $priority = 10, $args = 1 ) {}
 function add_action( $hook, $callback, $priority = 10, $args = 1 ) {}
@@ -53,6 +65,24 @@ $data = new Fake_View_Config();
 check( 'gets the tidy tab', blueworx_page_tab_applies(), true );
 check( 'the form is handed back', blueworx_page_tab_filter_form( $data ), $data );
 check( 'the hidden fields are removed, at schema version 1', $data->removed, array( array( 'form' => array( 'fields' => blueworx_page_tab_hidden_fields() ) ), 1 ) );
+
+blueworx_page_tab_filter_actions();
+check( 'the Order action is unregistered', $GLOBALS['unregistered'], array( array( 'postType', 'page', array( 'order-pages' ) ) ) );
+
+echo "\nA client in the Site Editor\n";
+$_SERVER['HTTP_REFERER'] = 'http://example.test/wp-admin/site-editor.php?postType=page';
+$data                    = new Fake_View_Config();
+$GLOBALS['unregistered'] = array();
+blueworx_page_tab_filter_form( $data );
+blueworx_page_tab_filter_actions();
+check( 'keeps Quick Edit fields', $data->removed, null );
+check( 'keeps the Order action', $GLOBALS['unregistered'], array() );
+$_SERVER['HTTP_REFERER'] = '';
+$GLOBALS['pagenow']      = 'post.php';
+blueworx_page_tab_filter_actions();
+check( 'the editor page load itself counts as the page editor', count( $GLOBALS['unregistered'] ), 1 );
+$GLOBALS['pagenow']      = 'admin-ajax.php';
+$_SERVER['HTTP_REFERER'] = 'http://example.test/wp-admin/post.php?post=4&action=edit';
 
 echo "\nAn administrator\n";
 $GLOBALS['can_manage'] = true;

@@ -82,11 +82,11 @@ async function pageTabFields(page, id) {
   const card = page.locator('.editor-post-card-panel').first();
   const fieldLabel = page.locator('.editor-sidebar .dataforms-layouts-panel__field-label');
   const rowLabel = page.locator('.editor-sidebar .editor-post-panel__row-label');
-  await expect(card.or(rowLabel.first())).toBeVisible();
+  await expect(card.or(rowLabel.first()).first()).toBeVisible();
   let layout = 'rows';
   if (await card.count()) {
     await card.click();
-    layout = (await fieldLabel.first().isVisible({ timeout: 10_000 }).catch(() => false)) ? 'fields' : 'rows';
+    layout = (await fieldLabel.first().waitFor({ state: 'visible', timeout: 10_000 }).then(() => true, () => false)) ? 'fields' : 'rows';
     if (layout === 'fields') {
       await expect(fieldLabel.first()).toBeVisible();
     }
@@ -101,10 +101,11 @@ async function pageTabFields(page, id) {
       .map((el) => el.textContent.trim())
   );
 
-  // The page's actions menu, where WordPress 7.2 offers "Order".
+  // The page's actions menu, where "Order" is, on every version that has one.
   let actions = null;
-  if (layout === 'fields') {
-    await page.getByRole('button', { name: 'Actions', exact: true }).click();
+  const actionsButton = page.getByRole('button', { name: 'Actions', exact: true });
+  if (await actionsButton.count()) {
+    await actionsButton.first().click();
     // The menu fills in a moment after it opens, and "Trash" is the last item
     // WordPress adds, so wait for that before reading what else is there.
     await expect(page.getByRole('menuitem', { name: /^trash/i })).toBeVisible({ timeout: 30_000 });
@@ -143,11 +144,12 @@ test.describe('The Page tab in the editor', () => {
       const admin = await pageTabFields(page, pageId);
       if (admin.layout === 'fields') {
         expect(admin.labels).toEqual([...CLIENT_SEES, ...ADMIN_ALSO_SEES]);
-        expect(admin.actions).toContain('Order');
       } else {
         // The Summary-panel editors: the rows an admin has are on screen.
         expect(admin.labels.length).toBeGreaterThan(0);
       }
+      expect(admin.actions, 'the page editor has an Actions menu').not.toBeNull();
+      expect(admin.actions).toContain('Order');
       await page.goto('/wp-admin/edit.php?post_type=page');
 
       const username = `pw-tab-${stamp}`;
@@ -172,10 +174,14 @@ test.describe('The Page tab in the editor', () => {
       }
       if (clientSees.layout === 'fields') {
         expect(clientSees.labels).toEqual(CLIENT_SEES);
-        // Page order is an action in the page's menu: not for a client.
-        expect(clientSees.actions.length).toBeGreaterThan(0);
-        expect(clientSees.actions).not.toContain('Order');
+      } else {
+        // The Summary-panel editors name the publish settings their own way.
+        expect(clientSees.labels.some((name) => /^(status|publish|visibility|date)/i.test(name))).toBe(true);
       }
+      // Page order is an action in the page's menu: not for a client.
+      expect(clientSees.actions, 'the page editor has an Actions menu').not.toBeNull();
+      expect(clientSees.actions.length).toBeGreaterThan(0);
+      expect(clientSees.actions).not.toContain('Order');
     } finally {
       if (context) {
         await context.close();
