@@ -1,25 +1,55 @@
 /**
- * Removes the page editor's template, discussion, slug and page order panels.
+ * Hides the page editor's template, discussion, slug, author and page order
+ * controls, for people who are not administrators.
  *
- * Only loaded for people who are not administrators. The panel names come from
- * includes/page-tab.php. Editors that draw the Page tab from a server form
- * (WordPress 7.1 and newer) are handled there; this covers the editors that
- * draw one panel per control.
+ * Only loaded for them. The names and labels come from includes/page-tab.php.
+ * Editors that draw the Page tab from a server form (WordPress 7.1 and newer)
+ * are handled there; this covers the editors that draw one panel per control:
+ * the panels are removed by name, and the rows of the Summary panel that have
+ * no name of their own are hidden by their label. The Summary panel itself
+ * stays, because it holds the status and date.
  */
 ( function () {
-	if ( ! window.wp || ! wp.data || ! wp.domReady || ! window.blueworxPageTab ) {
+	var config = window.blueworxPageTab;
+
+	if ( ! window.wp || ! wp.data || ! wp.domReady || ! config ) {
 		return;
 	}
 
-	wp.domReady( function () {
-		var editor = wp.data.dispatch( 'core/editor' );
+	function removePanels() {
+		// The panel store moved from core/edit-post to core/editor in WordPress 6.5.
+		var stores = [ 'core/editor', 'core/edit-post' ];
 
-		if ( ! editor || ! editor.removeEditorPanel ) {
-			return;
-		}
+		stores.forEach( function ( store ) {
+			var actions = wp.data.dispatch( store );
 
-		( window.blueworxPageTab.panels || [] ).forEach( function ( name ) {
-			editor.removeEditorPanel( name );
+			if ( actions && actions.removeEditorPanel ) {
+				( config.panels || [] ).forEach( function ( name ) {
+					actions.removeEditorPanel( name );
+				} );
+			}
 		} );
+	}
+
+	function hideRows() {
+		var labels = config.rows || [];
+
+		document.querySelectorAll( '.editor-post-panel__row' ).forEach( function ( row ) {
+			var label = row.querySelector( '.editor-post-panel__row-label' );
+
+			if ( label && labels.indexOf( label.textContent.trim() ) !== -1 ) {
+				row.hidden = true;
+				row.style.display = 'none';
+			}
+		} );
+	}
+
+	wp.domReady( function () {
+		removePanels();
+
+		if ( window.MutationObserver ) {
+			new MutationObserver( hideRows ).observe( document.body, { childList: true, subtree: true } );
+		}
+		hideRows();
 	} );
 } )();

@@ -22,6 +22,9 @@ function is_user_logged_in() {
 function current_user_can( $cap ) {
 	return 'manage_options' === $cap && $GLOBALS['can_manage'];
 }
+function wp_unregister_entity_actions( $kind, $name, $ids = null ) {
+	$GLOBALS['unregistered'][] = array( $kind, $name, $ids );
+}
 function add_filter( $hook, $callback, $priority = 10, $args = 1 ) {}
 function add_action( $hook, $callback, $priority = 10, $args = 1 ) {}
 
@@ -29,6 +32,11 @@ function add_action( $hook, $callback, $priority = 10, $args = 1 ) {}
  * Records what the filter asks the container to remove.
  */
 class Fake_View_Config {
+	/**
+	 * What the filter asked to remove, and at which schema version.
+	 *
+	 * @var array|null
+	 */
 	public $removed = null;
 	public function remove( array $spec, int $version ) {
 		$this->removed = array( $spec, $version );

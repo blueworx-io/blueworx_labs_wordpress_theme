@@ -11,7 +11,7 @@ history is in the plugin's own repository,
 ## [2.48.0] - 2026-12-14
 
 ### Changed
-- The Page tab in the page editor is tidier for clients. They keep the title, featured image, excerpt and publish settings (status and date); the template, discussion, author, slug and page order are hidden. Administrators still see everything.
+- The Page tab in the page editor is tidier for clients. They keep the title, featured image, excerpt and publish settings (status and date); the template, discussion, author, slug and page order (including the Order action in the page menu) are hidden. Administrators still see everything.
 
 ## [2.47.0] - 2026-12-14
 

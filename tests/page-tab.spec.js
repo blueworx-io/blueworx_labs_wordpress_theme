@@ -74,16 +74,37 @@ async function pageTabFields(page, id) {
   }
   await expect(overlay).toHaveCount(0);
 
-  // The Page tab opens on the page's card; its fields show once it is opened.
+  // WordPress 7.1 and newer draw the Page tab as a list of fields behind the
+  // page's card, which opens on a click. Earlier ones draw rows in a Summary
+  // panel. Whichever is on screen is read, so the test follows the editor.
   const card = page.locator('.editor-post-card-panel');
-  await expect(card).toBeVisible();
-  await card.click();
-  await expect(page.locator('.editor-sidebar .dataforms-layouts-panel__field-label').first()).toBeVisible();
-  return page.evaluate(() =>
-    [...document.querySelectorAll('.editor-sidebar .dataforms-layouts-panel__field-label, .editor-sidebar legend')].map((el) =>
-      el.textContent.trim()
-    )
+  const fieldLabel = page.locator('.editor-sidebar .dataforms-layouts-panel__field-label');
+  const rowLabel = page.locator('.editor-sidebar .editor-post-panel__row-label');
+  await expect(card.or(rowLabel.first())).toBeVisible();
+  const layout = (await card.count()) ? 'fields' : 'rows';
+  if (layout === 'fields') {
+    await card.click();
+    await expect(fieldLabel.first()).toBeVisible();
+  }
+  const labels = await page.evaluate(() =>
+    [
+      ...document.querySelectorAll(
+        '.editor-sidebar .dataforms-layouts-panel__field-label, .editor-sidebar legend, .editor-sidebar .editor-post-panel__row-label'
+      ),
+    ]
+      .filter((el) => el.offsetParent !== null || el.tagName === 'LEGEND')
+      .map((el) => el.textContent.trim())
   );
+
+  // The page's actions menu, where WordPress 7.2 offers "Order".
+  let actions = null;
+  if (layout === 'fields') {
+    await page.getByRole('button', { name: 'Actions', exact: true }).click();
+    actions = await page.getByRole('menuitem').allInnerTexts();
+    await page.keyboard.press('Escape');
+  }
+
+  return { layout, labels, actions };
 }
 
 test.describe('The Page tab in the editor', () => {
@@ -110,8 +131,14 @@ test.describe('The Page tab in the editor', () => {
       pageId = (await created.json()).id;
 
       // The admin first, so WordPress's edit lock passes to the client after.
-      const adminFields = await pageTabFields(page, pageId);
-      expect(adminFields).toEqual([...CLIENT_SEES, ...ADMIN_ALSO_SEES]);
+      const admin = await pageTabFields(page, pageId);
+      for (const name of ADMIN_ALSO_SEES) {
+        expect(admin.labels).toContain(name);
+      }
+      if (admin.layout === 'fields') {
+        expect(admin.labels).toEqual([...CLIENT_SEES, ...ADMIN_ALSO_SEES]);
+        expect(admin.actions.some((name) => /^order/i.test(name))).toBe(true);
+      }
       await page.goto('/wp-admin/edit.php?post_type=page');
 
       const username = `pw-tab-${stamp}`;
@@ -130,19 +157,19 @@ test.describe('The Page tab in the editor', () => {
       await client.emulateMedia({ reducedMotion: 'reduce' });
       await signIn(client, username, password);
 
-      const clientFields = await pageTabFields(client, pageId);
-      expect(clientFields).toEqual(CLIENT_SEES);
+      const clientSees = await pageTabFields(client, pageId);
       for (const hidden of ADMIN_ALSO_SEES) {
-        expect(clientFields).not.toContain(hidden);
+        expect(clientSees.labels).not.toContain(hidden);
       }
-
-      // The old per-panel editors also draw by panel name: the panels are
-      // taken out for the client and are still there for the admin.
-      const removed = await client.evaluate(() => {
-        const editor = wp.data.select('core/editor');
-        return ['template', 'discussion-panel', 'post-link', 'page-attributes'].map((name) => editor.isEditorPanelRemoved(name));
-      });
-      expect(removed).toEqual([true, true, true, true]);
+      for (const shown of CLIENT_SEES) {
+        expect(clientSees.labels).toContain(shown);
+      }
+      if (clientSees.layout === 'fields') {
+        expect(clientSees.labels).toEqual(CLIENT_SEES);
+        // Page order is an action in the page's menu: not for a client.
+        expect(clientSees.actions.length).toBeGreaterThan(0);
+        expect(clientSees.actions.some((name) => /^order/i.test(name))).toBe(false);
+      }
     } finally {
       if (context) {
         await context.close();

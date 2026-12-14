@@ -13,8 +13,12 @@
  * - WordPress 7.1 and newer draws the Page tab from a form the server hands
  *   to the editor. The `get_entity_view_config_posttype_page` filter takes the
  *   fields out of that form.
- * - Earlier editors draw one panel per control, each with a fixed name.
- *   assets/js/editor-page-tab.js removes those panels by name.
+ * - WordPress 7.2 also lists "Order" among the page's actions. It is a core
+ *   action with a fixed id, and is taken out of the actions registry.
+ * - Earlier editors draw one panel per control, each with a fixed name, and
+ *   some controls (template, author, slug) as rows of the Summary panel.
+ *   assets/js/editor-page-tab.js removes the panels by name and hides the rows
+ *   by their label.
  *
  * The lists below are the names. tests/page-tab.spec.js opens the editor as a
  * client and as an administrator and checks the controls on screen, so a name
@@ -47,6 +51,33 @@ function blueworx_page_tab_hidden_fields() {
  */
 function blueworx_page_tab_hidden_panels() {
 	return array( 'template', 'discussion-panel', 'post-link', 'page-attributes' );
+}
+
+/**
+ * The labels of the Summary panel rows that clients do not see (earlier editors).
+ *
+ * Rows have no name of their own, so they are found by the label WordPress
+ * shows, in the person's language. The words are WordPress's, so they are
+ * translated with WordPress's own text domain.
+ *
+ * @return string[] Row labels.
+ */
+function blueworx_page_tab_hidden_row_labels() {
+	return array(
+		__( 'Template' ), // phpcs:ignore WordPress.WP.I18n.MissingArgDomain -- WordPress's own label.
+		__( 'Author' ), // phpcs:ignore WordPress.WP.I18n.MissingArgDomain -- WordPress's own label.
+		__( 'Slug' ), // phpcs:ignore WordPress.WP.I18n.MissingArgDomain -- WordPress's own label.
+		__( 'Parent' ), // phpcs:ignore WordPress.WP.I18n.MissingArgDomain -- WordPress's own label.
+	);
+}
+
+/**
+ * The page actions that clients do not get (WordPress 7.2+).
+ *
+ * @return string[] Action ids.
+ */
+function blueworx_page_tab_hidden_actions() {
+	return array( 'order-pages' );
 }
 
 /**
@@ -85,6 +116,22 @@ function blueworx_page_tab_filter_form( $data ) {
 add_filter( 'get_entity_view_config_posttype_page', 'blueworx_page_tab_filter_form', 20 );
 
 /**
+ * Takes the page actions that clients do not get out of the actions registry.
+ *
+ * Only exists in WordPress 7.2 and newer, which fires the action.
+ *
+ * @return void
+ */
+function blueworx_page_tab_filter_actions() {
+	if ( ! blueworx_page_tab_applies() || ! function_exists( 'wp_unregister_entity_actions' ) ) {
+		return;
+	}
+
+	wp_unregister_entity_actions( 'postType', 'page', blueworx_page_tab_hidden_actions() );
+}
+add_action( 'wp_entity_actions_api_init', 'blueworx_page_tab_filter_actions', 20 );
+
+/**
  * Loads the script that removes the hidden panels, on the page editor only.
  *
  * @return void
@@ -107,7 +154,10 @@ function blueworx_page_tab_enqueue() {
 	wp_localize_script(
 		'blueworx-editor-page-tab',
 		'blueworxPageTab',
-		array( 'panels' => blueworx_page_tab_hidden_panels() )
+		array(
+			'panels' => blueworx_page_tab_hidden_panels(),
+			'rows'   => blueworx_page_tab_hidden_row_labels(),
+		)
 	);
 }
 add_action( 'enqueue_block_editor_assets', 'blueworx_page_tab_enqueue' );
