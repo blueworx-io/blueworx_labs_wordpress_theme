@@ -8,6 +8,11 @@ Versions 1.x were the BlueWorx Labs | WordPress Enhancements plugin. Their
 history is in the plugin's own repository,
 [blueworx-io/blueworx_labs_wordpress](https://github.com/blueworx-io/blueworx_labs_wordpress/blob/main/CHANGELOG.md).
 
+## [2.48.0] - 2026-12-14
+
+### Changed
+- The Page tab in the page editor is tidier for clients. They keep the title, featured image, excerpt and publish settings (status and date); the template, discussion, author, slug and page order are hidden. Administrators still see everything.
+
 ## [2.47.0] - 2026-12-14
 
 ### Changed
