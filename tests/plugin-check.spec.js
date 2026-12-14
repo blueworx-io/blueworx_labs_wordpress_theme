@@ -58,7 +58,7 @@ test.describe('Plugin check', () => {
     await page.getByRole('button', { name: 'Check again' }).click();
     await expect(page.getByText('Checked again.')).toBeVisible();
     await expect(row).toContainText('Not approved');
-    await expect(page.locator('[data-testid="plugin-check-fetched"]')).toBeVisible();
+    await expect(page.locator('[data-testid="plugin-check-fetched"]')).toContainText('List last fetched');
   });
 
   test('only approved plugins shows all clear and no notice', async ({ page }) => {
