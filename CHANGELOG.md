@@ -8,6 +8,11 @@ Versions 1.x were the BlueWorx Labs | WordPress Enhancements plugin. Their
 history is in the plugin's own repository,
 [blueworx-io/blueworx_labs_wordpress](https://github.com/blueworx-io/blueworx_labs_wordpress/blob/main/CHANGELOG.md).
 
+## [2.48.0] - 2026-12-14
+
+### Changed
+- Client logins no longer get the code editor or the Custom HTML block in the page and post editor, on every page and post, blog posts included. A Custom HTML block already on a page stays; clients just cannot add new ones. Administrators keep both.
+
 ## [2.47.0] - 2026-12-14
 
 ### Changed
