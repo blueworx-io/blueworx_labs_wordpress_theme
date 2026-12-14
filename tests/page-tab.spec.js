@@ -114,7 +114,9 @@ async function pageTabFields(page, id) {
     await page.keyboard.press('Escape');
   }
 
-  return { layout, labels, actions };
+  const text = await page.locator('.editor-sidebar').innerText();
+
+  return { layout, labels, actions, text };
 }
 
 test.describe('The Page tab in the editor', () => {
@@ -148,8 +150,13 @@ test.describe('The Page tab in the editor', () => {
         // The Summary-panel editors: the rows an admin has are on screen.
         expect(admin.labels.length).toBeGreaterThan(0);
       }
-      expect(admin.actions, 'the page editor has an Actions menu').not.toBeNull();
-      expect(admin.actions).toContain('Order');
+      // Editors that have no Actions menu (6.5) draw page order elsewhere.
+      if (admin.layout === 'fields') {
+        expect(admin.actions, 'the page editor has an Actions menu').not.toBeNull();
+      }
+      if (admin.actions) {
+        expect(admin.actions).toContain('Order');
+      }
       await page.goto('/wp-admin/edit.php?post_type=page');
 
       const username = `pw-tab-${stamp}`;
@@ -176,12 +183,20 @@ test.describe('The Page tab in the editor', () => {
         expect(clientSees.labels).toEqual(CLIENT_SEES);
       } else {
         // The Summary-panel editors name the publish settings their own way.
-        expect(clientSees.labels.some((name) => /^(status|publish|visibility|date)/i.test(name))).toBe(true);
+        // Each thing a client keeps must still be on the tab.
+        expect(clientSees.text).toMatch(/featured image/i);
+        expect(clientSees.text).toMatch(/excerpt/i);
+        expect(clientSees.labels.some((name) => /^(status|visibility)/i.test(name))).toBe(true);
+        expect(clientSees.labels.some((name) => /^(publish|date)/i.test(name))).toBe(true);
       }
       // Page order is an action in the page's menu: not for a client.
-      expect(clientSees.actions, 'the page editor has an Actions menu').not.toBeNull();
-      expect(clientSees.actions.length).toBeGreaterThan(0);
-      expect(clientSees.actions).not.toContain('Order');
+      if (clientSees.layout === 'fields') {
+        expect(clientSees.actions, 'the page editor has an Actions menu').not.toBeNull();
+      }
+      if (clientSees.actions) {
+        expect(clientSees.actions.length).toBeGreaterThan(0);
+        expect(clientSees.actions).not.toContain('Order');
+      }
     } finally {
       if (context) {
         await context.close();

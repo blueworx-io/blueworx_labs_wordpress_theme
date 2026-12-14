@@ -74,6 +74,7 @@ function blueworx_page_tab_hidden_row_labels() {
 		__( 'Template' ), // phpcs:ignore WordPress.WP.I18n.MissingArgDomain -- WordPress's own label.
 		__( 'Author' ), // phpcs:ignore WordPress.WP.I18n.MissingArgDomain -- WordPress's own label.
 		__( 'Slug' ), // phpcs:ignore WordPress.WP.I18n.MissingArgDomain -- WordPress's own label.
+		__( 'URL' ), // phpcs:ignore WordPress.WP.I18n.MissingArgDomain -- WordPress's own label.
 		__( 'Parent' ), // phpcs:ignore WordPress.WP.I18n.MissingArgDomain -- WordPress's own label.
 	);
 }
@@ -117,24 +118,31 @@ function blueworx_page_tab_applies() {
  *
  * WordPress shares the page form and the page actions between the page editor
  * and the Site Editor's Pages list (Quick Edit, the actions menu). Only the
- * page editor is tidied. The editor's own page load is told by the screen; the
- * requests it makes after that by the page they come from.
+ * page editor is tidied. A screen is told by its own name; the requests made
+ * after that by the page they come from, and one with no referrer is taken
+ * for the page editor, so nothing is shown that should be hidden.
  *
  * @return bool
  */
 function blueworx_page_tab_in_page_editor() {
 	global $pagenow;
 
-	$editor_screens = array( 'post.php', 'post-new.php' );
-
-	if ( in_array( $pagenow, $editor_screens, true ) ) {
+	if ( in_array( $pagenow, array( 'post.php', 'post-new.php' ), true ) ) {
 		return true;
 	}
 
+	// The Site Editor's own page load: whatever page the person came from.
+	if ( 'site-editor.php' === $pagenow ) {
+		return false;
+	}
+
+	// Requests made after the screen has loaded. Only a request that says it
+	// comes from the Site Editor is left alone, so a browser that sends no
+	// referrer still gets the tidy tab.
 	$referer = isset( $_SERVER['HTTP_REFERER'] ) ? sanitize_text_field( wp_unslash( $_SERVER['HTTP_REFERER'] ) ) : '';
 	$path    = (string) wp_parse_url( $referer, PHP_URL_PATH );
 
-	return in_array( basename( $path ), $editor_screens, true );
+	return 'site-editor.php' !== basename( $path );
 }
 
 /**
