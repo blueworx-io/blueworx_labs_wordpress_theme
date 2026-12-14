@@ -71,11 +71,7 @@ function blueworx_klaviyo_store_settings() {
  * @return string
  */
 function blueworx_klaviyo_store_secret() {
-	if ( defined( 'BLUEWORX_KLAVIYO_WEBHOOK_SECRET' ) && BLUEWORX_KLAVIYO_WEBHOOK_SECRET ) {
-		return (string) BLUEWORX_KLAVIYO_WEBHOOK_SECRET;
-	}
-
-	return (string) blueworx_klaviyo_setting( 'store_webhook_secret', '' );
+	return blueworx_key_get( 'klaviyo_webhook_secret' );
 }
 
 /**
@@ -1349,7 +1345,7 @@ function blueworx_klaviyo_store_card() {
 		)
 	);
 
-	if ( defined( 'BLUEWORX_KLAVIYO_WEBHOOK_SECRET' ) && BLUEWORX_KLAVIYO_WEBHOOK_SECRET ) {
+	if ( blueworx_key_in_config( 'klaviyo_webhook_secret' ) ) {
 		$body .= blueworx_ds_field(
 			array(
 				'label'   => __( 'Webhook signing secret', 'blueworx-labs-wordpress' ),
@@ -1492,18 +1488,13 @@ function blueworx_klaviyo_store_save( $refused ) {
 
 	blueworx_klaviyo_update_setting( 'store_test_mode', empty( $_POST['blueworx_klaviyo_store_test_mode'] ) ? '0' : '1' );
 
-	if ( ! defined( 'BLUEWORX_KLAVIYO_WEBHOOK_SECRET' ) ) {
+	if ( ! blueworx_key_in_config( 'klaviyo_webhook_secret' ) ) {
 		// Tidied by hand because sanitize_text_field() could alter a secret. An
 		// empty box means "keep what is saved".
 		$secret = isset( $_POST['blueworx_klaviyo_store_webhook_secret'] ) ? trim( (string) wp_unslash( $_POST['blueworx_klaviyo_store_webhook_secret'] ) ) : '';
 
-		if ( '' !== $secret ) {
-			blueworx_klaviyo_update_setting( 'store_webhook_secret', $secret );
+		if ( 'saved' === blueworx_key_apply( 'klaviyo_webhook_secret', $secret, ! empty( $_POST['blueworx_klaviyo_store_forget_secret'] ) ) ) {
 			delete_option( BLUEWORX_KLAVIYO_OPTION_PREFIX . 'store_last_refused' );
-		}
-
-		if ( ! empty( $_POST['blueworx_klaviyo_store_forget_secret'] ) ) {
-			delete_option( BLUEWORX_KLAVIYO_OPTION_PREFIX . 'store_webhook_secret' );
 		}
 	}
 	// phpcs:enable

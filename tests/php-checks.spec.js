@@ -50,6 +50,7 @@ const SCRIPTS = [
   'speed-test.php',
   'guest-page-cache-test.php',
   'pagespeed-test.php',
+  'sections-test.php',
 ];
 
 let phpAvailable = true;

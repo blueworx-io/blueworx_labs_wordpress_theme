@@ -133,6 +133,7 @@ function blueworx_mcp_changelog_tools() {
 		'create_content'   => array( 'add', 'created' ),
 		'update_content'   => array( 'edit', 'updated' ),
 		'trash_content'    => array( 'delete', 'moved to bin' ),
+		'insert_section'   => array( 'edit', 'updated' ),
 		'create_term'      => array( 'add', 'created' ),
 		'create_task'      => array( 'add', 'created' ),
 		'update_task'      => array( 'edit', 'updated' ),
@@ -368,6 +369,17 @@ function blueworx_mcp_changelog_snapshot( $name, $args, $result = null, $after =
 				}
 
 				$item = blueworx_mcp_rest( 'GET', $type['route'] . '/' . $id, array( 'context' => 'edit' ) );
+
+				return is_wp_error( $item ) ? null : blueworx_mcp_shape_item( $item, true );
+
+			case 'insert_section':
+				$id = null !== $result ? absint( $result['id'] ?? 0 ) : blueworx_mcp_sections_page_id( $args['id'] ?? 0 );
+
+				if ( $id <= 0 ) {
+					return null;
+				}
+
+				$item = blueworx_mcp_rest( 'GET', '/wp/v2/pages/' . $id, array( 'context' => 'edit' ) );
 
 				return is_wp_error( $item ) ? null : blueworx_mcp_shape_item( $item, true );
 
@@ -700,6 +712,11 @@ function blueworx_mcp_changelog_target_from_args( $name, $args ) {
 		}
 
 		return 'Site ' . strtoupper( preg_replace( '/[^A-Za-z]/', '', (string) ( $args['method'] ?? '' ) ) ) . ' ' . $path;
+	}
+
+	// Sections go on pages, and the call does not say so.
+	if ( 'insert_section' === $name ) {
+		$parts[] = 'page';
 	}
 
 	foreach ( array( 'type', 'taxonomy' ) as $key ) {
