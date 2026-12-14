@@ -215,6 +215,7 @@ const FEATURE_SECTIONS = {
   revisions: 'content',
   robots_txt: 'content',
   seo: 'content',
+  surerank_ai_search: 'content',
   tracking_codes: 'tracking',
   cookie_consent: 'tracking',
   klaviyo: 'tracking',
