@@ -93,9 +93,9 @@ function blueworx_lock_all_unlocked_pages() {
 		)
 	);
 
-	// One query for every page's settings, instead of one per page below.
+	// Titles, statuses and lock settings in a few queries, instead of some for every page below.
 	$ids = array_map( 'intval', $ids );
-	update_meta_cache( 'post', $ids );
+	_prime_post_caches( $ids, false, true );
 
 	return array_values(
 		array_filter(
@@ -147,23 +147,77 @@ function blueworx_lock_all_undo_record() {
  * @param array<int,string> $pages   Page ID => state before the lock ('none' or 'off').
  * @param int               $user_id Who ran the last lock.
  * @param int               $time    When the last lock ran.
- * @return void
+ * @return bool Whether what is stored now is what was asked for, read back from the database.
  */
 function blueworx_lock_all_save_record( $pages, $user_id, $time ) {
+	$name = blueworx_lock_all_option();
+
 	if ( ! $pages ) {
-		delete_option( blueworx_lock_all_option() );
-		return;
+		delete_option( $name );
+	} else {
+		update_option(
+			$name,
+			array(
+				'time'  => (int) $time,
+				'user'  => (int) $user_id,
+				'pages' => $pages,
+			),
+			false
+		);
 	}
 
-	update_option(
-		blueworx_lock_all_option(),
-		array(
-			'time'  => (int) $time,
-			'user'  => (int) $user_id,
-			'pages' => $pages,
-		),
-		false
-	);
+	// Read it back from the database, not from the cache this request just filled.
+	wp_cache_delete( $name, 'options' );
+	wp_cache_delete( 'alloptions', 'options' );
+	wp_cache_delete( 'notoptions', 'options' );
+
+	return blueworx_lock_all_record_token( blueworx_lock_all_undo_record() ) === blueworx_lock_all_record_token( $pages ? array( 'pages' => $pages ) : array() );
+}
+
+/**
+ * A short fingerprint of which pages a record holds, to tell whether it is still the one a person saw.
+ *
+ * @param array $record From blueworx_lock_all_undo_record().
+ * @return string Fingerprint; the same for the same pages and states.
+ */
+function blueworx_lock_all_record_token( $record ) {
+	$pages = isset( $record['pages'] ) && is_array( $record['pages'] ) ? $record['pages'] : array();
+	ksort( $pages );
+
+	return md5( wp_json_encode( $pages ) );
+}
+
+/**
+ * Takes the one place at a time that a lock or an undo may run, so two
+ * administrators cannot overlap.
+ *
+ * @return bool False when another run holds it.
+ */
+function blueworx_lock_all_acquire() {
+	$name = 'blueworx_lock_all_running';
+
+	if ( add_option( $name, time(), '', false ) ) {
+		return true;
+	}
+
+	// A run that died leaves it behind; after two minutes it is taken to be dead.
+	wp_cache_delete( $name, 'options' );
+	wp_cache_delete( 'alloptions', 'options' );
+	if ( (int) get_option( $name ) < time() - 120 ) {
+		delete_option( $name );
+		return add_option( $name, time(), '', false );
+	}
+
+	return false;
+}
+
+/**
+ * Lets the next run start.
+ *
+ * @return void
+ */
+function blueworx_lock_all_release() {
+	delete_option( 'blueworx_lock_all_running' );
 }
 
 /**
@@ -200,9 +254,27 @@ function blueworx_lock_all_forget( $meta_ids, $post_id, $meta_key ) { // phpcs:i
  *
  * @param int[] $ids     Page IDs the person was shown.
  * @param int   $user_id Who ran it.
- * @return int How many pages were locked.
+ * @return int|WP_Error How many pages were locked, or why nothing was.
  */
 function blueworx_lock_all_run( $ids, $user_id ) {
+	if ( ! blueworx_lock_all_acquire() ) {
+		return new WP_Error( 'busy', __( 'Another lock or undo is running. Wait a moment, then open this screen again.', 'blueworx-labs-wordpress' ) );
+	}
+
+	$result = blueworx_lock_all_run_locked( $ids, $user_id );
+	blueworx_lock_all_release();
+
+	return $result;
+}
+
+/**
+ * The work of blueworx_lock_all_run(), while it holds the one place to run.
+ *
+ * @param int[] $ids     Page IDs the person was shown.
+ * @param int   $user_id Who ran it.
+ * @return int|WP_Error How many pages were locked, or why nothing was.
+ */
+function blueworx_lock_all_run_locked( $ids, $user_id ) {
 	$eligible = array();
 
 	foreach ( array_unique( array_filter( array_map( 'absint', (array) $ids ) ) ) as $id ) {
@@ -234,7 +306,10 @@ function blueworx_lock_all_run( $ids, $user_id ) {
 	}
 
 	// Before any page changes, so a run that stops half-way can still be undone.
-	blueworx_lock_all_save_record( $previous, $user_id, time() );
+	// If it cannot be kept, nothing is locked: a lock with no way back is the one thing to avoid.
+	if ( ! blueworx_lock_all_save_record( $previous, $user_id, time() ) ) {
+		return new WP_Error( 'record', __( 'Nothing was locked, because the way to undo it could not be saved. Try again.', 'blueworx-labs-wordpress' ) );
+	}
 
 	$failed = array();
 
@@ -264,10 +339,35 @@ function blueworx_lock_all_run( $ids, $user_id ) {
  * Each page is checked after it is put back. One that did not go back stays in
  * the record so Undo can be tried again; the rest are removed from it.
  *
- * @return array{restored:int,failed:int} Pages put back, and pages that would not go back.
+ * @param string $token What blueworx_lock_all_record_token() gave for the list the person was looking at.
+ * @return array{restored:int,failed:int}|WP_Error Pages put back, and pages that would not go back; or why nothing was.
  */
-function blueworx_lock_all_undo() {
-	$record   = blueworx_lock_all_undo_record();
+function blueworx_lock_all_undo( $token ) {
+	if ( ! blueworx_lock_all_acquire() ) {
+		return new WP_Error( 'busy', __( 'Another lock or undo is running. Wait a moment, then open this screen again.', 'blueworx-labs-wordpress' ) );
+	}
+
+	$record = blueworx_lock_all_undo_record();
+
+	// Only what the person saw: a run finished since they opened the screen is not theirs to undo.
+	if ( ! hash_equals( blueworx_lock_all_record_token( $record ), (string) $token ) ) {
+		blueworx_lock_all_release();
+		return new WP_Error( 'changed', __( 'The list changed since you opened this screen. Check it, then press the button again.', 'blueworx-labs-wordpress' ) );
+	}
+
+	$result = blueworx_lock_all_undo_locked( $record );
+	blueworx_lock_all_release();
+
+	return $result;
+}
+
+/**
+ * The work of blueworx_lock_all_undo(), while it holds the one place to run.
+ *
+ * @param array $record From blueworx_lock_all_undo_record().
+ * @return array{restored:int,failed:int}
+ */
+function blueworx_lock_all_undo_locked( $record ) {
 	$pages    = isset( $record['pages'] ) ? $record['pages'] : array();
 	$restored = 0;
 	$failed   = 0;
@@ -471,6 +571,7 @@ function blueworx_lock_all_render_undo() {
 
 	$form  = '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="bw-fields bw-fields--single">';
 	$form .= '<input type="hidden" name="action" value="blueworx_lock_all_pages_undo" />';
+	$form .= '<input type="hidden" name="record" value="' . esc_attr( blueworx_lock_all_record_token( $record ) ) . '" />';
 	$form .= wp_nonce_field( 'blueworx_lock_all_pages_undo', '_wpnonce', true, false );
 	$form .= '<div>' . blueworx_ds_button(
 		array(
@@ -518,6 +619,18 @@ function blueworx_lock_all_handle() {
 	$ids    = isset( $_POST['ids'] ) ? array_map( 'absint', explode( ',', sanitize_text_field( wp_unslash( $_POST['ids'] ) ) ) ) : array();
 	$locked = blueworx_lock_all_run( $ids, get_current_user_id() );
 
+	if ( is_wp_error( $locked ) ) {
+		blueworx_lock_all_set_notice(
+			array(
+				'tone'  => 'danger',
+				'title' => __( 'No pages were locked.', 'blueworx-labs-wordpress' ),
+				'text'  => $locked->get_error_message(),
+			)
+		);
+		wp_safe_redirect( blueworx_lock_all_url() );
+		exit;
+	}
+
 	blueworx_lock_all_set_notice(
 		array(
 			'tone'  => $locked ? 'success' : 'info',
@@ -552,7 +665,21 @@ function blueworx_lock_all_handle_undo() {
 
 	check_admin_referer( 'blueworx_lock_all_pages_undo' );
 
-	$result   = blueworx_lock_all_undo();
+	$token  = isset( $_POST['record'] ) ? sanitize_text_field( wp_unslash( $_POST['record'] ) ) : '';
+	$result = blueworx_lock_all_undo( $token );
+
+	if ( is_wp_error( $result ) ) {
+		blueworx_lock_all_set_notice(
+			array(
+				'tone'  => 'warning',
+				'title' => __( 'Nothing was undone.', 'blueworx-labs-wordpress' ),
+				'text'  => $result->get_error_message(),
+			)
+		);
+		wp_safe_redirect( blueworx_lock_all_url() );
+		exit;
+	}
+
 	$restored = $result['restored'];
 	$failed   = $result['failed'];
 
