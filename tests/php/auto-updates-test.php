@@ -26,6 +26,16 @@ require __DIR__ . '/stubs.php';
 function add_filter( $hook, $callback, $priority = 10, $args = 1 ) {}
 function add_action( $hook, $callback, $priority = 10, $args = 1 ) {}
 
+$GLOBALS['site_options'] = array();
+
+function get_site_option( $name, $fallback = false ) {
+	return array_key_exists( $name, $GLOBALS['site_options'] ) ? $GLOBALS['site_options'][ $name ] : $fallback;
+}
+
+function update_site_option( $name, $value ) {
+	$GLOBALS['site_options'][ $name ] = $value;
+}
+
 define( 'BLUEWORX_THEME_SLUG', 'blueworx-labs-wordpress-theme' );
 
 require __DIR__ . '/../../includes/auto-updates.php';
@@ -87,5 +97,15 @@ check( 'and switched on again when it is installed again', $back['enabled'], arr
 
 $empty = blueworx_auto_update_plan( array( 'a/a.php' ), array(), array(), false );
 check( 'with nothing seen after the last plugin was deleted, a new one is still switched on', $empty['enabled'], array( 'a/a.php' ) );
+
+// Deleting a plugin before the first look must not write the seen list.
+blueworx_auto_update_forget_plugin( 'a/a.php', true );
+check( 'a delete before the first look leaves the seen list unwritten', array_key_exists( 'blueworx_auto_update_seen_plugins', $GLOBALS['site_options'] ), false );
+
+$GLOBALS['site_options']['blueworx_auto_update_seen_plugins'] = array( 'a/a.php', 'b/b.php' );
+blueworx_auto_update_forget_plugin( 'a/a.php', true );
+check( 'once it exists, a delete takes the plugin off it', $GLOBALS['site_options']['blueworx_auto_update_seen_plugins'], array( 'b/b.php' ) );
+blueworx_auto_update_forget_plugin( 'b/b.php', false );
+check( 'a delete that failed changes nothing', $GLOBALS['site_options']['blueworx_auto_update_seen_plugins'], array( 'b/b.php' ) );
 
 finish();

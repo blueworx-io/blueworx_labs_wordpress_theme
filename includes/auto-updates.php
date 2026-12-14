@@ -178,6 +178,26 @@ function blueworx_auto_update_forget( $seen, $name ) {
 }
 
 /**
+ * Takes a deleted plugin or theme off the saved seen list.
+ *
+ * Does nothing while that list has never been written. Writing it here would
+ * make the first look at the site think it had been made already, and the
+ * site's own auto-update choices would be switched on over.
+ *
+ * @param string $kind    'plugins' or 'themes'.
+ * @param string $name    The plugin file or theme folder.
+ * @param bool   $deleted Whether the delete worked.
+ * @return void
+ */
+function blueworx_auto_update_forget_in( $kind, $name, $deleted ) {
+	$seen = get_site_option( 'blueworx_auto_update_seen_' . $kind, false );
+
+	if ( $deleted && is_array( $seen ) ) {
+		update_site_option( 'blueworx_auto_update_seen_' . $kind, blueworx_auto_update_forget( $seen, $name ) );
+	}
+}
+
+/**
  * Forgets a deleted plugin.
  *
  * @param string $plugin_file Plugin file, e.g. "folder/file.php".
@@ -185,9 +205,7 @@ function blueworx_auto_update_forget( $seen, $name ) {
  * @return void
  */
 function blueworx_auto_update_forget_plugin( $plugin_file, $deleted ) {
-	if ( $deleted ) {
-		update_site_option( 'blueworx_auto_update_seen_plugins', blueworx_auto_update_forget( get_site_option( 'blueworx_auto_update_seen_plugins', array() ), $plugin_file ) );
-	}
+	blueworx_auto_update_forget_in( 'plugins', $plugin_file, $deleted );
 }
 add_action( 'deleted_plugin', 'blueworx_auto_update_forget_plugin', 10, 2 );
 
@@ -199,8 +217,6 @@ add_action( 'deleted_plugin', 'blueworx_auto_update_forget_plugin', 10, 2 );
  * @return void
  */
 function blueworx_auto_update_forget_theme( $stylesheet, $deleted ) {
-	if ( $deleted ) {
-		update_site_option( 'blueworx_auto_update_seen_themes', blueworx_auto_update_forget( get_site_option( 'blueworx_auto_update_seen_themes', array() ), $stylesheet ) );
-	}
+	blueworx_auto_update_forget_in( 'themes', $stylesheet, $deleted );
 }
 add_action( 'deleted_theme', 'blueworx_auto_update_forget_theme', 10, 2 );
