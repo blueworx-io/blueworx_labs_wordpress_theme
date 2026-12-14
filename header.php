@@ -2,9 +2,9 @@
 /**
  * The top of every public page: the document's head, then the site header.
  *
- * The header itself is drawn by includes/frame.php, and only with Site styles
- * on; otherwise this is the bare document the theme always drew, so a site
- * that has not chosen the theme's look sees no change.
+ * The header is built in Spectra Blocks Pro's header builder, which prints it on
+ * wp_body_open. The skip link goes out first on that same hook, with Site styles
+ * on (see includes/frame.php). This file only opens the document.
  *
  * @package BlueWorxLabs
  */
@@ -21,9 +21,6 @@ if ( ! defined( 'ABSPATH' ) ) {
 <?php wp_head(); ?>
 </head>
 <body <?php body_class(); ?>>
+<?php blueworx_frame_arm_skip_link(); ?>
 <?php wp_body_open(); ?>
-<?php if ( blueworx_frame_enabled() ) : ?>
-<a class="blueworx-skip" href="#content"><?php esc_html_e( 'Skip to content', 'blueworx-labs-wordpress' ); ?></a>
-<?php endif; ?>
-<?php blueworx_frame_header(); ?>
 <main id="content" class="blueworx-main">

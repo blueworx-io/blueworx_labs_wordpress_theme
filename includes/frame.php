@@ -1,17 +1,20 @@
 <?php
 /**
- * The page frame: the header and footer around every public page.
+ * The page frame: what the theme still draws around every public page.
  *
- * One header, one footer, on every page the theme draws, so a site looks like
- * one site whether the page is a plain WordPress page, a blog post or a page a
- * plugin fills. The header carries the brand, the primary menu and up to a
- * couple of actions; the footer the brand again, a second menu, the social
- * links from the Design screen, the legal pages and the copyright line.
+ * The header is not drawn here any more. Headers are built in Spectra Pro's
+ * header builder, from blocks, and the theme only creates its own layouts
+ * there (includes/spectra-headers.php). The footer is one shared (synced)
+ * block section, built once in the block editor and shown on every page
+ * (includes/shared-footer.php). What stays here is what both lean on: the
+ * switch that says whether the frame belongs on this request, the skip link's
+ * styles, the small pure helpers that build the footer's dynamic parts, and the
+ * list of pages a site with no menu yet shows.
  *
  * Drawn only with the Site styles switch on, for the same reason the base
  * styles are: a site that had the theme before this existed must not grow a
- * header the day it updates. New sites start with it on. A plugin that draws
- * its own chrome, the way Clubhouse does, says so through the
+ * header or footer the day it updates. New sites start with it on. A plugin
+ * that draws its own chrome, the way Clubhouse does, says so through the
  * blueworx_site_frame filter and the frame steps aside.
  *
  * Every piece of markup is built by a pure function that takes what it draws
@@ -28,8 +31,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-/** The width below which the menu folds into the drawer. Mirrored in frame.css. */
-define( 'BLUEWORX_FRAME_PHONE_WIDTH', 900 );
+/** The class that marks a page-list block as an automatic menu. */
+define( 'BLUEWORX_AUTO_MENU_CLASS', 'blueworx-auto-pages' );
 
 /**
  * Escapes text for HTML, decoding first so escaping twice changes nothing.
@@ -42,6 +45,31 @@ define( 'BLUEWORX_FRAME_PHONE_WIDTH', 900 );
  */
 function blueworx_frame_e( $value ) {
 	return htmlspecialchars( html_entity_decode( (string) $value, ENT_QUOTES | ENT_HTML5, 'UTF-8' ), ENT_QUOTES, 'UTF-8' );
+}
+
+/**
+ * Whether a plugin that draws its own header and footer leaves the frame on.
+ *
+ * Clubhouse's chrome is recognised directly, because that plugin predates the
+ * filter; any other plugin says so through blueworx_site_frame.
+ *
+ * @return bool
+ */
+function blueworx_frame_plugin_allows() {
+	$enabled = true;
+
+	if ( class_exists( 'Blueworx_Clubhouse_External_Chrome' ) && is_callable( array( 'Blueworx_Clubhouse_External_Chrome', 'applies' ) ) && Blueworx_Clubhouse_External_Chrome::applies() ) {
+		$enabled = false;
+	}
+
+	/**
+	 * Whether the theme draws its footer, and its skip link, on this request.
+	 *
+	 * A plugin that renders a complete page of its own returns false.
+	 *
+	 * @param bool $enabled True to draw the frame.
+	 */
+	return (bool) apply_filters( 'blueworx_site_frame', $enabled );
 }
 
 /**
@@ -58,141 +86,249 @@ function blueworx_frame_enabled() {
 		return false;
 	}
 
-	$enabled = true;
-
-	if ( class_exists( 'Blueworx_Clubhouse_External_Chrome' ) && is_callable( array( 'Blueworx_Clubhouse_External_Chrome', 'applies' ) ) && Blueworx_Clubhouse_External_Chrome::applies() ) {
-		$enabled = false;
-	}
-
-	/**
-	 * Whether the theme draws its header and footer on this request.
-	 *
-	 * A plugin that renders a complete page of its own returns false.
-	 *
-	 * @param bool $enabled True to draw the frame.
-	 */
-	return (bool) apply_filters( 'blueworx_site_frame', $enabled );
+	return blueworx_frame_plugin_allows();
 }
 
 /**
- * Which layout the header or the footer uses, from the Design screen.
+ * Prints the skip link, first thing in the body.
  *
- * @param string $part 'header' or 'footer'.
- * @return string 'standard', or the layout's name: 'bold' for the header,
- *                'logo' for the footer.
- */
-function blueworx_frame_layout( $part ) {
-	$settings = function_exists( 'blueworx_design_settings' ) ? blueworx_design_settings() : array();
-	$layout   = isset( $settings[ $part ] ) && is_string( $settings[ $part ] ) ? $settings[ $part ] : 'standard';
-
-	/**
-	 * Filters the layout of the header or the footer on this request.
-	 *
-	 * @param string $layout The layout's name.
-	 * @param string $part   'header' or 'footer'.
-	 */
-	return (string) apply_filters( 'blueworx_frame_layout', $layout, $part );
-}
-
-/**
- * Whether the header sits see-through over the page's top photo.
- *
- * Only the bold header does this. The Design screen turns it on for the home
- * page; a plugin that knows which of its pages open with a photo says so for
- * those through the filter.
- *
- * @return bool
- */
-function blueworx_frame_header_over_photo() {
-	if ( 'bold' !== blueworx_frame_layout( 'header' ) ) {
-		return false;
-	}
-
-	$settings = function_exists( 'blueworx_design_settings' ) ? blueworx_design_settings() : array();
-	$over     = isset( $settings['header_photo'] ) && 'home' === $settings['header_photo'] && is_front_page();
-
-	/**
-	 * Filters whether the header sits over the page's top photo.
-	 *
-	 * @param bool $over True for a see-through header with light text.
-	 */
-	return (bool) apply_filters( 'blueworx_header_over_photo', $over );
-}
-
-/**
- * The header element's classes. Pure.
- *
- * @param string $layout     The header layout.
- * @param bool   $over_photo Whether it sits over the top photo.
- * @return string
- */
-function blueworx_frame_header_classes( $layout, $over_photo ) {
-	if ( 'bold' !== $layout ) {
-		return 'blueworx-header';
-	}
-
-	return 'blueworx-header blueworx-header--bold' . ( $over_photo ? ' blueworx-header--photo' : '' );
-}
-
-/**
- * Adds a menu item's description inside its link. Pure.
- *
- * Inside the link, so the whole block in the drop-down is one target.
- *
- * @param string $item_output The item's markup.
- * @param string $description The description.
- * @return string
- */
-function blueworx_frame_described_link( $item_output, $description ) {
-	$description = trim( (string) $description );
-	$end         = strrpos( (string) $item_output, '</a>' );
-
-	if ( '' === $description || false === $end ) {
-		return (string) $item_output;
-	}
-
-	return substr( $item_output, 0, $end ) . '<span class="blueworx-nav__desc">' . blueworx_frame_e( $description ) . '</span>' . substr( $item_output, $end );
-}
-
-/**
- * Shows menu descriptions in the bold header's drop-downs.
- *
- * WordPress keeps a description on every menu item but prints none. Only
- * sub-menu items of the header menu get one, and only in the bold header, so
- * a site on the standard header sees no change.
- *
- * @param string   $item_output The item's markup.
- * @param WP_Post  $item        The menu item.
- * @param int      $depth       How deep the item sits; 0 is the top row.
- * @param stdClass $args        The menu's arguments.
- * @return string
- */
-function blueworx_frame_menu_description( $item_output, $item, $depth, $args ) {
-	if ( $depth < 1 || ! isset( $args->theme_location ) || 'primary' !== $args->theme_location || 'bold' !== blueworx_frame_layout( 'header' ) ) {
-		return $item_output;
-	}
-
-	return blueworx_frame_described_link( $item_output, isset( $item->description ) ? $item->description : '' );
-}
-add_filter( 'walker_nav_menu_start_el', 'blueworx_frame_menu_description', 10, 4 );
-
-/**
- * Registers the two menu locations.
+ * Early on wp_body_open, after the tracking code's noscript fallback (which
+ * Google wants straight after the body opens) and before a Spectra header that
+ * prints there at the normal priority: a keyboard visitor reaches it before the
+ * menu.
  *
  * @return void
  */
-function blueworx_frame_register_menus() {
-	register_nav_menus(
-		array(
-			'primary' => __( 'Header menu', 'blueworx-labs-wordpress' ),
-			'footer'  => __( 'Footer menu', 'blueworx-labs-wordpress' ),
+function blueworx_frame_skip_link() {
+	// Only on the theme's own pages (header.php arms it): the store's pages and
+	// the others that call wp_body_open have no #content to skip to.
+	if ( ! empty( $GLOBALS['blueworx_frame_skip_armed'] ) && blueworx_frame_enabled() ) {
+		echo '<a class="blueworx-skip" href="#content">' . esc_html__( 'Skip to content', 'blueworx-labs-wordpress' ) . '</a>' . "\n";
+	}
+}
+add_action( 'wp_body_open', 'blueworx_frame_skip_link', -5 );
+
+/**
+ * Says this page is drawn by the theme's header.php, so it gets the skip link.
+ *
+ * @return void
+ */
+function blueworx_frame_arm_skip_link() {
+	$GLOBALS['blueworx_frame_skip_armed'] = true;
+}
+
+/**
+ * The ids of the pages an automatic menu never offers: the front page and the
+ * store's own pages (checkout, the thank-you page, the dashboard), which are
+ * places a visitor is sent, not places to browse to.
+ *
+ * @return int[]
+ */
+function blueworx_frame_excluded_page_ids() {
+	$ids = array( (int) get_option( 'page_on_front', 0 ) );
+
+	if ( function_exists( 'blueworx_store_pages' ) && function_exists( 'blueworx_store_page_id' ) ) {
+		foreach ( array_keys( blueworx_store_pages() ) as $key ) {
+			$ids[] = (int) blueworx_store_page_id( $key );
+		}
+	}
+
+	return array_values( array_filter( $ids ) );
+}
+
+/**
+ * Takes the excluded pages out of a list of pages. Pure.
+ *
+ * @param array $pages    Page objects.
+ * @param int[] $excluded Ids to drop.
+ * @return array
+ */
+function blueworx_frame_without_pages( $pages, $excluded ) {
+	return array_values(
+		array_filter(
+			(array) $pages,
+			static function ( $page ) use ( $excluded ) {
+				return ! is_object( $page ) || ! in_array( (int) $page->ID, $excluded, true );
+			}
 		)
 	);
 }
-add_action( 'after_setup_theme', 'blueworx_frame_register_menus' );
 
 /**
- * Loads the frame's stylesheet and the small script behind the phone menu.
+ * Filters get_pages() while an automatic menu is drawn.
+ *
+ * @param array $pages The pages.
+ * @return array
+ */
+function blueworx_frame_auto_menu_pages( $pages ) {
+	return blueworx_frame_without_pages( $pages, blueworx_frame_excluded_page_ids() );
+}
+
+/**
+ * Whether a block is an automatic menu: a page list the theme marked, or the
+ * navigation that holds one. Pure.
+ *
+ * The navigation counts too: it asks for the pages more than once while it
+ * draws, so the exclusion has to cover the whole navigation, not just the list.
+ *
+ * @param array $block A parsed block.
+ * @return bool
+ */
+function blueworx_frame_is_auto_menu( $block ) {
+	if ( ! is_array( $block ) || empty( $block['blockName'] ) ) {
+		return false;
+	}
+
+	if ( 'core/page-list' === $block['blockName'] ) {
+		return isset( $block['attrs']['className'] ) && false !== strpos( (string) $block['attrs']['className'], BLUEWORX_AUTO_MENU_CLASS );
+	}
+
+	if ( 'core/navigation' === $block['blockName'] ) {
+		foreach ( (array) ( $block['innerBlocks'] ?? array() ) as $inner ) {
+			if ( blueworx_frame_is_auto_menu( $inner ) ) {
+				return true;
+			}
+		}
+	}
+
+	return false;
+}
+
+/**
+ * Starts hiding the excluded pages when an automatic menu begins drawing.
+ *
+ * Hooked on pre_render_block, which every block passes through as it starts to
+ * draw, including the blocks a navigation draws itself.
+ *
+ * @param string|null $pre          The pre-rendered content, which this leaves alone.
+ * @param array       $parsed_block The block about to be drawn.
+ * @return string|null
+ */
+function blueworx_frame_auto_menu_start( $pre, $parsed_block ) {
+	if ( blueworx_frame_is_auto_menu( $parsed_block ) ) {
+		// Counted: a list inside a navigation ends before the navigation does.
+		$GLOBALS['blueworx_frame_auto_menus'] = (int) ( $GLOBALS['blueworx_frame_auto_menus'] ?? 0 ) + 1;
+		add_filter( 'get_pages', 'blueworx_frame_auto_menu_pages' );
+	}
+
+	return $pre;
+}
+add_filter( 'pre_render_block', 'blueworx_frame_auto_menu_start', 10, 2 );
+
+/**
+ * Stops hiding them when that block has been drawn.
+ *
+ * @param string $content The block's markup.
+ * @param array  $block   The block.
+ * @return string
+ */
+function blueworx_frame_auto_menu_end( $content, $block ) {
+	if ( blueworx_frame_is_auto_menu( $block ) ) {
+		$GLOBALS['blueworx_frame_auto_menus'] = max( 0, (int) ( $GLOBALS['blueworx_frame_auto_menus'] ?? 0 ) - 1 );
+
+		if ( 0 === $GLOBALS['blueworx_frame_auto_menus'] ) {
+			remove_filter( 'get_pages', 'blueworx_frame_auto_menu_pages' );
+		}
+	}
+
+	return $content;
+}
+add_filter( 'render_block', 'blueworx_frame_auto_menu_end', 10, 2 );
+
+/**
+ * Takes a one-request lock, so only one request does a first-time job.
+ *
+ * A row in the options table, inserted directly: the table's unique option name
+ * makes the insert fail for every request but the first, which add_option()'s
+ * check-then-write does not. The row holds a token of this request's own, and
+ * only a delete that names that token lets go, so a request can never remove a
+ * lock another request has taken. A lock older than two minutes belonged to a
+ * request that died, and is taken over the same way: removed by its own token,
+ * so two requests taking over the same dead lock cannot both succeed.
+ *
+ * @param string $name Lock name (an option name).
+ * @return string The token to give blueworx_install_unlock(), or '' when another request holds the lock.
+ */
+function blueworx_install_lock( $name ) {
+	global $wpdb;
+
+	$token = time() . ':' . wp_generate_password( 12, false );
+
+	for ( $try = 0; $try < 2; $try++ ) {
+		$suppress = $wpdb->suppress_errors( true );
+		$taken    = $wpdb->insert( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- A lock is a row of its own, written to the database directly.
+			$wpdb->options,
+			array(
+				'option_name'  => $name,
+				'option_value' => $token,
+				'autoload'     => 'no',
+			),
+			array( '%s', '%s', '%s' )
+		);
+		$wpdb->suppress_errors( $suppress );
+
+		if ( 1 === (int) $taken ) {
+			return $token;
+		}
+
+		$held = (string) $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", $name ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- A lock must be read from the database itself, never a cache.
+
+		// Held by a live request, or gone in the moment between the two queries: try again once, then give up.
+		if ( '' !== $held && (int) $held >= time() - 120 ) {
+			return '';
+		}
+
+		if ( '' !== $held ) {
+			blueworx_install_unlock( $name, $held );
+		}
+	}
+
+	return '';
+}
+
+/**
+ * Lets go of a lock, if it is still the one with this token.
+ *
+ * @param string $name  Lock name.
+ * @param string $token What blueworx_install_lock() returned.
+ * @return void
+ */
+function blueworx_install_unlock( $name, $token ) {
+	global $wpdb;
+
+	// Pairs with the insert in blueworx_install_lock().
+	// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+	$wpdb->delete(
+		$wpdb->options,
+		array(
+			'option_name'  => $name,
+			'option_value' => $token,
+		),
+		array( '%s', '%s' )
+	);
+	// phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+}
+
+/**
+ * Reads an option from the database, never from a cache.
+ *
+ * For the moment after taking a lock, when another request may have just
+ * written what this one is about to make.
+ *
+ * @param string $name     Option name.
+ * @param mixed  $fallback Value when there is none.
+ * @return mixed
+ */
+function blueworx_option_fresh( $name, $fallback = false ) {
+	wp_cache_delete( $name, 'options' );
+	wp_cache_delete( 'alloptions', 'options' );
+	wp_cache_delete( 'notoptions', 'options' );
+
+	return get_option( $name, $fallback );
+}
+
+/**
+ * Loads the frame's stylesheet: the footer, the header layouts and the pages.
  *
  * After the design system's own enqueue at 5, which the stylesheet depends on.
  *
@@ -204,7 +340,6 @@ function blueworx_frame_enqueue() {
 	}
 
 	wp_enqueue_style( 'blueworx-frame', BLUEWORX_LABS_URL . 'assets/css/frame.css', array( 'blueworx-design' ), blueworx_get_admin_asset_version( 'assets/css/frame.css' ) );
-	wp_enqueue_script( 'blueworx-frame', BLUEWORX_LABS_URL . 'assets/js/frame.js', array(), blueworx_get_admin_asset_version( 'assets/js/frame.js' ), true );
 }
 add_action( 'wp_enqueue_scripts', 'blueworx_frame_enqueue', 6 );
 
@@ -217,32 +352,11 @@ add_action( 'wp_enqueue_scripts', 'blueworx_frame_enqueue', 6 );
 function blueworx_frame_body_class( $classes ) {
 	if ( blueworx_frame_enabled() ) {
 		$classes[] = 'blueworx-frame';
-
-		// So a page's opening section can tell the header is laid over it.
-		if ( blueworx_frame_header_over_photo() ) {
-			$classes[] = 'blueworx-header-over-photo';
-		}
 	}
 
 	return $classes;
 }
 add_filter( 'body_class', 'blueworx_frame_body_class' );
-
-/**
- * Drops WordPress's per-item ids from the theme's menus.
- *
- * The header menu is drawn twice, once in the bar and once in the phone
- * drawer, and an id may only appear once in a document.
- *
- * @param string   $id   The id WordPress would print.
- * @param WP_Post  $item The menu item.
- * @param stdClass $args The menu's arguments.
- * @return string
- */
-function blueworx_frame_menu_item_id( $id, $item, $args ) {
-	return isset( $args->theme_location ) && in_array( $args->theme_location, array( 'primary', 'footer' ), true ) ? '' : $id;
-}
-add_filter( 'nav_menu_item_id', 'blueworx_frame_menu_item_id', 10, 3 );
 
 /**
  * The brand: the site's logo when it has one, its name when it has not.
@@ -267,27 +381,6 @@ function blueworx_frame_brand_html( $name, $logo_url, $home_url ) {
 }
 
 /**
- * The site's logo for the header, or '' when none is set.
- *
- * The custom logo WordPress keeps, which the Design screen also shows as the
- * site's main logo. The site icon is not used here: it is a square mark made
- * for a browser tab, and the header has room for the full logo.
- *
- * @return string
- */
-function blueworx_frame_logo_url() {
-	$logo_id = (int) get_theme_mod( 'custom_logo', 0 );
-
-	if ( $logo_id <= 0 ) {
-		return '';
-	}
-
-	$url = wp_get_attachment_image_url( $logo_id, 'medium' );
-
-	return is_string( $url ) ? trim( $url ) : '';
-}
-
-/**
  * The logo for dark backgrounds, from the Design screen, or '' when none is set.
  *
  * @param string $size Image size: the big logo footer wants it full size.
@@ -304,41 +397,6 @@ function blueworx_frame_dark_logo_url( $size = 'medium' ) {
 	$url = wp_get_attachment_image_url( $logo_id, $size );
 
 	return is_string( $url ) ? trim( $url ) : '';
-}
-
-/**
- * A menu, as a list of links.
- *
- * Nested lists for sub-menus, with the classes WordPress gives them, so the
- * same markup serves the bar, the drawer and the footer.
- *
- * @param string $location   Menu location.
- * @param string $list_class      Class for the list.
- * @param string $aria_label What the nav is for.
- * @return string
- */
-function blueworx_frame_menu_html( $location, $list_class, $aria_label ) {
-	$menu = wp_nav_menu(
-		array(
-			'theme_location' => $location,
-			'container'      => false,
-			'menu_class'     => $list_class,
-			'items_wrap'     => '<ul class="%2$s">%3$s</ul>',
-			'fallback_cb'    => false,
-			'echo'           => false,
-			'depth'          => 'footer' === $location ? 1 : 2,
-		)
-	);
-
-	if ( ! is_string( $menu ) || '' === trim( $menu ) ) {
-		$menu = blueworx_frame_pages_html( blueworx_frame_fallback_pages(), $list_class );
-	}
-
-	if ( '' === $menu ) {
-		return '';
-	}
-
-	return '<nav class="blueworx-nav" aria-label="' . blueworx_frame_e( $aria_label ) . '">' . $menu . '</nav>';
 }
 
 /**
@@ -363,22 +421,14 @@ function blueworx_frame_fallback_pages() {
 		return array();
 	}
 
-	$front = (int) get_option( 'page_on_front', 0 );
-	$store = array();
-
-	if ( function_exists( 'blueworx_store_pages' ) && function_exists( 'blueworx_store_page_id' ) ) {
-		foreach ( array_keys( blueworx_store_pages() ) as $key ) {
-			$store[] = (int) blueworx_store_page_id( $key );
-		}
-	}
-
-	$current = (int) get_queried_object_id();
-	$out     = array();
+	$excluded = blueworx_frame_excluded_page_ids();
+	$current  = (int) get_queried_object_id();
+	$out      = array();
 
 	foreach ( $pages as $page ) {
 		$id = (int) $page->ID;
 
-		if ( $id === $front || in_array( $id, $store, true ) ) {
+		if ( in_array( $id, $excluded, true ) ) {
 			continue;
 		}
 
@@ -393,37 +443,12 @@ function blueworx_frame_fallback_pages() {
 }
 
 /**
- * A list of pages as menu markup, with the classes a real menu gets.
- *
- * @param array<int,array{label:string,href:string,current?:bool}> $pages Pages.
- * @param string                                                   $list_class Class for the list.
- * @return string '' when there are no pages.
- */
-function blueworx_frame_pages_html( $pages, $list_class ) {
-	$items = '';
-
-	foreach ( (array) $pages as $page ) {
-		$label = trim( (string) ( $page['label'] ?? '' ) );
-		$href  = trim( (string) ( $page['href'] ?? '' ) );
-
-		if ( '' === $label || '' === $href ) {
-			continue;
-		}
-
-		$current = ! empty( $page['current'] );
-		$items  .= '<li class="menu-item' . ( $current ? ' current-menu-item' : '' ) . '">'
-			. '<a href="' . blueworx_frame_e( $href ) . '"' . ( $current ? ' aria-current="page"' : '' ) . '>'
-			. blueworx_frame_e( $label ) . '</a></li>';
-	}
-
-	return '' === $items ? '' : '<ul class="' . blueworx_frame_e( $list_class ) . '">' . $items . '</ul>';
-}
-
-/**
  * The header's actions: a button or two at the right of the bar.
  *
  * The theme offers one of its own, a link to the member area on a site with
- * a shop; a plugin adds more through the filter, or takes that one away.
+ * a shop; a plugin adds more through the filter, or takes that one away. The
+ * header layouts print them through the [blueworx_header_actions] shortcode,
+ * so they follow the visitor: Sign in, then My account.
  *
  * @return array<int,array{label:string,href:string,variant:string}>
  */
@@ -456,7 +481,7 @@ function blueworx_frame_actions() {
  * The actions as buttons.
  *
  * @param array<int,array{label:string,href:string,variant?:string}> $actions Actions.
- * @param string                                                     $extra   Extra class on each button, e.g. for the drawer.
+ * @param string                                                     $extra   Extra class on each button.
  * @return string
  */
 function blueworx_frame_actions_html( $actions, $extra = '' ) {
@@ -476,41 +501,6 @@ function blueworx_frame_actions_html( $actions, $extra = '' ) {
 	}
 
 	return $out;
-}
-
-/**
- * The header, as markup.
- *
- * Pure: the brand, the menu and the actions arrive built.
- *
- * On a phone the menu and the actions move into a drawer under a menu button.
- * The drawer is a details element, so it opens with no script at all; the
- * script only closes it when the visitor taps elsewhere or presses Escape.
- *
- * @param string $brand   From blueworx_frame_brand_html().
- * @param string $menu    From blueworx_frame_menu_html(), or ''.
- * @param string $actions From blueworx_frame_actions_html(), for the bar.
- * @param string $drawer  The same actions for the drawer, or ''.
- * @param string $classes From blueworx_frame_header_classes().
- * @return string
- */
-function blueworx_frame_header_html( $brand, $menu, $actions, $drawer = '', $classes = 'blueworx-header' ) {
-	$drawer_body = $drawer . $menu;
-
-	$out = '<header class="' . blueworx_frame_e( $classes ) . '"><div class="blueworx-header__inner">'
-		. $brand
-		. '<div class="blueworx-header__nav">' . $menu . '</div>'
-		. '<div class="blueworx-header__actions">' . $actions;
-
-	if ( '' !== trim( $drawer_body ) ) {
-		$out .= '<details class="blueworx-menu">'
-			. '<summary class="blueworx-menu__button" aria-label="' . blueworx_frame_e( __( 'Menu', 'blueworx-labs-wordpress' ) ) . '">'
-			. '<span class="blueworx-menu__bars" aria-hidden="true"></span></summary>'
-			. '<div class="blueworx-menu__drawer">' . $drawer_body . '</div>'
-			. '</details>';
-	}
-
-	return $out . '</div></div></header>';
 }
 
 /**
@@ -616,209 +606,6 @@ function blueworx_frame_links_html( $links, $list_class ) {
 	}
 
 	return $out;
-}
-
-/**
- * The footer, as markup. Pure.
- *
- * Every part is drawn only when there is something to draw: an empty nav
- * announces a landmark holding nothing, which is worse than no nav.
- *
- * @param array<string,mixed> $args brand, tagline, menu, social (links), legal (links), copyright.
- * @return string
- */
-function blueworx_frame_footer_html( $args ) {
-	$brand     = (string) ( $args['brand'] ?? '' );
-	$tagline   = trim( (string) ( $args['tagline'] ?? '' ) );
-	$menu      = (string) ( $args['menu'] ?? '' );
-	$social    = blueworx_frame_links_html( $args['social'] ?? array(), 'blueworx-footer__social-link' );
-	$legal     = blueworx_frame_links_html( $args['legal'] ?? array(), 'blueworx-footer__legal-link' );
-	$copyright = trim( (string) ( $args['copyright'] ?? '' ) );
-
-	$out = '<footer class="blueworx-footer"><div class="blueworx-footer__inner">'
-		. '<div class="blueworx-footer__brand">' . $brand;
-
-	if ( '' !== $tagline ) {
-		$out .= '<p class="blueworx-footer__tagline">' . blueworx_frame_e( $tagline ) . '</p>';
-	}
-
-	if ( '' !== $social ) {
-		$out .= '<nav class="blueworx-footer__social" aria-label="' . blueworx_frame_e( __( 'Social links', 'blueworx-labs-wordpress' ) ) . '">' . $social . '</nav>';
-	}
-
-	$out .= '</div>';
-
-	if ( '' !== trim( $menu ) ) {
-		$out .= '<div class="blueworx-footer__menu">' . $menu . '</div>';
-	}
-
-	$out .= '</div>';
-
-	if ( '' !== $copyright || '' !== $legal ) {
-		$out .= '<div class="blueworx-footer__bottom">';
-
-		if ( '' !== $copyright ) {
-			$out .= '<span class="blueworx-footer__copyright">' . blueworx_frame_e( $copyright ) . '</span>';
-		}
-
-		if ( '' !== $legal ) {
-			$out .= '<nav class="blueworx-footer__legal" aria-label="' . blueworx_frame_e( __( 'Legal', 'blueworx-labs-wordpress' ) ) . '">' . $legal . '</nav>';
-		}
-
-		$out .= '</div>';
-	}
-
-	return $out . '</footer>';
-}
-
-/**
- * Who built the site, credited in the big logo footer.
- *
- * @return array{label?:string,href?:string} Empty for no credit.
- */
-function blueworx_frame_credit() {
-	/**
-	 * Filters the credit in the big logo footer.
-	 *
-	 * @param array $credit A label and an href; an empty array for none.
-	 */
-	return (array) apply_filters(
-		'blueworx_footer_credit',
-		array(
-			'label' => __( 'Website by BlueWorx', 'blueworx-labs-wordpress' ),
-			'href'  => 'https://blueworx.io/',
-		)
-	);
-}
-
-/**
- * The big logo footer, as markup. Pure.
- *
- * A dark band with the logo large in the middle, then one line under a rule:
- * the copyright on the left, the legal pages and the credit on the right.
- *
- * @param array<string,mixed> $args brand, copyright, legal (links), credit (one link).
- * @return string
- */
-function blueworx_frame_footer_logo_html( $args ) {
-	$brand     = (string) ( $args['brand'] ?? '' );
-	$copyright = trim( (string) ( $args['copyright'] ?? '' ) );
-	$legal     = blueworx_frame_links_html( $args['legal'] ?? array(), 'blueworx-footer__legal-link' );
-	$credit    = ! empty( $args['credit'] ) && is_array( $args['credit'] ) ? blueworx_frame_links_html( array( $args['credit'] ), 'blueworx-footer__credit' ) : '';
-
-	$out = '<footer class="blueworx-footer blueworx-footer--logo"><div class="blueworx-footer__inner">';
-
-	if ( '' !== $brand ) {
-		$out .= '<div class="blueworx-footer__logo">' . $brand . '</div>';
-	}
-
-	if ( '' !== $copyright || '' !== $legal || '' !== $credit ) {
-		$out .= '<div class="blueworx-footer__row">';
-
-		if ( '' !== $copyright ) {
-			$out .= '<span class="blueworx-footer__copyright">' . blueworx_frame_e( $copyright ) . '</span>';
-		}
-
-		if ( '' !== $legal || '' !== $credit ) {
-			$out .= '<div class="blueworx-footer__end">';
-
-			if ( '' !== $legal ) {
-				$out .= '<nav class="blueworx-footer__legal" aria-label="' . blueworx_frame_e( __( 'Legal', 'blueworx-labs-wordpress' ) ) . '">' . $legal . '</nav>';
-			}
-
-			$out .= $credit . '</div>';
-		}
-
-		$out .= '</div>';
-	}
-
-	return $out . '</div></footer>';
-}
-
-/**
- * Prints the header. Nothing at all when the frame is off.
- *
- * @return void
- */
-function blueworx_frame_header() {
-	if ( ! blueworx_frame_enabled() ) {
-		return;
-	}
-
-	/**
-	 * Fires before the theme's header. For a banner above it.
-	 */
-	do_action( 'blueworx_header_before' );
-
-	$over_photo = blueworx_frame_header_over_photo();
-
-	// Over a photo the light logo reads; the main one is made for light backgrounds.
-	$logo = $over_photo ? blueworx_frame_dark_logo_url() : '';
-	$logo = '' !== $logo ? $logo : blueworx_frame_logo_url();
-
-	$brand   = blueworx_frame_brand_html( get_bloginfo( 'name' ), $logo, home_url( '/' ) );
-	$menu    = blueworx_frame_menu_html( 'primary', 'blueworx-nav__list', __( 'Primary', 'blueworx-labs-wordpress' ) );
-	$actions = blueworx_frame_actions();
-	$classes = blueworx_frame_header_classes( blueworx_frame_layout( 'header' ), $over_photo );
-
-	echo blueworx_frame_header_html( $brand, $menu, blueworx_frame_actions_html( $actions ), blueworx_frame_actions_html( $actions, 'blueworx-menu__action' ), $classes ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built from escaped parts above.
-
-	/**
-	 * Fires after the theme's header, before the page's content.
-	 */
-	do_action( 'blueworx_header_after' );
-}
-
-/**
- * Prints the footer. Nothing at all when the frame is off.
- *
- * @return void
- */
-function blueworx_frame_footer() {
-	if ( ! blueworx_frame_enabled() ) {
-		return;
-	}
-
-	/**
-	 * Fires before the theme's footer, after the page's content.
-	 */
-	do_action( 'blueworx_footer_before' );
-
-	if ( 'logo' === blueworx_frame_layout( 'footer' ) ) {
-		echo blueworx_frame_footer_logo_html( // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built from escaped parts.
-			array(
-				'brand'     => blueworx_frame_brand_html( get_bloginfo( 'name' ), blueworx_frame_dark_logo_url( 'full' ), home_url( '/' ) ),
-				/* translators: %s: the copyright, e.g. "© 2026 Site name". */
-				'copyright' => sprintf( __( '%s. All rights reserved.', 'blueworx-labs-wordpress' ), blueworx_frame_copyright( (int) current_time( 'Y' ), get_bloginfo( 'name' ) ) ),
-				'legal'     => blueworx_frame_legal_links(),
-				'credit'    => blueworx_frame_credit(),
-			)
-		);
-
-		/** This action is documented below. */
-		do_action( 'blueworx_footer_after' );
-
-		return;
-	}
-
-	$settings = function_exists( 'blueworx_design_settings' ) ? blueworx_design_settings() : array();
-	$labels   = function_exists( 'blueworx_design_social_networks' ) ? blueworx_design_social_networks() : array();
-
-	echo blueworx_frame_footer_html( // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built from escaped parts.
-		array(
-			'brand'     => blueworx_frame_brand_html( get_bloginfo( 'name' ), '', home_url( '/' ) ),
-			'tagline'   => get_bloginfo( 'description' ),
-			'menu'      => blueworx_frame_menu_html( 'footer', 'blueworx-footer__list', __( 'Footer', 'blueworx-labs-wordpress' ) ),
-			'social'    => blueworx_frame_social_links( isset( $settings['social'] ) ? (array) $settings['social'] : array(), $labels ),
-			'legal'     => blueworx_frame_legal_links(),
-			'copyright' => blueworx_frame_copyright( (int) current_time( 'Y' ), get_bloginfo( 'name' ) ),
-		)
-	);
-
-	/**
-	 * Fires after the theme's footer.
-	 */
-	do_action( 'blueworx_footer_after' );
 }
 
 /**

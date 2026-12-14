@@ -26,6 +26,7 @@ const WP_ROOT = join(REPO, '.wp-test', 'wp');
 const WP_LOAD = join(WP_ROOT, 'wp-load.php');
 const MU_PLUGINS = join(WP_ROOT, 'wp-content', 'mu-plugins');
 const TEST_HOOKS = join(MU_PLUGINS, 'blueworx-store-test-hooks.php');
+const TEST_SPECTRA = join(MU_PLUGINS, 'blueworx-fake-spectra-headers.php');
 const TEST_PLUGIN = join(WP_ROOT, 'wp-content', 'plugins', 'blueworx-test-plugin', 'blueworx-test-plugin.php');
 
 /**
@@ -267,6 +268,49 @@ add_action( 'admin_enqueue_scripts', static function () {
 } );
 `;
 
+/**
+ * A stand-in for Spectra Blocks Pro's header builder: the spectra_header post
+ * type, and a callback on wp_body_open that prints the default header (the post
+ * flagged _spectra_header_is_default), the way the real plugin does. It prints
+ * only when the address asks (?bw_fake_spectra=1), so no other spec sees it, and
+ * ?bw_frame_off=1 switches the theme's frame off the way a plugin with a page
+ * of its own does. Test fixture only.
+ */
+const TEST_SPECTRA_PHP = `<?php
+/**
+ * Plugin Name: BlueWorx fake Spectra headers
+ * Description: Stands in for Spectra Blocks Pro's header builder. Test fixture only.
+ */
+namespace SpectraBlocksPro\\Extensions {
+	class AdvancedMenu {
+		public function render_frontend_header() {
+			$ids = get_posts( array( 'post_type' => 'spectra_header', 'post_status' => 'publish', 'posts_per_page' => 1, 'fields' => 'ids', 'meta_key' => '_spectra_header_is_default', 'meta_value' => '1' ) );
+			if ( $ids ) {
+				echo '<div class="fake-spectra-header">' . do_blocks( get_post( $ids[0] )->post_content ) . '</div>';
+			}
+		}
+	}
+}
+
+namespace {
+add_action( 'init', static function () {
+	register_post_type( 'spectra_header', array( 'public' => false, 'show_ui' => false ) );
+}, 5 );
+
+if ( isset( $_GET['bw_fake_spectra'] ) ) {
+	// The same class and method names as Spectra Blocks Pro 1.0.9, hooked the
+	// same way (an object, on wp_body_open at priority 1), so the theme's
+	// name match is tested against what the real plugin adds.
+	$bw_fake_spectra_menu = new \\SpectraBlocksPro\\Extensions\\AdvancedMenu();
+	add_action( 'wp_body_open', array( $bw_fake_spectra_menu, 'render_frontend_header' ), 1 );
+}
+
+if ( isset( $_GET['bw_frame_off'] ) ) {
+	add_filter( 'blueworx_site_frame', '__return_false' );
+}
+}
+`;
+
 export default async function globalSetup() {
   // A stand-in store a crashed earlier run left behind does not outlive it.
   removeFakeStore();
@@ -311,6 +355,14 @@ export default async function globalSetup() {
  * mu-plugin those specs rely on.
  */
 function seedStoreFixtures() {
+  // The hooks the dashboard specs register from inside WordPress, and the fake
+  // Spectra header builder. Written on every run so a harness rebuilt from
+  // scratch still has them, and BEFORE the PHP below runs, so that PHP already
+  // sees the fake header post type.
+  mkdirSync(MU_PLUGINS, { recursive: true });
+  writeFileSync(TEST_HOOKS, TEST_HOOKS_PHP);
+  writeFileSync(TEST_SPECTRA, TEST_SPECTRA_PHP);
+
   // A plugin that does nothing, switched on by the PHP below. The theme is no
   // longer a plugin, so without this the test site has none active, and the
   // specs that check what an account can do on the Plugins screen have nothing
@@ -371,6 +423,23 @@ if ( file_exists( WP_PLUGIN_DIR . '/blueworx-test-plugin/blueworx-test-plugin.ph
 	activate_plugin( 'blueworx-test-plugin/blueworx-test-plugin.php' );
 }
 
+// The fake Spectra header builder (a mu-plugin) is there: have the theme make its
+// headers afresh, with Site styles counted as on whatever state an earlier run left,
+// so the header spec never depends on what the site was doing when it was first set up.
+if ( post_type_exists( 'spectra_header' ) ) {
+	foreach ( get_posts( array( 'post_type' => 'spectra_header', 'post_status' => 'any', 'posts_per_page' => -1, 'fields' => 'ids' ) ) as $bw_header_id ) {
+		wp_delete_post( $bw_header_id, true );
+	}
+	delete_option( 'blueworx_spectra_headers' );
+	delete_option( 'blueworx_default_spectra_header' );
+	$bw_legacy = get_option( 'blueworx_frame_legacy', null );
+	if ( is_array( $bw_legacy ) ) {
+		$bw_legacy['frame_on'] = true;
+		update_option( 'blueworx_frame_legacy', $bw_legacy );
+	}
+	blueworx_spectra_headers_maybe_install();
+}
+
 echo (int) get_option( 'surecart_checkout_page_id' ) > 0 ? 'seeded' : 'failed';
 `
   );
@@ -385,11 +454,6 @@ echo (int) get_option( 'surecart_checkout_page_id' ) > 0 ? 'seeded' : 'failed';
         `stdout=${res.stdout?.trim()} stderr=${res.stderr?.trim()}`
     );
   }
-
-  // The hooks the dashboard specs register from inside WordPress. Written on
-  // every run so a harness rebuilt from scratch still has it.
-  mkdirSync(MU_PLUGINS, { recursive: true });
-  writeFileSync(TEST_HOOKS, TEST_HOOKS_PHP);
 
   console.log('global-setup: store fixture pages seeded.');
 }

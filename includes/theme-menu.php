@@ -53,20 +53,6 @@ function blueworx_theme_menu_items() {
 			'callback'   => 'blueworx_render_design_reference_page',
 			'listed'     => false,
 		),
-		array(
-			'slug'       => 'blueworx-header',
-			'title'      => __( 'Header', 'blueworx-labs-wordpress' ),
-			'capability' => blueworx_design_capability(),
-			'callback'   => 'blueworx_render_header_page',
-			'listed'     => true,
-		),
-		array(
-			'slug'       => 'blueworx-footer',
-			'title'      => __( 'Footer', 'blueworx-labs-wordpress' ),
-			'capability' => blueworx_design_capability(),
-			'callback'   => 'blueworx_render_footer_page',
-			'listed'     => true,
-		),
 	);
 
 	// Email logs has a row of its own now, see includes/feature-pages.php.

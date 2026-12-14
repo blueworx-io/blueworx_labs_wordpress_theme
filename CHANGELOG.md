@@ -8,6 +8,14 @@ Versions 1.x were the BlueWorx Labs | WordPress Enhancements plugin. Their
 history is in the plugin's own repository,
 [blueworx-io/blueworx_labs_wordpress](https://github.com/blueworx-io/blueworx_labs_wordpress/blob/main/CHANGELOG.md).
 
+## [2.47.0] - 2026-12-14
+
+### Changed
+- Headers now come from Spectra Pro's header builder. The theme's own Header screen, its layout and photo settings and its drawn header are gone. With Spectra Pro active, the theme makes a Standard and a Bold header there once, built from blocks in the site's colours and fonts, and sets one as the default header when the site has none of its own.
+- The footer is now one shared block section, made once from the theme's footer layout with the "Website by BlueWorx" credit, and shown on every page. The Footer screen is gone: edit the footer in the block editor (there is an "Edit footer" link in the toolbar when you view the site). The year, legal pages, social links and the logo for dark backgrounds still follow the site by themselves.
+- Sites that updated keep what they had set on the old Header and Footer screens: the menus, the header button, the layouts and the credit on or off carry into the new header and footer. A header or footer a site has already built is never overwritten.
+- The theme now needs WordPress 6.3 or newer, because the footer menu carries across as a block menu.
+
 ## [2.46.0] - 2026-12-14
 
 ### Added

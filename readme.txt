@@ -1,10 +1,10 @@
 === BlueWorx Enhance ===
 Contributors:      blueworx
 Tags:              login, security, custom login url, hardening, cache
-Requires at least: 5.0
+Requires at least: 6.3
 Tested up to:      7.2
 Requires PHP:      8.0
-Stable tag:        2.46.0
+Stable tag:        2.47.0
 License:           GPL-2.0-or-later
 License URI:       https://www.gnu.org/licenses/gpl-2.0.html
 
