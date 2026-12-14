@@ -248,15 +248,31 @@ function blueworx_register_header_actions_block() {
 			'title'           => __( 'Header buttons', 'blueworx-labs-wordpress' ),
 			'description'     => __( 'Sign in or My account, from the shop.', 'blueworx-labs-wordpress' ),
 			'category'        => 'widgets',
-			'supports'        => array(
-				'autoRegister' => true,
-				'html'         => false,
-			),
+			'supports'        => array( 'html' => false ),
 			'render_callback' => 'blueworx_header_actions_block_render',
 		)
 	);
 }
 add_action( 'init', 'blueworx_register_header_actions_block' );
+
+/**
+ * Tells the block editor the header buttons block exists.
+ *
+ * A small script, because an editor that does not know a block shows it as
+ * unsupported, and removing it would take the buttons away.
+ *
+ * @return void
+ */
+function blueworx_header_actions_block_editor_script() {
+	wp_enqueue_script(
+		'blueworx-header-actions-block',
+		BLUEWORX_LABS_URL . 'assets/js/header-actions-block.js',
+		array( 'wp-blocks', 'wp-element', 'wp-i18n', 'wp-block-editor' ),
+		blueworx_get_admin_asset_version( 'assets/js/header-actions-block.js' ),
+		true
+	);
+}
+add_action( 'enqueue_block_editor_assets', 'blueworx_header_actions_block_editor_script' );
 
 /**
  * What Spectra Blocks Pro hooks on wp_body_open to print the header: the
@@ -333,6 +349,13 @@ function blueworx_spectra_headers_install( $legacy ) {
 
 	if ( ! blueworx_install_lock( 'blueworx_headers_lock' ) ) {
 		return false;
+	}
+
+	// Another request may have finished while this one waited for the lock.
+	if ( '' !== (string) blueworx_option_fresh( BLUEWORX_SPECTRA_HEADERS_OPTION, '' ) ) {
+		blueworx_install_unlock( 'blueworx_headers_lock' );
+
+		return true;
 	}
 
 	// A site's own default is a published header already flagged, not any header at all:

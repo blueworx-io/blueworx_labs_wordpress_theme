@@ -26,6 +26,7 @@ const WP_ROOT = join(REPO, '.wp-test', 'wp');
 const WP_LOAD = join(WP_ROOT, 'wp-load.php');
 const MU_PLUGINS = join(WP_ROOT, 'wp-content', 'mu-plugins');
 const TEST_HOOKS = join(MU_PLUGINS, 'blueworx-store-test-hooks.php');
+const TEST_SPECTRA = join(MU_PLUGINS, 'blueworx-fake-spectra-headers.php');
 const TEST_PLUGIN = join(WP_ROOT, 'wp-content', 'plugins', 'blueworx-test-plugin', 'blueworx-test-plugin.php');
 
 /**
@@ -242,6 +243,40 @@ add_action( 'admin_enqueue_scripts', static function () {
 } );
 `;
 
+/**
+ * A stand-in for Spectra Blocks Pro's header builder: the spectra_header post
+ * type, and a callback on wp_body_open that prints the default header (the post
+ * flagged _spectra_header_is_default), the way the real plugin does. It prints
+ * only when the address asks (?bw_fake_spectra=1), so no other spec sees it, and
+ * ?bw_frame_off=1 switches the theme's frame off the way a plugin with a page
+ * of its own does. Test fixture only.
+ */
+const TEST_SPECTRA_PHP = `<?php
+/**
+ * Plugin Name: BlueWorx fake Spectra headers
+ * Description: Stands in for Spectra Blocks Pro's header builder. Test fixture only.
+ */
+add_action( 'init', static function () {
+	register_post_type( 'spectra_header', array( 'public' => false, 'show_ui' => false ) );
+}, 5 );
+
+if ( isset( $_GET['bw_fake_spectra'] ) ) {
+	class Spectra_Fake_Header_Templates {
+		public static function print_default_header() {
+			$ids = get_posts( array( 'post_type' => 'spectra_header', 'post_status' => 'publish', 'posts_per_page' => 1, 'fields' => 'ids', 'meta_key' => '_spectra_header_is_default', 'meta_value' => '1' ) );
+			if ( $ids ) {
+				echo '<div class="fake-spectra-header">' . do_blocks( get_post( $ids[0] )->post_content ) . '</div>';
+			}
+		}
+	}
+	add_action( 'wp_body_open', array( 'Spectra_Fake_Header_Templates', 'print_default_header' ), 10 );
+}
+
+if ( isset( $_GET['bw_frame_off'] ) ) {
+	add_filter( 'blueworx_site_frame', '__return_false' );
+}
+`;
+
 export default async function globalSetup() {
   // A stand-in store a crashed earlier run left behind does not outlive it.
   removeFakeStore();
@@ -365,6 +400,7 @@ echo (int) get_option( 'surecart_checkout_page_id' ) > 0 ? 'seeded' : 'failed';
   // every run so a harness rebuilt from scratch still has it.
   mkdirSync(MU_PLUGINS, { recursive: true });
   writeFileSync(TEST_HOOKS, TEST_HOOKS_PHP);
+  writeFileSync(TEST_SPECTRA, TEST_SPECTRA_PHP);
 
   console.log('global-setup: store fixture pages seeded.');
 }

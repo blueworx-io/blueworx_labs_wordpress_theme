@@ -64,6 +64,49 @@ function absint( $n ) {
 function wp_slash( $value ) {
 	return $value;
 }
+/**
+ * The options table, as far as the install lock needs it.
+ */
+class Fake_Wpdb {
+	/**
+	 * The options table's name.
+	 *
+	 * @var string
+	 */
+	public $options = 'wp_options';
+
+	public function suppress_errors( $on = true ) {
+		return false;
+	}
+
+	public function insert( $table, $row, $formats ) {
+		if ( array_key_exists( $row['option_name'], $GLOBALS['options'] ) ) {
+			return false;
+		}
+
+		$GLOBALS['options'][ $row['option_name'] ] = $row['option_value'];
+
+		return 1;
+	}
+
+	public function prepare( $query, $name ) {
+		return $name;
+	}
+
+	public function get_var( $name ) {
+		return $GLOBALS['options'][ $name ] ?? null;
+	}
+
+	public function delete( $table, $where, $formats ) {
+		unset( $GLOBALS['options'][ $where['option_name'] ] );
+
+		return 1;
+	}
+}
+$GLOBALS['wpdb'] = new Fake_Wpdb();
+function wp_cache_delete( $key, $group = '' ) {
+	return true;
+}
 function add_option( $key, $value, $deprecated = '', $autoload = true ) {
 	if ( array_key_exists( $key, $GLOBALS['options'] ) ) {
 		return false;

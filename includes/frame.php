@@ -92,8 +92,10 @@ function blueworx_frame_enabled() {
 /**
  * Prints the skip link, first thing in the body.
  *
- * Before everything else on wp_body_open, so it comes ahead of a Spectra header
- * that prints there: a keyboard visitor reaches it before the menu.
+ * Early on wp_body_open, after the tracking code's noscript fallback (which
+ * Google wants straight after the body opens) and before a Spectra header that
+ * prints there at the normal priority: a keyboard visitor reaches it before the
+ * menu.
  *
  * @return void
  */
@@ -104,7 +106,7 @@ function blueworx_frame_skip_link() {
 		echo '<a class="blueworx-skip" href="#content">' . esc_html__( 'Skip to content', 'blueworx-labs-wordpress' ) . '</a>' . "\n";
 	}
 }
-add_action( 'wp_body_open', 'blueworx_frame_skip_link', -50 );
+add_action( 'wp_body_open', 'blueworx_frame_skip_link', -5 );
 
 /**
  * Says this page is drawn by the theme's header.php, so it gets the skip link.
@@ -236,21 +238,41 @@ add_filter( 'render_block', 'blueworx_frame_auto_menu_end', 10, 2 );
 /**
  * Takes a one-request lock, so only one request does a first-time job.
  *
- * The database makes add_option() atomic: it fails when the option exists. A
- * lock older than two minutes belonged to a request that died, and is taken over.
+ * A row in the options table, inserted directly: the table's unique option name
+ * makes the insert fail for every request but the first, which add_option()'s
+ * check-then-write does not. A lock older than two minutes belonged to a request
+ * that died, and is taken over.
  *
  * @param string $name Lock name (an option name).
  * @return bool True when this request holds the lock.
  */
 function blueworx_install_lock( $name ) {
-	if ( add_option( $name, time(), '', false ) ) {
-		return true;
-	}
+	global $wpdb;
 
-	if ( (int) get_option( $name, 0 ) < time() - 120 ) {
-		delete_option( $name );
+	for ( $try = 0; $try < 2; $try++ ) {
+		$suppress = $wpdb->suppress_errors( true );
+		$taken    = $wpdb->insert(
+			$wpdb->options,
+			array(
+				'option_name'  => $name,
+				'option_value' => (string) time(),
+				'autoload'     => 'no',
+			),
+			array( '%s', '%s', '%s' )
+		);
+		$wpdb->suppress_errors( $suppress );
 
-		return (bool) add_option( $name, time(), '', false );
+		if ( 1 === (int) $taken ) {
+			return true;
+		}
+
+		$since = (int) $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", $name ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- A lock must be read from the database itself, never a cache.
+
+		if ( $since >= time() - 120 ) {
+			return false;
+		}
+
+		blueworx_install_unlock( $name );
 	}
 
 	return false;
@@ -263,7 +285,27 @@ function blueworx_install_lock( $name ) {
  * @return void
  */
 function blueworx_install_unlock( $name ) {
-	delete_option( $name );
+	global $wpdb;
+
+	$wpdb->delete( $wpdb->options, array( 'option_name' => $name ), array( '%s' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Pairs with the insert in blueworx_install_lock().
+}
+
+/**
+ * Reads an option from the database, never from a cache.
+ *
+ * For the moment after taking a lock, when another request may have just
+ * written what this one is about to make.
+ *
+ * @param string $name    Option name.
+ * @param mixed  $default Value when there is none.
+ * @return mixed
+ */
+function blueworx_option_fresh( $name, $default = false ) {
+	wp_cache_delete( $name, 'options' );
+	wp_cache_delete( 'alloptions', 'options' );
+	wp_cache_delete( 'notoptions', 'options' );
+
+	return get_option( $name, $default );
 }
 
 /**

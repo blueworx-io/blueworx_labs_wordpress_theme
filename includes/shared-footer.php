@@ -251,8 +251,7 @@ function blueworx_footer_install( $legacy ) {
 	}
 
 	// Read afresh: the other request may have finished while this one waited.
-	wp_load_alloptions( true );
-	$existing = blueworx_footer_block_id();
+	$existing = absint( blueworx_option_fresh( BLUEWORX_FOOTER_OPTION, 0 ) );
 
 	if ( $existing > 0 ) {
 		blueworx_install_unlock( 'blueworx_footer_lock' );

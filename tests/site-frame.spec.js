@@ -192,6 +192,49 @@ test.describe('The page frame', () => {
     }
   });
 
+  test('a Spectra header: made and set as default by the theme, after the skip link, and gone when the frame is off', async ({ page, context }) => {
+    test.setTimeout(240_000);
+    await login(page);
+    await page.goto(SETTINGS_PATH);
+    const wasOn = await featureIsOn(page, 'site_styles');
+
+    try {
+      if (!wasOn) await switchSiteStyles(page, true);
+      await context.clearCookies();
+
+      // The stand-in prints the default header on wp_body_open, as Spectra does.
+      await page.goto(cacheBust(`${PAGE}?bw_fake_spectra=1`));
+      const header = page.locator('.fake-spectra-header .blueworx-header');
+      await expect(header).toHaveCount(1);
+      await expect(header.locator('nav.blueworx-header__nav')).toHaveCount(1);
+      await expect(header.locator('.blueworx-header__brand')).toContainText(/S/);
+
+      // The skip link is the first thing a keyboard reaches: it sits before the header.
+      const skipBeforeHeader = await page.evaluate(
+        () => !!(document.querySelector('.blueworx-skip').compareDocumentPosition(document.querySelector('.fake-spectra-header')) & Node.DOCUMENT_POSITION_FOLLOWING)
+      );
+      expect(skipBeforeHeader).toBe(true);
+
+      // A plugin that draws a page of its own switches the frame off: no header, no skip link, no footer.
+      await page.goto(cacheBust(`${PAGE}?bw_fake_spectra=1&bw_frame_off=1`));
+      await expect(page.locator('.fake-spectra-header')).toHaveCount(0);
+      await expect(page.locator('.blueworx-skip')).toHaveCount(0);
+      await expect(page.locator('footer.blueworx-site-footer')).toHaveCount(0);
+    } finally {
+      await restoreAll([
+        [
+          'site styles',
+          async () => {
+            if (!wasOn) {
+              await login(page);
+              await switchSiteStyles(page, false);
+            }
+          },
+        ],
+      ]);
+    }
+  });
+
   test('the header buttons are a block that draws on the server', async ({ page }) => {
     await login(page);
     const nonce = await restNonce(page);
