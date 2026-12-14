@@ -96,12 +96,15 @@ test.describe('Spectra Blocks and the site design', () => {
   test.describe.configure({ mode: 'serial' });
 
   let installed = false;
+  let original = '';
   let wasOn = true;
   let pageId = 0;
   let pageLink = '';
 
   test.beforeAll(async ({ browser }) => {
     installed = installSpectra();
+    // What a reused test site had, to put back afterwards.
+    original = state('read');
     expect(state('activate')).toBe('active');
 
     const page = await browser.newPage();
@@ -136,7 +139,6 @@ test.describe('Spectra Blocks and the site design', () => {
         ['the test page', async () => {
           if (pageId) await page.request.delete(`/wp-json/wp/v2/pages/${pageId}?force=true`, { headers: { 'X-WP-Nonce': nonce } });
         }],
-        ['the main colour', async () => { state('main-reset'); }],
         ['site styles', async () => {
           if (!wasOn) {
             await page.goto(SETTINGS_PATH);
@@ -144,8 +146,8 @@ test.describe('Spectra Blocks and the site design', () => {
             await saveEnhancements(page);
           }
         }],
+        ["the site's design and Spectra's settings", async () => { state('restore', original); }],
         ['Spectra Blocks', async () => {
-          state('deactivate');
           if (installed) rmSync(PLUGIN_DIR, { recursive: true, force: true });
         }],
       ]);
@@ -155,17 +157,26 @@ test.describe('Spectra Blocks and the site design', () => {
   });
 
   test('a block set to Main colour changes colour when the main colour does', async ({ page }) => {
-    state('main-reset');
+    state('main', '#2255cc');
     await page.goto(cacheBust(pageLink));
     const before = await page.evaluate(readContainer, await page.evaluateHandle(() => document));
-    const defaultMain = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--color-primary').trim());
-    expect(before).toBe(hexToRgb(defaultMain));
+    expect(before).toBe(hexToRgb('#2255cc'));
 
     state('main', MAIN);
     await page.goto(cacheBust(pageLink));
     const after = await page.evaluate(readContainer, await page.evaluateHandle(() => document));
     expect(after).toBe(hexToRgb(MAIN));
     expect(after).not.toBe(before);
+  });
+
+  test('a Style Guide saved before the theme took over does not repaint it', async ({ page }) => {
+    state('main', MAIN);
+    state('guide-save', '#00aa00');
+    await page.goto(cacheBust(pageLink));
+    const live = await page.evaluate(readContainer, await page.evaluateHandle(() => document));
+    expect(live).toBe(hexToRgb(MAIN));
+    const preset = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--wp--preset--color--primary').trim());
+    expect(preset.toLowerCase()).toBe(MAIN);
   });
 
   test('the editor shows the same colour as the live page', async ({ page }) => {
@@ -236,6 +247,28 @@ test.describe('Spectra Blocks and the site design', () => {
     expect(offered.customSpacing).toBe(false);
   });
 
+  test("the Container's own controls take only the site's colours", async ({ page }) => {
+    test.setTimeout(240_000);
+    await login(page);
+    await page.goto(`/wp-admin/post.php?post=${pageId}&action=edit`);
+    await closeWelcome(page);
+    const block = page.frameLocator('iframe[name="editor-canvas"]').locator('.wp-block-spectra-container').first();
+    await expect(block).toBeVisible({ timeout: 60_000 });
+    await block.click({ position: { x: 5, y: 5 } });
+    await page.getByRole('tab', { name: /styles/i }).click();
+
+    // The colour boxes list the theme's colours and nothing else.
+    await page.getByRole('button', { name: 'Background', exact: true }).first().click();
+    const popover = page.locator('.components-popover').last();
+    await expect(popover.getByRole('option')).toHaveCount(10);
+    await expect(popover.locator('.components-color-picker')).toHaveCount(0);
+    await page.keyboard.press('Escape');
+
+    // Spectra's own switches for custom gradients, and its custom colour button, are gone.
+    await expect(page.getByLabel('Enable Advanced Gradients')).toBeHidden();
+    await expect(page.getByRole('button', { name: 'Custom color picker' })).toBeHidden();
+  });
+
   test('Spectra loads no fonts of its own', async ({ page }) => {
     state('font-pick');
     const res = await page.request.get(cacheBust(pageLink));
@@ -277,6 +310,28 @@ test.describe('Spectra Blocks and the site design', () => {
       data: { custom_colors: { brand: { hex: '#ff00ff', name: 'Brand' } } },
     });
     expect(colour.status()).toBe(403);
+
+    // An import still saves what is not a colour or a font, and drops what is.
+    const imported = await page.request.post('/wp-json/spectra-blocks/v1/global-styles/save', {
+      headers,
+      data: {
+        scope: 'global',
+        replace: true,
+        reset_classes: true,
+        payload: {
+          v: '1',
+          keyframes: { 'bw-spectra-fade': { css: '0%{opacity:0}100%{opacity:1}' } },
+          presetLock: { '--wp--preset--color--primary': '#ff00ff' },
+          variables: { '--brand-font': 'Comic Sans MS' },
+        },
+      },
+    });
+    expect(imported.ok(), await imported.text()).toBe(true);
+    const stored = await (await page.request.get('/wp-json/spectra-blocks/v1/global-styles/save?scope=global', { headers })).json();
+    const buckets = Object.keys(stored.payload || stored);
+    expect(buckets).toContain('keyframes');
+    expect(buckets).not.toContain('presetLock');
+    expect(buckets).not.toContain('variables');
 
     const after = await (await page.request.get('/wp-json/spectra-blocks/v1/global-styles/custom-vars', { headers })).json();
     expect(Object.keys(after.variables || {})).toEqual([]);

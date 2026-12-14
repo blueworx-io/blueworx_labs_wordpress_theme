@@ -37,10 +37,24 @@ function wp_clean_theme_json_cache() {
 	++$GLOBALS['cache_clears'];
 }
 
-/** The slice of WP_Theme_JSON_Data the theme touches. */
+/**
+ * The slice of WP_Theme_JSON_Data the theme touches.
+ */
 class WP_Theme_JSON_Data {
+	/**
+	 * The settings.
+	 *
+	 * @var array
+	 */
 	public $data;
+
+	/**
+	 * Where they came from.
+	 *
+	 * @var string
+	 */
 	public $origin;
+
 	public function __construct( $data = array(), $origin = 'theme' ) {
 		$this->data   = $data;
 		$this->origin = $origin;
@@ -54,13 +68,47 @@ class WP_Theme_JSON_Data {
 	}
 }
 
+/**
+ * The slice of WP_REST_Request the theme touches.
+ */
 class WP_REST_Request {
-	public function __construct( private $method, private $route ) {}
+	/**
+	 * Its parameters.
+	 *
+	 * @var array
+	 */
+	public $params = array();
+
+	/**
+	 * The method.
+	 *
+	 * @var string
+	 */
+	private $method;
+
+	/**
+	 * The route.
+	 *
+	 * @var string
+	 */
+	private $route;
+
+	public function __construct( $method, $route, $params = array() ) {
+		$this->method = $method;
+		$this->route  = $route;
+		$this->params = $params;
+	}
 	public function get_method() {
 		return $this->method;
 	}
 	public function get_route() {
 		return $this->route;
+	}
+	public function get_param( $key ) {
+		return isset( $this->params[ $key ] ) ? $this->params[ $key ] : null;
+	}
+	public function set_param( $key, $value ) {
+		$this->params[ $key ] = $value;
 	}
 }
 
@@ -109,11 +157,40 @@ $saved = array(
 		),
 	),
 );
-$clean = settings_after( 'wp_theme_json_data_user', $saved, 'custom' );
-check( 'fonts Spectra or an editor added are removed', isset( $clean['settings']['typography']['fontFamilies']['custom'] ), false );
-check( 'colours an editor added are removed', isset( $clean['settings']['color']['palette']['custom'] ), false );
-check( 'the theme\'s own fonts stay', $clean['settings']['typography']['fontFamilies']['theme'], array( array( 'slug' => 'heading' ) ) );
-check( 'an empty saved set is fine', settings_after( 'wp_theme_json_data_user', array(), 'custom' ), array() );
+
+/**
+ * Runs the saved choices through the user-layer filters the way WordPress does,
+ * with a filter of Spectra's own between the theme's two, adding its fonts.
+ *
+ * @param array $data The saved choices.
+ * @return array What the filters leave.
+ */
+function user_layer( $data ) {
+	$theme_json = new WP_Theme_JSON_Data( $data, 'custom' );
+	foreach ( $GLOBALS['filters']['wp_theme_json_data_user'] as $entry ) {
+		if ( 10 === $entry[1] ) {
+			continue;
+		}
+		if ( 100 === $entry[1] ) {
+			// Spectra's filter, at the default priority, runs just before this one.
+			$theme_json->data['settings']['typography']['fontFamilies']['custom'][] = array( 'slug' => 'spectra-inter' );
+		}
+		$theme_json = call_user_func( $entry[0], $theme_json );
+	}
+	return $theme_json->get_data();
+}
+
+$clean = user_layer( $saved );
+check( 'a font the site saved earlier stays, for blocks already published', array_column( $clean['settings']['typography']['fontFamilies']['custom'], 'slug' ), array( 'inter', 'cardo' ) );
+check( 'the font Spectra adds is taken out again', in_array( 'spectra-inter', array_column( $clean['settings']['typography']['fontFamilies']['custom'], 'slug' ), true ), false );
+check( 'a colour the site saved earlier stays', $clean['settings']['color']['palette']['custom'], array( array( 'slug' => 'brand' ) ) );
+check( 'with none saved, Spectra\'s font is still taken out', isset( user_layer( array( 'settings' => array() ) )['settings']['typography']['fontFamilies']['custom'] ), false );
+
+$editor = apply_test_filter( 'block_editor_settings_all', array( '__experimentalFeatures' => $saved['settings'] ) );
+check( 'the pickers do not offer a saved font', isset( $editor['__experimentalFeatures']['typography']['fontFamilies']['custom'] ), false );
+check( 'the pickers do not offer a saved colour', isset( $editor['__experimentalFeatures']['color']['palette']['custom'] ), false );
+check( 'the theme\'s own fonts stay in the pickers', $editor['__experimentalFeatures']['typography']['fontFamilies']['theme'], array( array( 'slug' => 'heading' ) ) );
+check( 'no features is fine', apply_test_filter( 'block_editor_settings_all', array() ), array() );
 
 echo "\nSpectra's own fonts\n";
 $settings = blueworx_spectra_font_settings();
@@ -124,6 +201,12 @@ blueworx_spectra_hold_font_settings();
 check( 'the load switch reads as off', apply_test_filter( 'pre_option_spectra_blocks_load_select_font_globally', false ), 'disabled' );
 check( 'a saved change is dropped', apply_test_filter( 'pre_update_option_spectra_blocks_load_select_font_globally', 'enabled', 'disabled' ), 'disabled' );
 
+echo "\nA Style Guide saved before the theme took over\n";
+blueworx_spectra_hold_style_guide();
+check( 'the site reads as having none', apply_test_filter( 'pre_option_spectra_blocks_pro_style_guide', false ), array() );
+check( 'a page reads as having none', apply_test_filter( 'get_post_metadata', null, 5, 'spectra_blocks_pro_style_guide' ), '' );
+check( 'other post meta is left alone', apply_test_filter( 'get_post_metadata', null, 5, '_edit_lock' ), null );
+
 echo "\nGlobal Styles\n";
 function locked( $method, $route ) {
 	$result = apply_test_filter( 'rest_pre_dispatch', null, null, new WP_REST_Request( $method, $route ) );
@@ -132,7 +215,27 @@ function locked( $method, $route ) {
 check( 'adding a variable is refused', locked( 'POST', '/spectra-blocks/v1/global-styles/custom-vars' ), 'blueworx_spectra_locked' );
 check( 'adding a style guide colour is refused', locked( 'POST', '/spectra-blocks/v1/style-guide/config' ), 'blueworx_spectra_locked' );
 check( 'reading variables still works', locked( 'GET', '/spectra-blocks/v1/global-styles/custom-vars' ), null );
+$import = new WP_REST_Request(
+	'POST',
+	'/spectra-blocks/v1/global-styles/save',
+	array(
+		'scope'   => 'global',
+		'payload' => array(
+			'v'          => '1',
+			'classes'    => array( 'gs-card' => array( 'padding' => '1rem' ) ),
+			'presetLock' => array( '--wp--preset--color--primary' => '#f0f' ),
+			'variables'  => array( '--brand-font' => 'Comic Sans MS' ),
+			'imports'    => array( 'https://fonts.googleapis.com/css2?family=Lato' ),
+		),
+	)
+);
+check( 'an import is let through', apply_test_filter( 'rest_pre_dispatch', null, null, $import ), null );
+check( 'an import keeps what is not a colour or a font', array_keys( $import->get_param( 'payload' ) ), array( 'v', 'classes' ) );
 check( 'other routes are untouched', locked( 'POST', '/wp/v2/posts' ), null );
+
+echo "\nThe editor's own screen\n";
+check( 'Spectra\'s custom colour pickers are hidden', false !== strpos( blueworx_spectra_editor_css(), '.components-color-picker' ), true );
+check( 'its Advanced Gradient switches are looked for by label', false !== strpos( blueworx_spectra_editor_script(), 'Enable Advanced Gradients' ), true );
 
 echo "\nThe Design screen\n";
 apply_test_filter( 'update_option_blueworx_design', null );

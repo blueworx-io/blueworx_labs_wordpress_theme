@@ -155,10 +155,21 @@ theme steers Spectra to the site's design (`includes/design/spectra.php`):
   set to a colour stores `var(--wp--preset--color--<slug>)`, so it follows the
   Design screen.
 - Fonts Spectra adds itself (Inter, Cardo, its "load selected fonts" setting)
-  are held off, and so are fonts and colours saved in WordPress's custom lists.
+  are held off. Colours, fonts and sizes already saved on the site stay in the
+  data the page is built from, so published blocks keep their look; the pickers
+  just stop offering them.
+- A Style Guide saved before the theme took over (site or page) is read as
+  empty, so it cannot repaint the Design screen's colours. It is left in the
+  database untouched.
 - Writes to Spectra's `style-guide/config`, `style-guide/preview` and
   `global-styles/custom-vars` routes answer 403
-  (`blueworx_spectra_locked`). Reading still works.
+  (`blueworx_spectra_locked`). Reading still works. A Global Styles import
+  (`global-styles/save`, `global-styles/sitewide`) saves, minus the parts that
+  set colours or fonts (variables, presets, root and scope styles, at-rules,
+  imports). Custom classes still save.
+- Spectra's Advanced Gradient switches, and the free colour pickers it draws
+  itself, are hidden in the block editor, because they ignore WordPress's custom
+  colour settings.
 - Saving the Design screen clears WordPress's saved theme.json lists.
 
 Spectra Blocks Pro is checked by hand; its Style Guide swatches are not
