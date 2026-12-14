@@ -150,13 +150,42 @@ add_action(
 			return;
 		}
 
+		// The pages the form test makes, taken away on reset and before they are made again.
+		$bw_remove_pages = static function () {
+			foreach ( array( 'bw-form-page', 'bw-plain-page' ) as $slug ) {
+				foreach ( get_posts( array( 'name' => $slug, 'post_type' => 'page', 'post_status' => 'any', 'numberposts' => -1 ) ) as $old ) {
+					wp_delete_post( $old->ID, true );
+				}
+			}
+		};
+
 		if ( 'reset' === $_GET['bw_fake_plugins_probe'] ) {
 			delete_option( 'blueworx_cache_setup_applied' );
 			delete_option( 'bw_fake_breeze_calls' );
 			delete_option( 'bw_fake_latepoint' );
 			update_option( 'breeze_basic_settings', array( 'breeze-active' => '0', 'breeze-lazy-load' => '1' ) );
 			delete_option( 'breeze_varnish_cache' );
+			delete_option( 'breeze_advanced_settings' );
+			$bw_remove_pages();
 			wp_send_json( array( 'reset' => true ) );
+		}
+
+		// A page that holds a SureForms form block, and a plain one.
+		if ( 'seed_pages' === $_GET['bw_fake_plugins_probe'] ) {
+			$bw_remove_pages();
+			$form  = wp_insert_post( array( 'post_title' => 'BW Form Page', 'post_name' => 'bw-form-page', 'post_status' => 'publish', 'post_type' => 'page', 'post_content' => "<!-- wp:paragraph --><p>Write to us</p><!-- /wp:paragraph -->
+<!-- wp:srfm/form {\"id\":1} /-->" ) );
+			$plain = wp_insert_post( array( 'post_title' => 'BW Plain Page', 'post_name' => 'bw-plain-page', 'post_status' => 'publish', 'post_type' => 'page', 'post_content' => '<!-- wp:paragraph --><p>Hello</p><!-- /wp:paragraph -->' ) );
+			wp_send_json( array( 'form' => $form, 'plain' => $plain ) );
+		}
+
+		// Somebody changes the safety settings by hand in Breeze.
+		if ( 'drift' === $_GET['bw_fake_plugins_probe'] ) {
+			$basic = get_option( 'breeze_basic_settings', array() );
+			$basic['breeze-disable-admin'] = array( 'administrator' => 1 );
+			update_option( 'breeze_basic_settings', $basic );
+			update_option( 'breeze_advanced_settings', array( 'breeze-exclude-urls' => array() ) );
+			wp_send_json( array( 'drifted' => true ) );
 		}
 
 		$as = isset( $_GET['as'] ) ? sanitize_key( $_GET['as'] ) : 'admin';
@@ -176,6 +205,7 @@ add_action(
 			array(
 				'breeze_basic'      => get_option( 'breeze_basic_settings' ),
 				'breeze_varnish'    => get_option( 'breeze_varnish_cache' ),
+				'breeze_advanced'   => get_option( 'breeze_advanced_settings' ),
 				'breeze_calls'      => get_option( 'bw_fake_breeze_calls', array() ),
 				'applied'           => get_option( 'blueworx_cache_setup_applied' ),
 				'surecart_edit'     => get_option( 'surecart_mcp_edit_abilities_enabled', false ),

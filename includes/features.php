@@ -409,7 +409,7 @@ function blueworx_get_feature_definitions() {
 		),
 		'cache_setup'           => array(
 			'label'       => __( 'Cache setup', 'blueworx-labs-wordpress' ),
-			'description' => __( 'Sets Breeze to the BlueWorx standard the first time an administrator opens the dashboard, so no site needs setting up by hand. The Cache page also says what Object Cache Pro still needs.', 'blueworx-labs-wordpress' ),
+			'description' => __( 'Sets Breeze to the BlueWorx standard the first time an administrator opens the dashboard, so no site needs setting up by hand, and puts the signed-in and checkout rules back if somebody changes them. Pages with a SureForms or LatePoint form, and SureCart checkout and account pages, are never kept by any page cache. The Cache page says whether Object Cache Pro is running.', 'blueworx-labs-wordpress' ),
 			'section'     => 'performance',
 			'detail'      => null,
 			'guide'       => false,
