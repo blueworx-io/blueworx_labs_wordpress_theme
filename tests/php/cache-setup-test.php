@@ -196,7 +196,14 @@ echo "\nA save on Breeze's own screen is put right straight away\n";
 $GLOBALS['actions'] = array();
 blueworx_cache_repair_after_breeze_save();
 blueworx_cache_repair_after_breeze_save();
-$later = array_values( array_filter( $GLOBALS['actions'], function ( $a ) { return 'shutdown' === $a[0]; } ) );
+$later = array_values(
+	array_filter(
+		$GLOBALS['actions'],
+		function ( $a ) {
+			return 'shutdown' === $a[0];
+		}
+	)
+);
 check( 'the repair runs once, at the end of the save request', count( $later ), 1 );
 check( 'it is the repair', $later[0][1], 'blueworx_cache_repair_now' );
 
