@@ -8,6 +8,11 @@ Versions 1.x were the BlueWorx Labs | WordPress Enhancements plugin. Their
 history is in the plugin's own repository,
 [blueworx-io/blueworx_labs_wordpress](https://github.com/blueworx-io/blueworx_labs_wordpress/blob/main/CHANGELOG.md).
 
+## [2.45.1] - 2026-12-14
+
+### Fixed
+- The Plugin check browser test no longer fails at random. The test site still downloaded the real approved-plugins list from GitHub on the first admin screen and on every "Check again", so a slow GitHub added up to five seconds to those pages and the test ran out of time. The test site now answers that download itself. The theme is unchanged.
+
 ## [2.45.0] - 2026-12-14
 
 ### Added
