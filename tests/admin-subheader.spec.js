@@ -36,6 +36,38 @@ const pending = [];
 // two at once could put a setting back the wrong way round.
 let restoring = Promise.resolve();
 
+// How long a save whose confirmation never came is given to land.
+const SETTLE_MS = 30_000;
+
+/**
+ * Saves the Enhancements form, then waits until a fresh load of the screen
+ * shows the feature as wanted.
+ *
+ * The confirmation is not proof enough on its own: if waiting for it times
+ * out, WordPress can still be writing the save. Each save writes the whole
+ * form, so a second save started then could be written over by the first one
+ * finishing late. Reading the value back from a fresh load means the save has
+ * landed, so nothing after this can race it.
+ */
+async function saveAndSettle(page, feature, wanted) {
+  try {
+    await saveEnhancements(page);
+  } catch {
+    // The read-back below decides whether the save landed.
+  }
+
+  await expect
+    .poll(
+      async () => {
+        await page.goto(SCREENS[0][1]);
+        await openSectionFor(page, feature);
+        return featureIsOn(page, feature);
+      },
+      { timeout: SETTLE_MS, message: `the saved ${feature} setting never read back as ${wanted}` }
+    )
+    .toBe(wanted);
+}
+
 function putBack(page, feature, original) {
   const run = restoring.then(async () => {
     await page.goto(SCREENS[0][1]);
@@ -47,7 +79,7 @@ function putBack(page, feature, original) {
     }
 
     await setFeature(page, feature, original);
-    await saveEnhancements(page);
+    await saveAndSettle(page, feature, original);
   });
 
   restoring = run.catch(() => {});
@@ -76,7 +108,8 @@ async function withFeature(page, feature, wanted, check) {
 
   try {
     await setFeature(page, feature, wanted);
-    await saveEnhancements(page);
+    // Settled, so this save cannot land after the restore and undo it.
+    await saveAndSettle(page, feature, wanted);
     await check();
   } finally {
     await putBack(page, feature, original);
