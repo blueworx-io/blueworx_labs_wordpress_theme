@@ -31,15 +31,27 @@
 		} );
 	}
 
+	function hide( el ) {
+		el.hidden = true;
+		el.style.display = 'none';
+	}
+
 	function hideRows() {
 		var labels = config.rows || [];
+		var items = config.items || [];
+
+		document.querySelectorAll( '[role="menuitem"]' ).forEach( function ( item ) {
+			// Items that open a dialog end in an ellipsis: "Order…".
+			if ( items.indexOf( item.textContent.replace( /(…|[.]{3})$/, '' ).trim() ) !== -1 ) {
+				hide( item );
+			}
+		} );
 
 		document.querySelectorAll( '.editor-post-panel__row' ).forEach( function ( row ) {
 			var label = row.querySelector( '.editor-post-panel__row-label' );
 
 			if ( label && labels.indexOf( label.textContent.trim() ) !== -1 ) {
-				row.hidden = true;
-				row.style.display = 'none';
+				hide( row );
 			}
 		} );
 	}
