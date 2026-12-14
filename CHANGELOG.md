@@ -8,6 +8,11 @@ Versions 1.x were the BlueWorx Labs | WordPress Enhancements plugin. Their
 history is in the plugin's own repository,
 [blueworx-io/blueworx_labs_wordpress](https://github.com/blueworx-io/blueworx_labs_wordpress/blob/main/CHANGELOG.md).
 
+## [2.40.1] - 2026-12-14
+
+### Added
+- A findings note from the first Spectra trial (docs/superpowers/findings/2026-12-13-spectra-trial.md): what the page lock lets through, which colours, fonts and sizes Spectra offers, whether pages saved by Claude get their styles, and how long a page took. Nothing changes in how the theme behaves.
+
 ## [2.40.0] - 2026-12-13
 
 ### Added
