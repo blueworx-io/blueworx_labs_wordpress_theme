@@ -164,6 +164,7 @@ class WP_REST_Request {
 }
 function register_rest_route() {}
 
+require dirname( __DIR__, 2 ) . '/includes/key-store.php';
 require __DIR__ . '/../../includes/pagespeed.php';
 require __DIR__ . '/../../includes/pagespeed-hub.php';
 

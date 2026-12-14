@@ -53,16 +53,12 @@ function blueworx_klaviyo_update_setting( $name, $value ) {
 }
 
 /**
- * The private API key: wp-config.php wins over the settings screen.
+ * The private API key, from the key store: wp-config.php wins over the settings screen.
  *
  * @return string
  */
 function blueworx_klaviyo_private_key() {
-	if ( defined( 'BLUEWORX_KLAVIYO_PRIVATE_KEY' ) && BLUEWORX_KLAVIYO_PRIVATE_KEY ) {
-		return (string) BLUEWORX_KLAVIYO_PRIVATE_KEY;
-	}
-
-	return (string) blueworx_klaviyo_setting( 'private_key', '' );
+	return blueworx_key_get( 'klaviyo_private_key' );
 }
 
 /**
@@ -135,9 +131,7 @@ function blueworx_klaviyo_clean_private_key( $raw ) {
  * @return string
  */
 function blueworx_klaviyo_mask( $secret ) {
-	$secret = (string) $secret;
-
-	return '' === $secret ? '' : str_repeat( '•', 8 ) . substr( $secret, -4 );
+	return blueworx_key_mask( $secret );
 }
 
 /**

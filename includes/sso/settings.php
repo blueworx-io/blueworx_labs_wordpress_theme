@@ -176,7 +176,9 @@ function blueworx_sso_build_issuer( $provider, $token, $issuer ) {
  */
 function blueworx_sso_render_detail() {
 	$status     = blueworx_sso_discovery_status();
-	$has_secret = '' !== trim( (string) blueworx_sso_option( 'client_secret' ) );
+	$secret_now = trim( blueworx_key_get( 'sso_client_secret' ) );
+	$has_secret = '' !== $secret_now;
+	$in_config  = blueworx_key_in_config( 'sso_client_secret' );
 
 	$provider  = blueworx_sso_provider();
 	$providers = blueworx_sso_providers();
@@ -242,24 +244,48 @@ function blueworx_sso_render_detail() {
 	 * can walk off with. An empty box on save means "leave it alone", so saving
 	 * any other setting cannot wipe it either.
 	 */
-	$fields .= blueworx_ds_field(
-		array(
-			'label'   => __( 'Client secret', 'blueworx-labs-wordpress' ),
-			'for'     => 'blueworx_sso_client_secret',
-			'control' => blueworx_ds_input(
+	if ( $in_config ) {
+		$fields .= blueworx_ds_field(
+			array(
+				'label'   => __( 'Client secret', 'blueworx-labs-wordpress' ),
+				'help'    => __( 'Set in wp-config.php as BLUEWORX_SSO_CLIENT_SECRET, so it cannot be changed here.', 'blueworx-labs-wordpress' ),
+				'control' => '<code>' . esc_html( blueworx_key_mask( $secret_now ) ) . '</code>',
+			)
+		);
+	} else {
+		$fields .= blueworx_ds_field(
+			array(
+				'label'   => __( 'Client secret', 'blueworx-labs-wordpress' ),
+				'for'     => 'blueworx_sso_client_secret',
+				'control' => blueworx_ds_input(
+					array(
+						'type'  => 'password',
+						'name'  => 'blueworx_sso_client_secret',
+						'id'    => 'blueworx_sso_client_secret',
+						'value' => '',
+						'attrs' => array( 'autocomplete' => 'new-password' ),
+					)
+				),
+				'help'    => $has_secret
+					? sprintf(
+						/* translators: %s: the last few characters of the saved secret. */
+						__( 'Saved: %s. Leave blank to keep it, or type a new one to replace it.', 'blueworx-labs-wordpress' ),
+						blueworx_key_mask( $secret_now )
+					)
+					: __( 'No secret saved yet. You can also set it in wp-config.php as BLUEWORX_SSO_CLIENT_SECRET.', 'blueworx-labs-wordpress' ),
+			)
+		);
+
+		if ( $has_secret ) {
+			$fields .= blueworx_ds_checkbox(
 				array(
-					'type'  => 'password',
-					'name'  => 'blueworx_sso_client_secret',
-					'id'    => 'blueworx_sso_client_secret',
-					'value' => '',
-					'attrs' => array( 'autocomplete' => 'new-password' ),
+					'name'  => 'blueworx_sso_forget_client_secret',
+					'value' => '1',
+					'label' => __( 'Remove the saved client secret', 'blueworx-labs-wordpress' ),
 				)
-			),
-			'help'    => $has_secret
-				? __( 'A secret is saved. Leave blank to keep it, or type a new one to replace it.', 'blueworx-labs-wordpress' )
-				: __( 'No secret saved yet.', 'blueworx-labs-wordpress' ),
-		)
-	);
+			);
+		}
+	}
 
 	$fields .= blueworx_sso_text_field(
 		array(
@@ -679,9 +705,9 @@ function blueworx_sso_save_settings( $posted ) {
 	 */
 	$secret = isset( $posted['blueworx_sso_client_secret'] ) ? trim( (string) wp_unslash( $posted['blueworx_sso_client_secret'] ) ) : '';
 
-	if ( '' !== $secret ) {
-		update_option( 'blueworx_sso_client_secret', $secret, false );
-	}
+	// Through the key store: an empty box keeps the saved secret, the tick box
+	// removes it, and a wp-config.php line leaves both alone.
+	blueworx_key_apply( 'sso_client_secret', $secret, ! empty( $posted['blueworx_sso_forget_client_secret'] ) );
 
 	update_option( 'blueworx_sso_auto_register', isset( $posted['blueworx_sso_auto_register'] ) ? '1' : '0', false );
 	update_option( 'blueworx_sso_single_logout', isset( $posted['blueworx_sso_single_logout'] ) ? '1' : '0', false );
