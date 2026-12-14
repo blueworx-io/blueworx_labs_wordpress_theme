@@ -145,7 +145,8 @@ function blueworx_spectra_added_lists() {
 function blueworx_spectra_keep_saved_fonts( $theme_json ) {
 	$data = $theme_json->get_data();
 
-	$GLOBALS['blueworx_spectra_saved_fonts'] = isset( $data['settings']['typography']['fontFamilies']['custom'] ) ? $data['settings']['typography']['fontFamilies']['custom'] : null;
+	// get_data() gives each list flat, the saved fonts as one plain list.
+	$GLOBALS['blueworx_spectra_saved_fonts'] = isset( $data['settings']['typography']['fontFamilies'] ) ? $data['settings']['typography']['fontFamilies'] : null;
 
 	return $theme_json;
 }
@@ -170,14 +171,14 @@ function blueworx_spectra_restore_saved_fonts( $theme_json ) {
 	$data  = $theme_json->get_data();
 	$saved = isset( $GLOBALS['blueworx_spectra_saved_fonts'] ) ? $GLOBALS['blueworx_spectra_saved_fonts'] : null;
 
-	if ( ! isset( $data['settings']['typography']['fontFamilies']['custom'] ) ) {
+	if ( ! isset( $data['settings']['typography']['fontFamilies'] ) ) {
 		return $theme_json;
 	}
 
 	if ( null === $saved ) {
-		unset( $data['settings']['typography']['fontFamilies']['custom'] );
+		unset( $data['settings']['typography']['fontFamilies'] );
 	} else {
-		$data['settings']['typography']['fontFamilies']['custom'] = $saved;
+		$data['settings']['typography']['fontFamilies'] = $saved;
 	}
 
 	return new WP_Theme_JSON_Data( $data, 'custom' );

@@ -146,14 +146,24 @@ $GLOBALS['features']['site_styles'] = false;
 check( 'with Site styles off, nothing changes', settings_after( 'wp_theme_json_data_theme', array( 'settings' => array() ) ), array( 'settings' => array() ) );
 $GLOBALS['features']['site_styles'] = true;
 
+// The saved choices as WordPress hands them to the filters: get_data() gives
+// each list flat, not split by where it came from.
 $saved = array(
 	'settings' => array(
-		'color'      => array( 'palette' => array( 'custom' => array( array( 'slug' => 'brand' ) ) ) ),
+		'color'      => array( 'palette' => array( array( 'slug' => 'brand' ) ) ),
 		'typography' => array(
-			'fontFamilies' => array(
-				'theme'  => array( array( 'slug' => 'heading' ) ),
-				'custom' => array( array( 'slug' => 'inter' ), array( 'slug' => 'cardo' ) ),
-			),
+			'fontFamilies' => array( array( 'slug' => 'inter' ), array( 'slug' => 'cardo' ) ),
+		),
+	),
+);
+
+// The editor's lists are split by where they came from.
+$editor_features = array(
+	'color'      => array( 'palette' => array( 'custom' => array( array( 'slug' => 'brand' ) ) ) ),
+	'typography' => array(
+		'fontFamilies' => array(
+			'theme'  => array( array( 'slug' => 'heading' ) ),
+			'custom' => array( array( 'slug' => 'inter' ), array( 'slug' => 'cardo' ) ),
 		),
 	),
 );
@@ -173,7 +183,7 @@ function user_layer( $data ) {
 		}
 		if ( 100 === $entry[1] ) {
 			// Spectra's filter, at the default priority, runs just before this one.
-			$theme_json->data['settings']['typography']['fontFamilies']['custom'][] = array( 'slug' => 'spectra-inter' );
+			$theme_json->data['settings']['typography']['fontFamilies'][] = array( 'slug' => 'spectra-inter' );
 		}
 		$theme_json = call_user_func( $entry[0], $theme_json );
 	}
@@ -181,12 +191,14 @@ function user_layer( $data ) {
 }
 
 $clean = user_layer( $saved );
-check( 'a font the site saved earlier stays, for blocks already published', array_column( $clean['settings']['typography']['fontFamilies']['custom'], 'slug' ), array( 'inter', 'cardo' ) );
-check( 'the font Spectra adds is taken out again', in_array( 'spectra-inter', array_column( $clean['settings']['typography']['fontFamilies']['custom'], 'slug' ), true ), false );
-check( 'a colour the site saved earlier stays', $clean['settings']['color']['palette']['custom'], array( array( 'slug' => 'brand' ) ) );
-check( 'with none saved, Spectra\'s font is still taken out', isset( user_layer( array( 'settings' => array() ) )['settings']['typography']['fontFamilies']['custom'] ), false );
+check( 'a font the site saved earlier stays, for blocks already published', array_column( $clean['settings']['typography']['fontFamilies'], 'slug' ), array( 'inter', 'cardo' ) );
+check( 'the font Spectra adds is taken out again', in_array( 'spectra-inter', array_column( $clean['settings']['typography']['fontFamilies'], 'slug' ), true ), false );
+check( 'no list gains an entry without a name', in_array( null, array_column( $clean['settings']['typography']['fontFamilies'], 'slug' ), true ), false );
+check( 'no origin key is left inside a list', isset( $clean['settings']['typography']['fontFamilies']['custom'] ), false );
+check( 'a colour the site saved earlier stays', $clean['settings']['color']['palette'], array( array( 'slug' => 'brand' ) ) );
+check( 'with none saved, Spectra\'s font is still taken out', isset( user_layer( array( 'settings' => array() ) )['settings']['typography']['fontFamilies'] ), false );
 
-$editor = apply_test_filter( 'block_editor_settings_all', array( '__experimentalFeatures' => $saved['settings'] ) );
+$editor = apply_test_filter( 'block_editor_settings_all', array( '__experimentalFeatures' => $editor_features ) );
 check( 'the pickers do not offer a saved font', isset( $editor['__experimentalFeatures']['typography']['fontFamilies']['custom'] ), false );
 check( 'the pickers do not offer a saved colour', isset( $editor['__experimentalFeatures']['color']['palette']['custom'] ), false );
 check( 'the theme\'s own fonts stay in the pickers', $editor['__experimentalFeatures']['typography']['fontFamilies']['theme'], array( array( 'slug' => 'heading' ) ) );
