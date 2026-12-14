@@ -233,6 +233,10 @@ function blueworx_spectra_font_settings() {
 		'spectra_blocks_load_select_font_globally' => 'disabled',
 		'spectra_blocks_select_font_globally'      => array(),
 		'spectra_blocks_load_gfonts_locally'       => 'disabled',
+		// The older Spectra (Ultimate Addons for Gutenberg) keeps the same settings under its own names.
+		'uag_load_select_font_globally'            => 'disabled',
+		'uag_select_font_globally'                 => array(),
+		'uag_load_gfonts_locally'                  => 'disabled',
 	);
 }
 
@@ -301,11 +305,16 @@ function blueworx_spectra_hold_style_guide() {
 	);
 	add_filter(
 		'get_post_metadata',
-		static function ( $value, $post_id, $meta_key ) use ( $key ) {
-			return $key === $meta_key ? '' : $value;
+		static function ( $value, $post_id, $meta_key, $single = false ) use ( $key ) {
+			if ( $key !== $meta_key ) {
+				return $value;
+			}
+
+			// A single lookup expects a value, a list lookup a list.
+			return $single ? '' : array();
 		},
 		10,
-		3
+		4
 	);
 }
 add_action( 'init', 'blueworx_spectra_hold_style_guide', 0 );
@@ -318,9 +327,9 @@ add_action( 'init', 'blueworx_spectra_hold_style_guide', 0 );
 function blueworx_spectra_locked_routes() {
 	return array(
 		// Its own colours: the style guide, its custom colours, its live preview.
-		'#^/spectra-blocks/v1/style-guide/(config|preview)/?$#',
+		'#^/spectra-blocks/v1/style-guide/(config|preview)/?$#i',
 		// Its own variables, which is where a colour or a font gets named.
-		'#^/spectra-blocks/v1/global-styles/custom-vars/?$#',
+		'#^/spectra-blocks/v1/global-styles/custom-vars/?$#i',
 	);
 }
 
@@ -367,7 +376,7 @@ function blueworx_spectra_lock_global_styles( $result, $server, $request ) {
 	}
 
 	// An import is let through, without the parts that set colours or fonts.
-	if ( preg_match( '#^/spectra-blocks/v1/global-styles/(save|sitewide)/?$#', $request->get_route() ) ) {
+	if ( preg_match( '#^/spectra-blocks/v1/global-styles/(save|sitewide)/?$#i', $request->get_route() ) ) {
 		blueworx_spectra_strip_import( $request );
 
 		return $result;

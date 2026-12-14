@@ -197,14 +197,17 @@ $settings = blueworx_spectra_font_settings();
 check( 'fonts picked in Spectra are not loaded', $settings['spectra_blocks_load_select_font_globally'], 'disabled' );
 check( 'none are picked', $settings['spectra_blocks_select_font_globally'], array() );
 check( 'nothing is downloaded to the site', $settings['spectra_blocks_load_gfonts_locally'], 'disabled' );
+check( 'the older Spectra fonts are held off too', array( $settings['uag_load_select_font_globally'], $settings['uag_select_font_globally'], $settings['uag_load_gfonts_locally'] ), array( 'disabled', array(), 'disabled' ) );
 blueworx_spectra_hold_font_settings();
+check( 'the older Spectra load switch reads as off', apply_test_filter( 'pre_option_uag_load_select_font_globally', false ), 'disabled' );
 check( 'the load switch reads as off', apply_test_filter( 'pre_option_spectra_blocks_load_select_font_globally', false ), 'disabled' );
 check( 'a saved change is dropped', apply_test_filter( 'pre_update_option_spectra_blocks_load_select_font_globally', 'enabled', 'disabled' ), 'disabled' );
 
 echo "\nA Style Guide saved before the theme took over\n";
 blueworx_spectra_hold_style_guide();
 check( 'the site reads as having none', apply_test_filter( 'pre_option_spectra_blocks_pro_style_guide', false ), array() );
-check( 'a page reads as having none', apply_test_filter( 'get_post_metadata', null, 5, 'spectra_blocks_pro_style_guide' ), '' );
+check( 'a page reads as having none', apply_test_filter( 'get_post_metadata', null, 5, 'spectra_blocks_pro_style_guide', true ), '' );
+check( 'a list lookup gets an empty list', apply_test_filter( 'get_post_metadata', null, 5, 'spectra_blocks_pro_style_guide', false ), array() );
 check( 'other post meta is left alone', apply_test_filter( 'get_post_metadata', null, 5, '_edit_lock' ), null );
 
 echo "\nGlobal Styles\n";
@@ -214,6 +217,7 @@ function locked( $method, $route ) {
 }
 check( 'adding a variable is refused', locked( 'POST', '/spectra-blocks/v1/global-styles/custom-vars' ), 'blueworx_spectra_locked' );
 check( 'adding a style guide colour is refused', locked( 'POST', '/spectra-blocks/v1/style-guide/config' ), 'blueworx_spectra_locked' );
+check( 'a route in other letter case is refused too', locked( 'POST', '/Spectra-Blocks/v1/global-styles/Custom-Vars' ), 'blueworx_spectra_locked' );
 check( 'reading variables still works', locked( 'GET', '/spectra-blocks/v1/global-styles/custom-vars' ), null );
 $import = new WP_REST_Request(
 	'POST',
