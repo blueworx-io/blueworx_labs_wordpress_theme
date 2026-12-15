@@ -289,6 +289,38 @@ function blueworx_design_font_families( $theme_json ) {
 add_filter( 'wp_theme_json_data_theme', 'blueworx_design_font_families' );
 
 /**
+ * Tells WordPress, and so the block editor and Spectra, the site's content width.
+ *
+ * WordPress's layout width (contentSize) is what a constrained group, the
+ * editor's canvas and Spectra's "theme width" containers read. Pointed at the
+ * named styles, they follow the three widths on the Design screen, and change
+ * with the screen size because the named styles do.
+ *
+ * Only with Site styles on, for the same reason as blueworx_design_editor_supports().
+ *
+ * @param WP_Theme_JSON_Data $theme_json The theme's settings.
+ * @return WP_Theme_JSON_Data
+ */
+function blueworx_design_layout_widths( $theme_json ) {
+	if ( ! blueworx_feature_enabled( 'site_styles' ) ) {
+		return $theme_json;
+	}
+
+	return $theme_json->update_with(
+		array(
+			'version'  => 3,
+			'settings' => array(
+				'layout' => array(
+					'contentSize' => 'var(--width-page)',
+					'wideSize'    => 'var(--width-wide)',
+				),
+			),
+		)
+	);
+}
+add_filter( 'wp_theme_json_data_theme', 'blueworx_design_layout_widths' );
+
+/**
  * Replaces WordPress's own button colours and block gap with the site's.
  *
  * Core's theme.json paints every button dark grey (#32373c) with class-level

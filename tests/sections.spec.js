@@ -312,7 +312,7 @@ test.describe('Starting sections', () => {
 
       // The change is in the Claude changelog.
       await page.goto('/wp-admin/admin.php?page=blueworx-mcp-changelog');
-      const row = page.locator('[data-testid="bw-mcp-changelog-row"]').filter({ hasText: `#${id}` }).first();
+      const row = page.locator('[data-testid="bw-mcp-changelog-row"][data-outcome="worked"]').filter({ hasText: `#${id}` }).first();
       await expect(row).toContainText('added hero-home, card-grid, faqs, call-to-action, logo-strip');
       await expect(row).toHaveAttribute('data-kind', 'edit');
       await expect(row).toHaveAttribute('data-outcome', 'worked');

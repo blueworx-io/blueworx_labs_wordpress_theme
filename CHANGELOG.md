@@ -8,13 +8,18 @@ Versions 1.x were the BlueWorx Labs | WordPress Enhancements plugin. Their
 history is in the plugin's own repository,
 [blueworx-io/blueworx_labs_wordpress](https://github.com/blueworx-io/blueworx_labs_wordpress/blob/main/CHANGELOG.md).
 
-## [2.49.0] - 2026-12-15
+## [2.50.0] - 2026-12-15
 
 ### Removed
 - Pages no longer show their title above their content, so a page opens with its own first section. Posts, the blog, search results, legal pages and the not-found page keep theirs, and the page's name still shows in the browser tab and search results.
 
 ### Changed
 - The starting hero with the main heading is now called "Hero (main heading)" and is the one to start any page with, not only the home page. Claude follows the same rule when it builds a page.
+
+## [2.49.0] - 2026-12-15
+
+### Added
+- Content width on the Design screen: set the widest the content may be on desktop, tablet and phone. Pages, the standard blocks, the block editor and Spectra blocks all use it. Every size starts at 1200px, the width pages already had, so existing sites look the same until you change one.
 
 ## [2.48.0] - 2026-12-14
 

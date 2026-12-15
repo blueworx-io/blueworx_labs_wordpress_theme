@@ -649,6 +649,46 @@ function blueworx_render_design_page() {
 		)
 	);
 
+	$widths = '';
+
+	foreach ( array(
+		'width_desktop' => array( __( 'Desktop', 'blueworx-labs-wordpress' ), __( '1024px and wider screens.', 'blueworx-labs-wordpress' ) ),
+		'width_tablet'  => array( __( 'Tablet', 'blueworx-labs-wordpress' ), __( '640 to 1023px screens.', 'blueworx-labs-wordpress' ) ),
+		'width_phone'   => array( __( 'Phone', 'blueworx-labs-wordpress' ), __( 'Screens under 640px.', 'blueworx-labs-wordpress' ) ),
+	) as $key => $width ) {
+		$limit = blueworx_design_width_limits()[ $key ];
+
+		$widths .= blueworx_ds_field(
+			array(
+				/* translators: %s: a screen size, e.g. "Desktop". */
+				'label'   => sprintf( __( '%s width (px)', 'blueworx-labs-wordpress' ), $width[0] ),
+				'for'     => 'blueworx_design_' . $key,
+				'control' => blueworx_ds_input(
+					array(
+						'type'  => 'number',
+						'name'  => 'blueworx_design[' . $key . ']',
+						'id'    => 'blueworx_design_' . $key,
+						'value' => $s[ $key ],
+						'attrs' => array(
+							'min'  => $limit[0],
+							'max'  => $limit[1],
+							'step' => 10,
+						),
+					)
+				),
+				'help'    => $width[1],
+			)
+		);
+	}
+
+	$html .= blueworx_ds_card(
+		array(
+			'title' => __( 'Content width', 'blueworx-labs-wordpress' ),
+			'note'  => __( 'The widest the content of a page may be on each screen size. Pages, the standard blocks and Spectra blocks all use it. Designers set the same three widths in Figma.', 'blueworx-labs-wordpress' ),
+			'body'  => '<div class="bw-fields">' . $widths . '</div>',
+		)
+	);
+
 	echo wp_kses( $html, $allowed );
 
 	$savebar = '<div class="bw-savebar"><span class="bw-savebar__hint">'
