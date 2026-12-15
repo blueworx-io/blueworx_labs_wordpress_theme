@@ -12,9 +12,9 @@ import { test, expect, isPlaceholder, ADMIN_USER, ADMIN_PASS, baseURL, login } f
  * something Claude can list and insert through the Connect Claude connection.
  */
 
-// The five sections, and the hero's second form for the front page.
+// The five sections, and the hero's second form, with the page's main heading.
 const SECTIONS = ['hero', 'hero-home', 'card-grid', 'faqs', 'call-to-action', 'logo-strip'];
-const FIVE = ['hero', 'card-grid', 'faqs', 'call-to-action', 'logo-strip'];
+const FIVE = ['hero-home', 'card-grid', 'faqs', 'call-to-action', 'logo-strip'];
 const CONNECT = '/wp-admin/admin.php?page=blueworx-mcp';
 const MCP = `${baseURL}/blueworx-mcp`;
 const REDIRECT = 'https://mcp-client.invalid/callback';
@@ -168,7 +168,7 @@ test.describe('Starting sections', () => {
     expect(categories.map((category) => category.name)).toContain('blueworx-sections');
   });
 
-  test('only the front page hero carries a main heading, because a page title is the main heading everywhere else', async ({ page }) => {
+  test('only the main heading hero carries one, so a page never gets two', async ({ page }) => {
     await login(page);
     const found = await patterns(page, { 'X-WP-Nonce': await restNonce(page) });
 
@@ -273,9 +273,10 @@ test.describe('Starting sections', () => {
       const refused = await callTool(request, token, 'insert_section', { id, sections: ['carousel'] });
       const fractional = await callTool(request, token, 'insert_section', { id: id + 0.5, sections: ['hero'] });
       expect(fractional.isError).toBe(true);
-      const homeHero = await callTool(request, token, 'insert_section', { id, sections: ['hero-home'] });
-      expect(homeHero.isError).toBe(true);
-      expect(homeHero.content[0].text).toContain('second one');
+      // A new page has no main heading, because the theme draws no title on it.
+      const plainHero = await callTool(request, token, 'insert_section', { id, sections: ['hero'] });
+      expect(plainHero.isError).toBe(true);
+      expect(plainHero.content[0].text).toContain('no main heading');
       expect(refused.isError).toBe(true);
       expect(refused.content[0].text).toContain('Unknown section');
 
@@ -283,13 +284,18 @@ test.describe('Starting sections', () => {
       expect(inserted.isError, JSON.stringify(inserted)).toBeFalsy();
       expect(inserted.structuredContent.inserted).toEqual(FIVE);
 
+      // It has one now, so a second is refused.
+      const secondHero = await callTool(request, token, 'insert_section', { id, sections: ['hero-home'] });
+      expect(secondHero.isError).toBe(true);
+      expect(secondHero.content[0].text).toContain('second one');
+
       // A page id that is not a plain positive number is refused, and no other page is touched.
       const negative = await callTool(request, token, 'insert_section', { id: -id, sections: ['hero'] });
       expect(negative.isError).toBe(true);
 
       const saved = (await callTool(request, token, 'get_content', { type: 'page', id })).structuredContent;
       const order = FIVE.map((name) => saved.content.indexOf({
-        hero: 'One clear promise',
+        'hero-home': 'One clear promise',
         'card-grid': 'What you get',
         faqs: 'Questions and answers',
         'call-to-action': 'Ready to take the next step?',
@@ -307,7 +313,7 @@ test.describe('Starting sections', () => {
       // The change is in the Claude changelog.
       await page.goto('/wp-admin/admin.php?page=blueworx-mcp-changelog');
       const row = page.locator('[data-testid="bw-mcp-changelog-row"]').filter({ hasText: `#${id}` }).first();
-      await expect(row).toContainText('added hero, card-grid, faqs, call-to-action, logo-strip');
+      await expect(row).toContainText('added hero-home, card-grid, faqs, call-to-action, logo-strip');
       await expect(row).toHaveAttribute('data-kind', 'edit');
       await expect(row).toHaveAttribute('data-outcome', 'worked');
     } finally {
