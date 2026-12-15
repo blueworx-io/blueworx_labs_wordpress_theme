@@ -200,6 +200,44 @@ test.describe('the BlueWorx sub header', () => {
     });
   }
 
+  test('the sub header runs edge to edge on every screen, so it stays put between tabs', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await login(page);
+
+    const slugs = ['design', 'design-system', 'cache', 'consent', 'tracking', 'email-log', 'support'];
+    const paths = [
+      ...SCREENS.map(([, path]) => path),
+      ...slugs.map((slug) => `/wp-admin/admin.php?page=blueworx-${slug}`),
+    ];
+
+    let top = null;
+
+    for (const path of paths) {
+      await page.goto(path);
+
+      const gaps = await page.evaluate(() => {
+        const bar = document.querySelector('.bw-page > .bw-subhead').getBoundingClientRect();
+        const area = document.querySelector('#wpcontent').getBoundingClientRect();
+        return { left: bar.left - area.left, right: area.right - bar.right, top: bar.top - area.top };
+      });
+
+      expect.soft(Math.abs(gaps.left), `${path} is inset on the left`).toBeLessThanOrEqual(1);
+      expect.soft(Math.abs(gaps.right), `${path} is inset on the right`).toBeLessThanOrEqual(1);
+      top = top === null ? gaps.top : top;
+      expect.soft(gaps.top, `${path} starts at a different height from the first screen`).toBeCloseTo(top, 0);
+    }
+  });
+
+  test('the tabs read in normal case, not capitals', async ({ page }) => {
+    await login(page);
+    await page.goto(SCREENS[0][1]);
+
+    const tab = page.locator('.bw-subhead .bw-tab').first();
+    await expect(tab).toHaveCSS('text-transform', 'none');
+    await expect(tab).toHaveCSS('letter-spacing', 'normal');
+    await expect(tab).toHaveCSS('font-size', '14px');
+  });
+
   test('the tabs are the BlueWorx screens, and clicking one goes there', async ({ page }) => {
     await login(page);
     await page.goto(SCREENS[0][1]);
@@ -278,8 +316,7 @@ test.describe('the BlueWorx sub header', () => {
     // View as role loads the design system's stylesheet on every screen by
     // itself, which would hide a screen that does not load its own.
     await withFeature(page, 'view_as_role', false, () => withFeature(page, 'admin_theme', false, async () => {
-      // Plugin check is on no list of full-bleed screens, so it is the one that
-      // would lose the bar's styling first.
+      // Two screens, so one screen's own assets cannot stand in for the rest.
       for (const path of [SCREENS[0][1], SCREENS[2][1]]) {
         await page.goto(path);
         // The re-skin's own stylesheet is not on the page, only the sub header's.

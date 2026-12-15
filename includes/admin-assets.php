@@ -46,7 +46,17 @@ function blueworx_admin_design_screens() {
 		'toplevel_page_blueworx-labs-wordpress',
 		'toplevel_page_blueworx-guides',
 		'blueworx_page_blueworx-edit-menu',
+		'blueworx_page_blueworx-plugin-check',
+		'theme_page_blueworx-design',
 		'theme_page_blueworx-cache',
+		// Cookie consent, Tracking codes and Email logs: listed in the menu while
+		// their function is on, under no parent while it is off.
+		'blueworx_page_blueworx-consent',
+		'admin_page_blueworx-consent',
+		'toplevel_page_blueworx-tracking',
+		'admin_page_blueworx-tracking',
+		'toplevel_page_blueworx-email-log',
+		'admin_page_blueworx-email-log',
 		// The design system reference, in a frame. Reached from the Design screen, so under no parent.
 		'admin_page_blueworx-design-system',
 		// Under Theme while SEO is on, under no parent while it is off.

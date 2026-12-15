@@ -424,11 +424,15 @@
 }
 
 /* The tab sits on the bar's own hairline, so the purple underline replaces the
-   grey one under it instead of stacking on top. */
+   grey one under it instead of stacking on top. Its name reads in normal case at
+   14px, as Spectra's does, not in the small spaced capitals .bw-tab uses. */
 .bw-subhead__tabs .bw-tab {
 	display: inline-flex;
 	align-items: center;
 	margin-bottom: -1px;
+	font-size: var(--bw-size-lede);
+	letter-spacing: normal;
+	text-transform: none;
 }
 
 .bw-subhead__tools {
