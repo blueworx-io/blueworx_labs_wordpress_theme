@@ -239,5 +239,6 @@ Add a button to the header's shortcode with `blueworx_header_actions( $actions )
 each a `label`, an `href` and a `variant` (`primary` or `secondary`); add a
 legal page to the footer with `blueworx_footer_legal_links( $links )`; and
 print something above or below the footer on the `blueworx_footer_before` and
-`blueworx_footer_after` actions. Pages show their title above their content,
-except the front page; `blueworx_page_title_shown` changes that.
+`blueworx_footer_after` actions. Pages do not show their title: the first
+section of a page carries its main heading (H1). Posts, lists and pages on the
+Legal page template still show theirs.
