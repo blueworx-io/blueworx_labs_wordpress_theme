@@ -10,13 +10,15 @@
  *
  * Commands:
  *   seed         switches "Comments disabled" on, forgets the one-time removal,
- *                clears any saved file and gives the first post two comments
+ *                clears any saved file, sets aside any comments the site already
+ *                has (so the start is a known one) and gives the first post two
  *   add          adds one more comment to the first post
  *   state        prints "<comments on posts>|<count recorded>|<saved files>"
  *   post-id      prints the id of the first post (seed makes one if there is none)
  *   file         prints the saved file's name, or nothing
  *   new-page     makes a page with no comment setting and prints its status
- *   clean        puts the site back: no comments, no record, no saved file
+ *   clean        puts the site back: no record, no saved file, the comments set
+ *                aside by seed returned
  *
  * @package BlueWorxLabsTests
  */
@@ -88,8 +90,34 @@ function bw_fixture_comment( $text ) {
 	);
 }
 
+/**
+ * Sets aside every comment the site has, so a test starts from none.
+ *
+ * Kept in an option the first time only, so a second seed does not set aside
+ * the fixture's own comments as if they were the site's.
+ *
+ * @return void
+ */
+function bw_fixture_set_aside() {
+	if ( false !== get_option( 'bw_fixture_set_aside', false ) ) {
+		return;
+	}
+
+	$saved = array();
+
+	foreach ( get_comments( array( 'status' => 'all' ) ) as $comment ) {
+		$saved[] = $comment->to_array();
+	}
+
+	update_option( 'bw_fixture_set_aside', $saved, false );
+}
+
 switch ( $command ) {
 	case 'seed':
+		bw_fixture_set_aside();
+		foreach ( get_comments( array( 'status' => 'all' ) ) as $comment ) {
+			wp_delete_comment( $comment->comment_ID, true );
+		}
 		delete_option( 'blueworx_feature_comments' );
 		delete_option( 'blueworx_comments_removed' );
 		delete_transient( 'blueworx_comments_removal_error' );
@@ -148,6 +176,13 @@ switch ( $command ) {
 		delete_option( 'blueworx_comments_removed' );
 		delete_transient( 'blueworx_comments_removal_error' );
 		bw_fixture_remove_dir( $dir );
+
+		// Put back what the site had before the test set it aside.
+		foreach ( (array) get_option( 'bw_fixture_set_aside', array() ) as $comment ) {
+			unset( $comment['comment_ID'] );
+			wp_insert_comment( $comment );
+		}
+		delete_option( 'bw_fixture_set_aside' );
 		break;
 
 	default:

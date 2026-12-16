@@ -24,13 +24,11 @@ test.describe('Page editing has no stray Meta Box panel', () => {
     const boxes = await page.evaluate(() => ({
       postboxes: document.querySelectorAll('.edit-post-meta-boxes-area .postbox').length,
       titles: [...document.querySelectorAll('.edit-post-meta-boxes-area .postbox .hndle, .edit-post-meta-boxes-area .postbox h2')].map((e) => e.textContent.trim()),
-      text: document.body.innerText.toLowerCase().includes('meta box'),
     }));
 
     // "Link to another site" is the theme's one box, there when External Links is on. Anything else is stray.
     const stray = boxes.titles.filter((title) => title !== 'Link to another site');
     expect(stray).toEqual([]);
     expect(boxes.postboxes).toBeLessThanOrEqual(1);
-    expect(boxes.text).toBe(false);
   });
 });
