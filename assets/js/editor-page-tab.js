@@ -35,7 +35,13 @@
 		var key = event.key;
 		var target = event.target;
 
-		if ( ( key !== 'ArrowDown' && key !== 'ArrowUp' ) || ! target || ! target.closest ) {
+		if ( ! target || ! target.closest ) {
+			return;
+		}
+
+		var isLetter = key.length === 1 && key !== ' ' && ! event.ctrlKey && ! event.metaKey && ! event.altKey;
+
+		if ( key !== 'ArrowDown' && key !== 'ArrowUp' && ! isLetter ) {
 			return;
 		}
 
@@ -55,6 +61,23 @@
 		}
 
 		var shown = all.filter( function ( item ) { return ! item.hidden; } );
+
+		if ( isLetter ) {
+			// WordPress's type-to-find would try the hidden item, leave focus where it
+			// is and keep the letter in its search, which then swallows the Space key.
+			// A letter that only the hidden item starts with is not passed on.
+			var letter = key.toLowerCase();
+			var starts = function ( item ) {
+				return item.textContent.trim().toLowerCase().indexOf( letter ) === 0;
+			};
+
+			if ( all.some( function ( item ) { return item.hidden && starts( item ); } ) && ! shown.some( starts ) ) {
+				event.preventDefault();
+				event.stopPropagation();
+			}
+			return;
+		}
+
 		var index = onMenu ? -1 : shown.indexOf( target );
 
 		if ( ! shown.length || ( ! onMenu && index === -1 ) ) {
