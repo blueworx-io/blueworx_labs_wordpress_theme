@@ -225,18 +225,26 @@ if ( blueworx_feature_enabled( 'comments' ) ) {
  * @return array
  */
 function blueworx_disable_comments_close_on_save( $data, $postarr = array() ) {
-	// A post that already exists keeps the setting it has, so turning the switch off
-	// gives back what each post was set to. Only a new post starts closed.
-	if ( ! empty( $postarr['ID'] ) ) {
-		return $data;
-	}
-
 	$type = isset( $data['post_type'] ) ? (string) $data['post_type'] : '';
-	$keep = blueworx_comments_removal_keep_post_types();
 
 	// The shop's post types keep their own setting too: a product's reviews are
 	// shop data, and closing them on save would outlast this switch being turned off.
-	if ( in_array( $type, $keep, true ) ) {
+	if ( in_array( $type, blueworx_comments_removal_keep_post_types(), true ) ) {
+		return $data;
+	}
+
+	// A post that already exists keeps the setting it has, so turning the switch off
+	// gives back what each post was set to. Only a new post starts closed. The
+	// setting comes from what is stored: a save that does not carry the fields
+	// (Quick Edit, an editor with the controls hidden) would otherwise close the post.
+	if ( ! empty( $postarr['ID'] ) ) {
+		$stored = get_post( (int) $postarr['ID'] );
+
+		if ( $stored ) {
+			$data['comment_status'] = $stored->comment_status;
+			$data['ping_status']    = $stored->ping_status;
+		}
+
 		return $data;
 	}
 

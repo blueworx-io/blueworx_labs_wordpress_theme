@@ -30,6 +30,12 @@ $GLOBALS['post_types'] = array(
 	4 => 'community-post',
 	5 => 'community-content',
 );
+function get_post( $id ) {
+	return (object) array(
+		'comment_status' => 'open',
+		'ping_status'    => 'closed',
+	);
+}
 function get_post_type( $post = null ) {
 	return isset( $GLOBALS['post_types'][ $post ] ) ? $GLOBALS['post_types'][ $post ] : false;
 }
@@ -115,7 +121,7 @@ $existing = blueworx_disable_comments_close_on_save(
 	),
 	array( 'ID' => 44 )
 );
-check( 'a post that already exists keeps its own setting', array( $existing['comment_status'], $existing['ping_status'] ), array( 'open', 'open' ) );
+check( 'a post that already exists keeps its own stored setting, even if the save does not carry it', array( $existing['comment_status'], $existing['ping_status'] ), array( 'open', 'closed' ) );
 $kept = blueworx_disable_comments_close_on_save(
 	array(
 		'post_type'      => 'community-post',

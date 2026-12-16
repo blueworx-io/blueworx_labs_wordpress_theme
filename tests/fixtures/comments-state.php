@@ -23,6 +23,9 @@
  * @package BlueWorxLabsTests
  */
 
+// This is a throwaway script for a disposable test site; it reads and moves comment rows directly, in the order the test needs.
+// phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL, WordPress.DB.PreparedSQLPlaceholders
+
 $wp_load = isset( $argv[1] ) ? $argv[1] : null;
 $command = isset( $argv[2] ) ? $argv[2] : '';
 
@@ -117,6 +120,8 @@ function bw_fixture_kinds() {
 function bw_fixture_set_aside() {
 	global $wpdb;
 
+	// The first time the types are saved; after that, only comments that came since are added.
+	// What each one was is saved before any is changed, so a seed cut short can still be put back.
 	if ( false !== get_option( 'bw_fixture_set_aside', false ) ) {
 		return;
 	}
@@ -127,11 +132,14 @@ function bw_fixture_set_aside() {
 
 	foreach ( $rows as $row ) {
 		$saved[ (int) $row->comment_ID ] = $row->comment_type;
-		$wpdb->update( $wpdb->comments, array( 'comment_type' => 'bw_fixture_aside' ), array( 'comment_ID' => (int) $row->comment_ID ) );
-		clean_comment_cache( (int) $row->comment_ID );
 	}
 
 	update_option( 'bw_fixture_set_aside', $saved, false );
+
+	foreach ( $rows as $row ) {
+		$wpdb->update( $wpdb->comments, array( 'comment_type' => 'bw_fixture_aside' ), array( 'comment_ID' => (int) $row->comment_ID ) );
+		clean_comment_cache( (int) $row->comment_ID );
+	}
 }
 
 /**
@@ -165,7 +173,7 @@ switch ( $command ) {
 	case 'state':
 		$record = get_option( 'blueworx_comments_removed' );
 		$files  = glob( $dir . '/comments-*.csv.php' );
-		$marks = implode( ',', array_fill( 0, count( bw_fixture_kinds() ), '%s' ) );
+		$marks  = implode( ',', array_fill( 0, count( bw_fixture_kinds() ), '%s' ) );
 		echo (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->comments} WHERE comment_type IN ({$marks})", bw_fixture_kinds() ) ), '|', is_array( $record ) ? (int) $record['count'] : 'none', '|', $files ? count( $files ) : 0, "\n";
 		break;
 
