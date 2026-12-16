@@ -16,6 +16,46 @@
 		return;
 	}
 
+	// Tell the server which requests come from the page editor (and not the
+	// Site Editor), without relying on the browser's referrer.
+	if ( wp.apiFetch && wp.apiFetch.use && config.header ) {
+		wp.apiFetch.use( function ( options, next ) {
+			var headers = Object.assign( {}, options.headers );
+
+			headers[ config.header ] = '1';
+			return next( Object.assign( {}, options, { headers: headers } ) );
+		} );
+	}
+
+	// Editors before WordPress 7.2 have the page actions in the browser, so they
+	// are taken out of the menu itself (not just hidden, which would leave them
+	// in the keyboard's way). They are registered a moment after the page loads,
+	// so it is tried on every change of the editor for a few seconds.
+	function removeActions() {
+		var ids = config.actions || [];
+
+		if ( ! ids.length || ! wp.editor || ! wp.editor.unregisterEntityAction ) {
+			return;
+		}
+
+		var busy = false;
+		var unregister = function () {
+			// Taking an action out changes the editor, which calls this again.
+			if ( busy ) {
+				return;
+			}
+			busy = true;
+			ids.forEach( function ( id ) {
+				wp.editor.unregisterEntityAction( 'postType', 'page', id );
+			} );
+			busy = false;
+		};
+		var stop = wp.data.subscribe( unregister );
+
+		unregister();
+		setTimeout( stop, 15000 );
+	}
+
 	function removePanels() {
 		// The panel store moved from core/edit-post to core/editor in WordPress 6.5.
 		var stores = [ 'core/editor', 'core/edit-post' ];
@@ -58,6 +98,7 @@
 
 	wp.domReady( function () {
 		removePanels();
+		removeActions();
 
 		if ( window.MutationObserver ) {
 			new MutationObserver( hideRows ).observe( document.body, { childList: true, subtree: true } );

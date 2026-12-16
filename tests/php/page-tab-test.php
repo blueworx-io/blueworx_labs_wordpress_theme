@@ -16,7 +16,7 @@ require __DIR__ . '/stubs.php';
 $GLOBALS['can_manage']   = false;
 $GLOBALS['signed_in']    = true;
 $GLOBALS['pagenow']      = 'admin-ajax.php';
-$_SERVER['HTTP_REFERER'] = 'http://example.test/wp-admin/post.php?post=4&action=edit';
+$_SERVER['HTTP_X_BLUEWORX_PAGE_EDITOR'] = '1';
 $GLOBALS['unregistered'] = array();
 
 function is_user_logged_in() {
@@ -70,28 +70,29 @@ blueworx_page_tab_filter_actions();
 check( 'the Order action is unregistered', $GLOBALS['unregistered'], array( array( 'postType', 'page', array( 'order-pages' ) ) ) );
 
 echo "\nA client in the Site Editor\n";
-$_SERVER['HTTP_REFERER'] = 'http://example.test/wp-admin/site-editor.php?postType=page';
+// The Site Editor's script never adds the header, and a referrer is not used.
+unset( $_SERVER['HTTP_X_BLUEWORX_PAGE_EDITOR'] );
+$_SERVER['HTTP_REFERER'] = 'http://example.test/wp-admin/post.php?post=4&action=edit';
 $data                    = new Fake_View_Config();
 $GLOBALS['unregistered'] = array();
 blueworx_page_tab_filter_form( $data );
 blueworx_page_tab_filter_actions();
-check( 'keeps Quick Edit fields', $data->removed, null );
+check( 'keeps Quick Edit fields, whatever the referrer says', $data->removed, null );
 check( 'keeps the Order action', $GLOBALS['unregistered'], array() );
-$GLOBALS['unregistered'] = array();
-$GLOBALS['pagenow']      = 'site-editor.php';
-$_SERVER['HTTP_REFERER'] = 'http://example.test/wp-admin/post.php?post=4&action=edit';
+unset( $_SERVER['HTTP_REFERER'] );
 blueworx_page_tab_filter_actions();
-check( 'the Site Editor page load is left alone, even from a page-edit screen', $GLOBALS['unregistered'], array() );
-$GLOBALS['pagenow']      = 'admin-ajax.php';
-$_SERVER['HTTP_REFERER'] = '';
+check( 'a request with no referrer is not taken for the page editor', $GLOBALS['unregistered'], array() );
+$GLOBALS['pagenow'] = 'site-editor.php';
 blueworx_page_tab_filter_actions();
-check( 'a request with no referrer is tidied', count( $GLOBALS['unregistered'] ), 1 );
-$GLOBALS['unregistered'] = array();
-$GLOBALS['pagenow']      = 'post.php';
+check( 'the Site Editor page load is left alone', $GLOBALS['unregistered'], array() );
+$GLOBALS['pagenow'] = 'post.php';
 blueworx_page_tab_filter_actions();
 check( 'the editor page load itself counts as the page editor', count( $GLOBALS['unregistered'] ), 1 );
+$GLOBALS['unregistered'] = array();
 $GLOBALS['pagenow']      = 'admin-ajax.php';
-$_SERVER['HTTP_REFERER'] = 'http://example.test/wp-admin/post.php?post=4&action=edit';
+$_SERVER['HTTP_X_BLUEWORX_PAGE_EDITOR'] = '1';
+blueworx_page_tab_filter_actions();
+check( 'a request the page editor marks is tidied', count( $GLOBALS['unregistered'] ), 1 );
 
 echo "\nAn administrator\n";
 $GLOBALS['can_manage'] = true;

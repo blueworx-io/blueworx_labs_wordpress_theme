@@ -325,6 +325,7 @@ $blueworx_chevron = blueworx_design_reference_icon( 'expand', 18 );
 				<table>
 					<thead><tr><th><?php esc_html_e( 'Named style', 'blueworx-labs-wordpress' ); ?></th><th><?php esc_html_e( 'Value', 'blueworx-labs-wordpress' ); ?></th><th><?php esc_html_e( 'Use', 'blueworx-labs-wordpress' ); ?></th></tr></thead>
 					<tbody>
+						<tr><td class="bw-ref-m">--width-page</td><td class="bw-ref-m"><?php echo esc_html( $blueworx_settings['width_desktop'] . ' / ' . $blueworx_settings['width_tablet'] . ' / ' . $blueworx_settings['width_phone'] . 'px' ); ?></td><td><?php esc_html_e( 'The widest the content is on desktop, tablet and phone', 'blueworx-labs-wordpress' ); ?></td></tr>
 						<tr><td class="bw-ref-m">--gutter</td><td class="bw-ref-m"><?php echo esc_html( $blueworx_tokens['--gutter'] ); ?></td><td><?php esc_html_e( 'The gap at the edges of the page', 'blueworx-labs-wordpress' ); ?></td></tr>
 						<tr><td class="bw-ref-m">--section-space</td><td class="bw-ref-m"><?php echo esc_html( $blueworx_tokens['--section-space'] ); ?></td><td><?php esc_html_e( 'The gap between sections of a page', 'blueworx-labs-wordpress' ); ?></td></tr>
 					</tbody>

@@ -32,13 +32,13 @@ function blueworx_mcp_sections_tool_definitions() {
 	// With none usable (Site styles off) no names are listed, and each call says why.
 	$names   = array_keys( blueworx_sections() );
 	$choices = empty( $names ) ? array() : array( 'enum' => $names );
-	$example = array_values( array_intersect( array( 'hero', 'card-grid', 'faqs', 'call-to-action' ), $names ) );
+	$example = array_values( array_intersect( array( 'hero-home', 'card-grid', 'faqs', 'call-to-action' ), $names ) );
 
 	return array(
 		array(
 			'name'        => 'list_sections',
 			'title'       => 'List starting sections',
-			'description' => 'Lists the starting sections a page can be built from (the list this site can use: a hero, a card grid, a call to action and so on): name, title and what each is for. Use "hero" first on a page, and "hero-home" only on the front page (a page title is its one main heading everywhere else). Give "names" to also get the block markup of those sections, ready to use as page content. They are made of standard blocks and use the site\'s named colours, fonts and sizes. Start a page from these instead of writing block markup by hand, then change the words.',
+			'description' => 'Lists the starting sections a page can be built from (the list this site can use: a hero, a card grid, a call to action and so on): name, title and what each is for. Start a page with "hero-home", which carries its one main heading (the theme does not draw a page\'s title); use "hero" only where the page already has a main heading. Give "names" to also get the block markup of those sections, ready to use as page content. They are made of standard blocks and use the site\'s named colours, fonts and sizes. Start a page from these instead of writing block markup by hand, then change the words.',
 			'inputSchema' => array(
 				'type'       => 'object',
 				'properties' => array(
@@ -57,7 +57,7 @@ function blueworx_mcp_sections_tool_definitions() {
 		array(
 			'name'        => 'insert_section',
 			'title'       => 'Insert starting sections',
-			'description' => 'Adds one or more starting sections to a page, in the order given, then returns the page. Use list_sections to see them. The sections arrive with placeholder words: change them afterwards with update_content (replace the words, keep the blocks). One hero per page, first on the page: "hero" for every page but the front page, "hero-home" for the front page. The page lock applies as it does for the person who connected Claude: someone who is not an administrator cannot add sections to a locked page that already has them (a new page can be given its first layout once).',
+			'description' => 'Adds one or more starting sections to a page, in the order given, then returns the page. Use list_sections to see them. The sections arrive with placeholder words: change them afterwards with update_content (replace the words, keep the blocks). One hero per page, first on the page: "hero-home" where the page has no main heading yet, "hero" where it has one. The page lock applies as it does for the person who connected Claude: someone who is not an administrator cannot add sections to a locked page that already has them (a new page can be given its first layout once).',
 			'inputSchema' => array(
 				'type'       => 'object',
 				'properties' => array(
@@ -204,20 +204,13 @@ function blueworx_mcp_sections_page_id( $raw ) {
 /**
  * Whether a page's title is drawn above its content, as its main heading.
  *
- * The same answer page.php gives: every page but the front page. The Legal
- * page template draws its title on every page, the front page too.
+ * Only the Legal page template draws it. page.php does not.
  *
  * @param int $id Page ID.
  * @return bool
  */
 function blueworx_mcp_sections_page_shows_title( $id ) {
-	if ( BLUEWORX_LEGAL_TEMPLATE === get_page_template_slug( $id ) ) {
-		return true;
-	}
-
-	$is_front = 'page' === get_option( 'show_on_front' ) && (int) get_option( 'page_on_front', 0 ) === (int) $id;
-
-	return blueworx_frame_shows_title( $is_front );
+	return BLUEWORX_LEGAL_TEMPLATE === get_page_template_slug( $id );
 }
 
 /**
@@ -268,7 +261,7 @@ function blueworx_mcp_tool_insert_section( $args ) {
 	$has_main = $shows_title || 1 === preg_match( '/<h1[\s>]/i', $existing );
 
 	if ( $has_main && in_array( 'hero-home', $names, true ) ) {
-		return new WP_Error( 'hero_home_not_here', 'This page already has its main heading (its title, or a heading in its content), so "hero-home" would give it a second one. Use "hero" instead; "hero-home" is for a front page with no main heading yet.' );
+		return new WP_Error( 'hero_home_not_here', 'This page already has its main heading (its title, or a heading in its content), so "hero-home" would give it a second one. Use "hero" instead; "hero-home" is for a page with no main heading yet.' );
 	}
 
 	if ( ! $has_main && in_array( 'hero', $names, true ) ) {

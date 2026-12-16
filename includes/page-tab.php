@@ -115,13 +115,23 @@ function blueworx_page_tab_applies() {
 }
 
 /**
+ * The header the page editor's script puts on its own requests.
+ *
+ * @return string Header name, as PHP sees it in $_SERVER.
+ */
+function blueworx_page_tab_request_header() {
+	return 'HTTP_X_BLUEWORX_PAGE_EDITOR';
+}
+
+/**
  * Whether this request is for the page editor, as opposed to the Site Editor.
  *
  * WordPress shares the page form and the page actions between the page editor
  * and the Site Editor's Pages list (Quick Edit, the actions menu). Only the
- * page editor is tidied. A screen is told by its own name; the requests made
- * after that by the page they come from, and one with no referrer is taken
- * for the page editor, so nothing is shown that should be hidden.
+ * page editor is tidied. Its own page load is told by the screen's name; the
+ * requests it makes after that carry a header added by
+ * assets/js/editor-page-tab.js, which is only loaded in the page editor. The
+ * browser's referrer is not used: a site can switch it off.
  *
  * @return bool
  */
@@ -132,18 +142,7 @@ function blueworx_page_tab_in_page_editor() {
 		return true;
 	}
 
-	// The Site Editor's own page load: whatever page the person came from.
-	if ( 'site-editor.php' === $pagenow ) {
-		return false;
-	}
-
-	// Requests made after the screen has loaded. Only a request that says it
-	// comes from the Site Editor is left alone, so a browser that sends no
-	// referrer still gets the tidy tab.
-	$referer = isset( $_SERVER['HTTP_REFERER'] ) ? sanitize_text_field( wp_unslash( $_SERVER['HTTP_REFERER'] ) ) : '';
-	$path    = (string) wp_parse_url( $referer, PHP_URL_PATH );
-
-	return 'site-editor.php' !== basename( $path );
+	return isset( $_SERVER[ blueworx_page_tab_request_header() ] ) && '1' === $_SERVER[ blueworx_page_tab_request_header() ];
 }
 
 /**
@@ -201,7 +200,7 @@ function blueworx_page_tab_enqueue() {
 	wp_enqueue_script(
 		'blueworx-editor-page-tab',
 		BLUEWORX_LABS_URL . 'assets/js/editor-page-tab.js',
-		array( 'wp-data', 'wp-dom-ready', 'wp-editor' ),
+		array( 'wp-api-fetch', 'wp-data', 'wp-dom-ready', 'wp-editor' ),
 		blueworx_get_admin_asset_version( 'assets/js/editor-page-tab.js' ),
 		true
 	);
@@ -213,6 +212,9 @@ function blueworx_page_tab_enqueue() {
 			'panels' => blueworx_page_tab_hidden_panels(),
 			'rows'   => blueworx_page_tab_hidden_row_labels(),
 			'items'  => blueworx_page_tab_hidden_menu_items(),
+			// Hidden by the registry on the server from WordPress 7.2; before that, the script.
+			'actions' => function_exists( 'wp_unregister_entity_actions' ) ? array() : blueworx_page_tab_hidden_actions(),
+			'header'  => 'X-Blueworx-Page-Editor',
 		)
 	);
 }

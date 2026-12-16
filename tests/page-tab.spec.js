@@ -21,11 +21,17 @@ import {
   LOGIN_PATH,
   login,
   cacheBust,
+  openSectionFor,
+  setFeature,
+  featureIsOn,
+  saveEnhancements,
 } from './helpers.js';
+
+const SETTINGS_PATH = '/wp-admin/admin.php?page=blueworx-labs-wordpress';
 
 // What the Page tab lists, in order, for a page on the test site.
 const CLIENT_SEES = ['Featured Image', 'Excerpt', 'Status', 'Date'];
-const ADMIN_ALSO_SEES = ['Slug', 'Author', 'Template', 'Parent'];
+const ADMIN_ALSO_SEES = ['Slug', 'Author', 'Template', 'Discussion', 'Parent'];
 
 async function restNonce(page) {
   return (await (await page.request.get('/wp-admin/admin-ajax.php?action=rest-nonce')).text()).trim();
@@ -132,12 +138,29 @@ test.describe('The Page tab in the editor', () => {
     const stamp = Date.now();
     let pageId = 0;
     let userId = 0;
+    let adminId = 0;
+    let commentsWereOff = false;
     let context = null;
 
     try {
+      // The theme switches comments off by default, which also takes the
+      // Discussion field away from everyone. Turn them on for this test so
+      // Discussion is there for an admin and the client can be shown not to get it.
+      await page.goto(SETTINGS_PATH);
+      await openSectionFor(page, 'comments');
+      commentsWereOff = await featureIsOn(page, 'comments');
+      if (commentsWereOff) {
+        await setFeature(page, 'comments', false);
+        await saveEnhancements(page);
+      }
+
+      const me = await page.request.get('/wp-json/wp/v2/users/me?context=edit', { headers });
+      expect(me.ok(), await me.text()).toBe(true);
+      adminId = (await me.json()).id;
+
       const created = await page.request.post('/wp-json/wp/v2/pages', {
         headers,
-        data: { title: `Page tab ${stamp}`, status: 'publish', content: '<!-- wp:paragraph --><p>Words.</p><!-- /wp:paragraph -->' },
+        data: { title: `Page tab ${stamp}`, status: 'publish', comment_status: 'open', content: '<!-- wp:paragraph --><p>Words.</p><!-- /wp:paragraph -->' },
       });
       expect(created.ok(), await created.text()).toBe(true);
       pageId = (await created.json()).id;
@@ -198,6 +221,13 @@ test.describe('The Page tab in the editor', () => {
         expect(clientSees.actions).not.toContain('Order');
       }
     } finally {
+      if (commentsWereOff) {
+        // Put the site's comments back the way they were.
+        await page.goto(SETTINGS_PATH);
+        await openSectionFor(page, 'comments');
+        await setFeature(page, 'comments', true);
+        await saveEnhancements(page);
+      }
       if (context) {
         await context.close();
       }
@@ -205,7 +235,10 @@ test.describe('The Page tab in the editor', () => {
         await page.request.delete(`/wp-json/wp/v2/pages/${pageId}?force=true`, { headers });
       }
       if (userId) {
-        await page.request.delete(`/wp-json/wp/v2/users/${userId}?force=true&reassign=1`, { headers });
+        // Give anything the temporary editor owns to the signed-in admin, and
+        // check the account really is gone.
+        const removed = await page.request.delete(`/wp-json/wp/v2/users/${userId}?force=true&reassign=${adminId}`, { headers });
+        expect(removed.ok(), await removed.text()).toBe(true);
       }
     }
   });

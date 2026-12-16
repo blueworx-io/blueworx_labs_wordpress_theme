@@ -3,8 +3,8 @@
  * Starting section: hero.
  *
  * Standard blocks only, styled with the theme's named colours, fonts and sizes.
- * The heading is an H2 under the page's own title, or the page's H1 for the
- * front page's "home" form (the section's level, set in includes/sections.php).
+ * The heading is an H2, or the page's H1 in the "main heading" form (the
+ * section's level, set in includes/sections.php).
  * The saved markup has to match what each block writes, or the editor shows
  * "unexpected or invalid content": tests/sections.spec.js opens every section.
  *
