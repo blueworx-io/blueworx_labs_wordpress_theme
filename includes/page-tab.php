@@ -212,9 +212,7 @@ function blueworx_page_tab_enqueue() {
 			'panels' => blueworx_page_tab_hidden_panels(),
 			'rows'   => blueworx_page_tab_hidden_row_labels(),
 			'items'  => blueworx_page_tab_hidden_menu_items(),
-			// Hidden by the registry on the server from WordPress 7.2; before that, the script.
-			'actions' => function_exists( 'wp_unregister_entity_actions' ) ? array() : blueworx_page_tab_hidden_actions(),
-			'header'  => 'X-Blueworx-Page-Editor',
+			'header' => 'X-Blueworx-Page-Editor',
 		)
 	);
 }

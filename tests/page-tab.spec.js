@@ -21,6 +21,7 @@ import {
   LOGIN_PATH,
   login,
   cacheBust,
+  restoreAll,
   openSectionFor,
   setFeature,
   featureIsOn,
@@ -117,6 +118,14 @@ async function pageTabFields(page, id) {
     await expect(page.getByRole('menuitem', { name: /^trash/i })).toBeVisible({ timeout: 30_000 });
     // Items that open a dialog end in an ellipsis: "Order…".
     actions = (await page.getByRole('menuitem').allInnerTexts()).map((name) => name.replace(/(…|[.]{3})$/, '').trim());
+    // The arrow keys walk the menu down to Trash, without stalling on an item
+    // that is hidden from this person.
+    let focused = '';
+    for (let press = 0; press < actions.length + 2 && !/^trash/i.test(focused); press += 1) {
+      await page.keyboard.press('ArrowDown');
+      focused = await page.evaluate(() => (document.activeElement && document.activeElement.getAttribute('role') === 'menuitem' ? document.activeElement.textContent.trim() : ''));
+    }
+    expect(focused, 'the arrow keys reach Trash').toMatch(/^trash/i);
     await page.keyboard.press('Escape');
   }
 
@@ -140,17 +149,23 @@ test.describe('The Page tab in the editor', () => {
     let userId = 0;
     let adminId = 0;
     let commentsWereOff = false;
+    let excerptsWereOff = false;
     let context = null;
 
     try {
       // The theme switches comments off by default, which also takes the
-      // Discussion field away from everyone. Turn them on for this test so
-      // Discussion is there for an admin and the client can be shown not to get it.
+      // Discussion field away from everyone, and Pages have no excerpt until
+      // "Page excerpts" is on. Turn comments on and excerpts on for this test so
+      // both are there for an admin, and the client can be shown not to get
+      // Discussion but to keep Excerpt. Both are put back afterwards.
       await page.goto(SETTINGS_PATH);
       await openSectionFor(page, 'comments');
       commentsWereOff = await featureIsOn(page, 'comments');
-      if (commentsWereOff) {
+      await openSectionFor(page, 'page_excerpts');
+      excerptsWereOff = !(await featureIsOn(page, 'page_excerpts'));
+      if (commentsWereOff || excerptsWereOff) {
         await setFeature(page, 'comments', false);
+        await setFeature(page, 'page_excerpts', true);
         await saveEnhancements(page);
       }
 
@@ -221,25 +236,48 @@ test.describe('The Page tab in the editor', () => {
         expect(clientSees.actions).not.toContain('Order');
       }
     } finally {
-      if (commentsWereOff) {
-        // Put the site's comments back the way they were.
-        await page.goto(SETTINGS_PATH);
-        await openSectionFor(page, 'comments');
-        await setFeature(page, 'comments', true);
-        await saveEnhancements(page);
-      }
-      if (context) {
-        await context.close();
-      }
-      if (pageId) {
-        await page.request.delete(`/wp-json/wp/v2/pages/${pageId}?force=true`, { headers });
-      }
-      if (userId) {
-        // Give anything the temporary editor owns to the signed-in admin, and
-        // check the account really is gone.
-        const removed = await page.request.delete(`/wp-json/wp/v2/users/${userId}?force=true&reassign=${adminId}`, { headers });
-        expect(removed.ok(), await removed.text()).toBe(true);
-      }
+      // Every step is tried, even if an earlier one fails.
+      await restoreAll([
+        [
+          'settings',
+          async () => {
+            if (!commentsWereOff && !excerptsWereOff) {
+              return;
+            }
+            await page.goto(SETTINGS_PATH);
+            await setFeature(page, 'comments', commentsWereOff);
+            await setFeature(page, 'page_excerpts', !excerptsWereOff);
+            await saveEnhancements(page);
+          },
+        ],
+        [
+          'client browser',
+          async () => {
+            if (context) {
+              await context.close();
+            }
+          },
+        ],
+        [
+          'test page',
+          async () => {
+            if (pageId) {
+              const removed = await page.request.delete(`/wp-json/wp/v2/pages/${pageId}?force=true`, { headers });
+              expect(removed.ok(), await removed.text()).toBe(true);
+            }
+          },
+        ],
+        [
+          'test editor account',
+          async () => {
+            if (userId) {
+              // Give anything the temporary editor owns to the signed-in admin.
+              const removed = await page.request.delete(`/wp-json/wp/v2/users/${userId}?force=true&reassign=${adminId}`, { headers });
+              expect(removed.ok(), await removed.text()).toBe(true);
+            }
+          },
+        ],
+      ]);
     }
   });
 });

@@ -16,8 +16,9 @@ require __DIR__ . '/stubs.php';
 $GLOBALS['can_manage']   = false;
 $GLOBALS['signed_in']    = true;
 $GLOBALS['pagenow']      = 'admin-ajax.php';
-$_SERVER['HTTP_X_BLUEWORX_PAGE_EDITOR'] = '1';
 $GLOBALS['unregistered'] = array();
+
+$_SERVER['HTTP_X_BLUEWORX_PAGE_EDITOR'] = '1';
 
 function is_user_logged_in() {
 	return $GLOBALS['signed_in'];
@@ -90,6 +91,7 @@ blueworx_page_tab_filter_actions();
 check( 'the editor page load itself counts as the page editor', count( $GLOBALS['unregistered'] ), 1 );
 $GLOBALS['unregistered'] = array();
 $GLOBALS['pagenow']      = 'admin-ajax.php';
+
 $_SERVER['HTTP_X_BLUEWORX_PAGE_EDITOR'] = '1';
 blueworx_page_tab_filter_actions();
 check( 'a request the page editor marks is tidied', count( $GLOBALS['unregistered'] ), 1 );

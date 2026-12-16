@@ -27,33 +27,42 @@
 		} );
 	}
 
-	// Editors before WordPress 7.2 have the page actions in the browser, so they
-	// are taken out of the menu itself (not just hidden, which would leave them
-	// in the keyboard's way). They are registered a moment after the page loads,
-	// so it is tried on every change of the editor for a few seconds.
-	function removeActions() {
-		var ids = config.actions || [];
+	// Editors before WordPress 7.2 draw "Order" in the browser and cannot take it
+	// out of the menu, so it is hidden. A hidden item cannot take the focus, so
+	// the arrow keys would stall on it. They are handled here instead, over the
+	// items that are still shown, so the keyboard goes straight past it.
+	function onMenuKey( event ) {
+		var key = event.key;
+		var target = event.target;
 
-		if ( ! ids.length || ! wp.editor || ! wp.editor.unregisterEntityAction ) {
+		if ( ( key !== 'ArrowDown' && key !== 'ArrowUp' ) || ! target || ! target.closest ) {
 			return;
 		}
 
-		var busy = false;
-		var unregister = function () {
-			// Taking an action out changes the editor, which calls this again.
-			if ( busy ) {
-				return;
-			}
-			busy = true;
-			ids.forEach( function ( id ) {
-				wp.editor.unregisterEntityAction( 'postType', 'page', id );
-			} );
-			busy = false;
-		};
-		var stop = wp.data.subscribe( unregister );
+		var menu = target.closest( '[role="menu"]' );
 
-		unregister();
-		setTimeout( stop, 15000 );
+		if ( ! menu || ! target.matches( '[role="menuitem"]' ) ) {
+			return;
+		}
+
+		var all = Array.prototype.slice.call( menu.querySelectorAll( '[role="menuitem"]' ) );
+
+		if ( ! all.some( function ( item ) { return item.hidden; } ) ) {
+			return;
+		}
+
+		var shown = all.filter( function ( item ) { return ! item.hidden; } );
+		var index = shown.indexOf( target );
+
+		if ( index === -1 || ! shown.length ) {
+			return;
+		}
+
+		var next = shown[ ( index + ( key === 'ArrowDown' ? 1 : shown.length - 1 ) ) % shown.length ];
+
+		event.preventDefault();
+		event.stopPropagation();
+		next.focus();
 	}
 
 	function removePanels() {
@@ -98,7 +107,7 @@
 
 	wp.domReady( function () {
 		removePanels();
-		removeActions();
+		document.addEventListener( 'keydown', onMenuKey, true );
 
 		if ( window.MutationObserver ) {
 			new MutationObserver( hideRows ).observe( document.body, { childList: true, subtree: true } );
