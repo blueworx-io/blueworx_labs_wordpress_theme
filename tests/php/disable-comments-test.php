@@ -121,7 +121,27 @@ $existing = blueworx_disable_comments_close_on_save(
 	),
 	array( 'ID' => 44 )
 );
-check( 'a post that already exists keeps its own stored setting, even if the save does not carry it', array( $existing['comment_status'], $existing['ping_status'] ), array( 'open', 'closed' ) );
+check( 'a deliberate change to an existing post stands', array( $existing['comment_status'], $existing['ping_status'] ), array( 'open', 'open' ) );
+$_REQUEST['action'] = 'inline-save';
+$quick              = blueworx_disable_comments_close_on_save(
+	array(
+		'post_type'      => 'post',
+		'comment_status' => 'closed',
+		'ping_status'    => 'closed',
+	),
+	array( 'ID' => 44 )
+);
+check( 'Quick Edit gives a post back the setting it had', array( $quick['comment_status'], $quick['ping_status'] ), array( 'open', 'closed' ) );
+$quick_product = blueworx_disable_comments_close_on_save(
+	array(
+		'post_type'      => 'product',
+		'comment_status' => 'closed',
+		'ping_status'    => 'closed',
+	),
+	array( 'ID' => 45 )
+);
+check( 'and so does a product', array( $quick_product['comment_status'], $quick_product['ping_status'] ), array( 'open', 'closed' ) );
+unset( $_REQUEST['action'] );
 $kept = blueworx_disable_comments_close_on_save(
 	array(
 		'post_type'      => 'community-post',

@@ -218,7 +218,10 @@ if ( blueworx_feature_enabled( 'comments' ) ) {
  *
  * Covers posts made by a tool that sets its own comment status (an import, the
  * REST API, a connected assistant), not only the editor. A post that already
- * exists is left as it is.
+ * exists is left as it is, so a deliberate change made to it by a plugin or the
+ * REST API stands. The one exception is Quick Edit, which has no comment fields
+ * to send while this is on and would save every post it touches as closed: it
+ * gets the post's stored setting back.
  *
  * @param array $data    Post data about to be saved.
  * @param array $postarr The post as it was given, with its ID when it already exists.
@@ -227,24 +230,22 @@ if ( blueworx_feature_enabled( 'comments' ) ) {
 function blueworx_disable_comments_close_on_save( $data, $postarr = array() ) {
 	$type = isset( $data['post_type'] ) ? (string) $data['post_type'] : '';
 
-	// The shop's post types keep their own setting too: a product's reviews are
-	// shop data, and closing them on save would outlast this switch being turned off.
-	if ( in_array( $type, blueworx_comments_removal_keep_post_types(), true ) ) {
-		return $data;
-	}
-
-	// A post that already exists keeps the setting it has, so turning the switch off
-	// gives back what each post was set to. Only a new post starts closed. The
-	// setting comes from what is stored: a save that does not carry the fields
-	// (Quick Edit, an editor with the controls hidden) would otherwise close the post.
 	if ( ! empty( $postarr['ID'] ) ) {
-		$stored = get_post( (int) $postarr['ID'] );
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only reads which screen is saving; the save itself is checked by WordPress.
+		$quick_edit = isset( $_REQUEST['action'] ) && 'inline-save' === $_REQUEST['action'];
+		$stored     = $quick_edit ? get_post( (int) $postarr['ID'] ) : null;
 
 		if ( $stored ) {
 			$data['comment_status'] = $stored->comment_status;
 			$data['ping_status']    = $stored->ping_status;
 		}
 
+		return $data;
+	}
+
+	// The shop's post types keep their own setting too: a product's reviews are
+	// shop data, and closing them on save would outlast this switch being turned off.
+	if ( in_array( $type, blueworx_comments_removal_keep_post_types(), true ) ) {
 		return $data;
 	}
 
