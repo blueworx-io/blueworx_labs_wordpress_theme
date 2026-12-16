@@ -160,9 +160,12 @@ test.describe('The Page tab in the editor', () => {
       // Discussion but to keep Excerpt. Both are put back afterwards.
       await page.goto(SETTINGS_PATH);
       await openSectionFor(page, 'comments');
-      commentsWereOff = await featureIsOn(page, 'comments');
+      const commentsOff = await featureIsOn(page, 'comments');
       await openSectionFor(page, 'page_excerpts');
-      excerptsWereOff = !(await featureIsOn(page, 'page_excerpts'));
+      const excerptsOff = !(await featureIsOn(page, 'page_excerpts'));
+      // Only once both are read: nothing is put back that was never changed.
+      commentsWereOff = commentsOff;
+      excerptsWereOff = excerptsOff;
       if (commentsWereOff || excerptsWereOff) {
         await setFeature(page, 'comments', false);
         await setFeature(page, 'page_excerpts', true);

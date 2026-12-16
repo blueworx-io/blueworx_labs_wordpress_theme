@@ -39,9 +39,12 @@
 			return;
 		}
 
-		var menu = target.closest( '[role="menu"]' );
+		// Focus is on an item, or on the menu itself (typing a letter that starts
+		// the hidden item's name leaves it there).
+		var onMenu = target.matches( '[role="menu"]' );
+		var menu = onMenu ? target : target.closest( '[role="menu"]' );
 
-		if ( ! menu || ! target.matches( '[role="menuitem"]' ) ) {
+		if ( ! menu || ! ( onMenu || target.matches( '[role="menuitem"]' ) ) ) {
 			return;
 		}
 
@@ -52,13 +55,19 @@
 		}
 
 		var shown = all.filter( function ( item ) { return ! item.hidden; } );
-		var index = shown.indexOf( target );
+		var index = onMenu ? -1 : shown.indexOf( target );
 
-		if ( index === -1 || ! shown.length ) {
+		if ( ! shown.length || ( ! onMenu && index === -1 ) ) {
 			return;
 		}
 
-		var next = shown[ ( index + ( key === 'ArrowDown' ? 1 : shown.length - 1 ) ) % shown.length ];
+		var next;
+
+		if ( onMenu ) {
+			next = key === 'ArrowDown' ? shown[ 0 ] : shown[ shown.length - 1 ];
+		} else {
+			next = shown[ ( index + ( key === 'ArrowDown' ? 1 : shown.length - 1 ) ) % shown.length ];
+		}
 
 		event.preventDefault();
 		event.stopPropagation();
