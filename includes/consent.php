@@ -721,7 +721,7 @@ add_filter( 'blueworx_cookie_declarations', 'blueworx_consent_cookie_declaration
  * @return bool
  */
 function blueworx_consent_full_access() {
-	$allowed = is_multisite() ? is_super_admin() : current_user_can( 'manage_options' );
+	$allowed = is_multisite() ? is_super_admin() : current_user_can( blueworx_staff_capability() );
 
 	/**
 	 * Filters who may open SureCookie's own screens.
@@ -884,7 +884,7 @@ function blueworx_consent_clean_settings( $posted ) {
 function blueworx_consent_handle_save() {
 	blueworx_require_post_request();
 
-	if ( ! current_user_can( 'manage_options' ) ) {
+	if ( ! current_user_can( blueworx_staff_capability() ) ) {
 		wp_die( esc_html__( 'You do not have sufficient permissions to perform this action.', 'blueworx-labs-wordpress' ) );
 	}
 
@@ -907,7 +907,7 @@ add_action( 'admin_post_blueworx_save_consent', 'blueworx_consent_handle_save' )
 function blueworx_consent_handle_retry() {
 	blueworx_require_post_request();
 
-	if ( ! current_user_can( 'manage_options' ) ) {
+	if ( ! current_user_can( blueworx_staff_capability() ) ) {
 		wp_die( esc_html__( 'You do not have sufficient permissions to perform this action.', 'blueworx-labs-wordpress' ) );
 	}
 

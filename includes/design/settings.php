@@ -397,7 +397,8 @@ function blueworx_design_capability() {
 	/**
 	 * Filters the capability needed to change the site's design.
 	 *
-	 * @param string $capability Default manage_options.
+	 * @param string $capability Default: BlueWorx staff (see blueworx_staff_capability()), which is every
+	 * administrator except a Client Admin.
 	 */
-	return (string) apply_filters( 'blueworx_design_capability', 'manage_options' );
+	return (string) apply_filters( 'blueworx_design_capability', blueworx_staff_capability() );
 }

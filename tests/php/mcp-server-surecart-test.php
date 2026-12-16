@@ -141,6 +141,12 @@ function writes() {
 	);
 }
 
+// A BlueWorx administrator, or (client_admin) somebody who holds manage_options only.
+function current_user_can( $capability ) {
+	return empty( $GLOBALS['client_admin'] ) || 'blueworx_manage_site' !== $capability;
+}
+
+require dirname( __DIR__, 2 ) . '/includes/client-admin-core.php';
 require dirname( __DIR__, 2 ) . '/includes/mcp/server.php';
 require dirname( __DIR__, 2 ) . '/includes/mcp/surecart.php';
 
@@ -312,5 +318,21 @@ check(
 	'no error'
 );
 check( 'those writes went through', writes(), array( array( 'POST', '/wp/v2/pages' ), array( 'POST', '/wp/v2/pages/7' ), array( 'DELETE', '/wp/v2/pages/7' ), array( 'POST', '/wp/v2/categories' ) ) );
+
+// A Client Admin who connected Claude cannot have it bin anything, whatever the type.
+$GLOBALS['client_admin'] = true;
+check(
+	'a Client Admin cannot have Claude bin a page',
+	error_of(
+		blueworx_mcp_tool_trash_content(
+			array(
+				'type' => 'page',
+				'id'   => 7,
+			)
+		)
+	),
+	'delete_not_allowed'
+);
+$GLOBALS['client_admin'] = false;
 
 finish();

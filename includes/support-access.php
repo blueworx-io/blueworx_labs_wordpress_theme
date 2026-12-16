@@ -384,7 +384,7 @@ $GLOBALS['blueworx_support_new_key'] = '';
  * @return void
  */
 function blueworx_support_handle_actions() {
-	if ( ! blueworx_feature_enabled( 'support_access' ) || ! current_user_can( 'manage_options' ) ) {
+	if ( ! blueworx_feature_enabled( 'support_access' ) || ! current_user_can( blueworx_staff_capability() ) ) {
 		return;
 	}
 

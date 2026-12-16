@@ -35,8 +35,13 @@ $GLOBALS['admin']   = true;
 $GLOBALS['sent']    = array();
 $GLOBALS['answers'] = array();
 
+// A BlueWorx administrator holds both; a Client Admin holds manage_options only.
 function current_user_can( $capability ) {
-	return $GLOBALS['admin'] && 'manage_options' === $capability;
+	if ( ! empty( $GLOBALS['client_admin'] ) ) {
+		return $GLOBALS['admin'] && 'manage_options' === $capability;
+	}
+
+	return $GLOBALS['admin'] && in_array( $capability, array( 'manage_options', 'blueworx_manage_site' ), true );
 }
 
 class WP_REST_Request {
@@ -229,6 +234,7 @@ function error_of( $result ) {
 	return is_wp_error( $result ) ? $result->get_error_code() : 'no error';
 }
 
+require dirname( __DIR__, 2 ) . '/includes/client-admin-core.php';
 require dirname( __DIR__, 2 ) . '/includes/mcp/surecart.php';
 require dirname( __DIR__, 2 ) . '/includes/mcp/site.php';
 require dirname( __DIR__, 2 ) . '/includes/mcp/changelog.php';
@@ -1822,5 +1828,41 @@ check(
 	)['content']['raw'] ?? null,
 	'Draft body'
 );
+
+// A Client Admin who connected Claude: their rights only, and no deletes.
+$GLOBALS['client_admin'] = true;
+check(
+	'a Client Admin can still read through site_request',
+	blueworx_mcp_site_not_administrator(),
+	null
+);
+check(
+	'a Client Admin is refused a DELETE',
+	is_wp_error( blueworx_mcp_tool_site_request(
+		array(
+			'method' => 'DELETE',
+			'path'   => '/wp/v2/pages/12',
+		)
+	) ) ? blueworx_mcp_tool_site_request(
+		array(
+			'method' => 'DELETE',
+			'path'   => '/wp/v2/pages/12',
+		)
+	)->get_error_code() : 'no error',
+	'delete_not_allowed'
+);
+check(
+	'a Client Admin is refused a DELETE on a SureCart route too',
+	blueworx_mcp_tool_site_request(
+		array(
+			'method' => 'DELETE',
+			'path'   => '/surecart/v1/products/abc',
+		)
+	)->get_error_code(),
+	'delete_not_allowed'
+);
+check( 'a Client Admin may not have Claude delete', blueworx_mcp_user_may_delete(), false );
+$GLOBALS['client_admin'] = false;
+check( 'an administrator may', blueworx_mcp_user_may_delete(), true );
 
 finish();
