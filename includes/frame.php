@@ -607,22 +607,3 @@ function blueworx_frame_links_html( $links, $list_class ) {
 
 	return $out;
 }
-
-/**
- * Whether a page shows its title above its content.
- *
- * Every page but the front page: a home page is almost always led by a hero
- * block that carries its own heading, and a second one above it reads as a
- * mistake.
- *
- * @param bool $is_front Whether this is the site's front page.
- * @return bool
- */
-function blueworx_frame_shows_title( $is_front ) {
-	/**
-	 * Filters whether the page title is drawn above the content.
-	 *
-	 * @param bool $shown True to draw it.
-	 */
-	return (bool) apply_filters( 'blueworx_page_title_shown', ! $is_front );
-}

@@ -71,8 +71,35 @@ The list only grows; a name is never renamed or removed.
 | `--shadow-sm`, `-md`, `-lg` | Shadows | |
 | `--focus-ring` | Keyboard focus outline | |
 | `--overlay` | Behind dialogs | |
-| `--width-reading`, `--width-page`, `--width-wide` | Content widths | 720, 1200, 1440px |
+| `--width-reading`, `--width-page`, `--width-wide` | Content widths. `--width-page` is the one set on the Design screen, one value for each screen size (see below) | 720, 1200, 1440px |
 | `--gutter`, `--section-space` | Page edges, gaps between sections | |
+
+## Content width
+
+The Design screen has a **Content width** card with three numbers, in px: one
+for desktop (1024px and wider), one for tablet (640 to 1023px) and one for
+phone (under 640px). All three start at 1200, the width pages had before the
+setting existed, so a site only moves when someone changes one.
+
+`--width-page` is the one a page's content is held to, and it changes with the
+screen size, so read it with `var(--width-page)` and never copy the number.
+`--width-wide` stays 1440px until the page width is bigger than that, and
+`--width-reading` stays 720px until the page width is smaller than that. With
+Site styles on, the theme also hands the width to WordPress as its content and
+wide layout size, which is where the block editor and Spectra blocks read it
+(`--wp--style--global--content-size`). The editor follows the size of its own
+canvas: with the sidebar open on a small laptop the canvas can be under 1024px
+wide, and then it shows the tablet width, as the type sizes already do.
+
+### Figma
+
+Designers set the same three widths in Figma: the `width/page` variable has
+a value for each of three modes, **Desktop**, **Tablet** and **Phone**, equal to
+the three numbers on the Design screen. The names do not change (`width/reading`,
+`width/page`, `width/wide`), so the Figma names check still passes. The
+Figma rules themselves live in Foundation ("Client Figma files" in
+`CLAUDE.md.template` and `docs/figma-names-check.md`); they need the same
+three-modes line added there.
 
 "Worked out" values come from the chosen colours and always keep text
 readable (4.5:1). The Design screen flags any pairing that cannot.
@@ -212,5 +239,6 @@ Add a button to the header's shortcode with `blueworx_header_actions( $actions )
 each a `label`, an `href` and a `variant` (`primary` or `secondary`); add a
 legal page to the footer with `blueworx_footer_legal_links( $links )`; and
 print something above or below the footer on the `blueworx_footer_before` and
-`blueworx_footer_after` actions. Pages show their title above their content,
-except the front page; `blueworx_page_title_shown` changes that.
+`blueworx_footer_after` actions. Pages do not show their title: the first
+section of a page carries its main heading (H1). Posts, lists and pages on the
+Legal page template still show theirs.

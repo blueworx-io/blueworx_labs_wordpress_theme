@@ -320,7 +320,8 @@ function blueworx_render_design_reference_page() {
 					'actions'    => $actions,
 					'capability' => blueworx_design_capability(),
 				)
-			)
+			),
+			__( 'Design system', 'blueworx-labs-wordpress' )
 		),
 		blueworx_ds_allowed_html()
 	);

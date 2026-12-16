@@ -45,9 +45,6 @@ function absint( $value ) {
 function blueworx_feature_enabled( $key ) {
 	return $GLOBALS['site_styles'];
 }
-function blueworx_frame_shows_title( $is_front ) {
-	return ! $is_front;
-}
 function get_page_template_slug( $id ) {
 	return $GLOBALS['template'][ $id ] ?? '';
 }
@@ -136,9 +133,9 @@ foreach ( $names as $name ) {
 $hero = blueworx_section_markup( 'hero' );
 $home = blueworx_section_markup( 'hero-home' );
 
-check( 'only the home page hero has a main heading', array_map( fn( $n ) => false !== strpos( blueworx_section_markup( $n ), '<h1' ), $names ), array( false, true, false, false, false, false ) );
-check( 'the hero under a page title is an H2', 1 === preg_match( '/<h2 class="wp-block-heading[^>]*has-h1-font-size/', $hero ) && false === strpos( $hero, '"level":1' ), true );
-check( 'the home page hero is the H1', false !== strpos( $home, '<!-- wp:heading {"level":1,' ), true );
+check( 'only the main heading hero has one', array_map( fn( $n ) => false !== strpos( blueworx_section_markup( $n ), '<h1' ), $names ), array( false, true, false, false, false, false ) );
+check( 'the plain hero is an H2', 1 === preg_match( '/<h2 class="wp-block-heading[^>]*has-h1-font-size/', $hero ) && false === strpos( $hero, '"level":1' ), true );
+check( 'the main heading hero is the H1', false !== strpos( $home, '<!-- wp:heading {"level":1,' ), true );
 check( 'the logo strip points at the theme\'s own placeholder', false !== strpos( blueworx_section_markup( 'logo-strip' ), BLUEWORX_LABS_URL . 'assets/img/logo-placeholder.svg' ), true );
 check( 'the placeholder logo is in the theme', is_file( BLUEWORX_LABS_PATH . 'assets/img/logo-placeholder.svg' ), true );
 
@@ -178,12 +175,12 @@ $GLOBALS['pages'][7] = array(
 $out                 = blueworx_mcp_tool_insert_section(
 	array(
 		'id'       => 7,
-		'sections' => array( 'hero', 'faqs' ),
+		'sections' => array( 'hero-home', 'faqs' ),
 	)
 );
-check( 'inserted, in order', $out['inserted'], array( 'hero', 'faqs' ) );
-check( 'an empty page is just the sections', $GLOBALS['pages'][7]['content']['raw'], blueworx_section_markup( 'hero' ) . "\n\n" . blueworx_section_markup( 'faqs' ) );
-check( 'the answer says what was done, for the changelog', $out['_log'], array( 'updated', 'page #7 A page (added hero, faqs)' ) );
+check( 'inserted, in order', $out['inserted'], array( 'hero-home', 'faqs' ) );
+check( 'an empty page is just the sections', $GLOBALS['pages'][7]['content']['raw'], blueworx_section_markup( 'hero-home' ) . "\n\n" . blueworx_section_markup( 'faqs' ) );
+check( 'the answer says what was done, for the changelog', $out['_log'], array( 'updated', 'page #7 A page (added hero-home, faqs)' ) );
 check( 'a normal page gets no warning', isset( $out['warning'] ), false );
 
 blueworx_mcp_tool_insert_section(
@@ -192,7 +189,7 @@ blueworx_mcp_tool_insert_section(
 		'sections' => array( 'call-to-action' ),
 	)
 );
-check( 'added after what is there by default', 0 === strpos( $GLOBALS['pages'][7]['content']['raw'], blueworx_section_markup( 'hero' ) ) && substr( $GLOBALS['pages'][7]['content']['raw'], -strlen( blueworx_section_markup( 'call-to-action' ) ) ) === blueworx_section_markup( 'call-to-action' ), true );
+check( 'added after what is there by default', 0 === strpos( $GLOBALS['pages'][7]['content']['raw'], blueworx_section_markup( 'hero-home' ) ) && substr( $GLOBALS['pages'][7]['content']['raw'], -strlen( blueworx_section_markup( 'call-to-action' ) ) ) === blueworx_section_markup( 'call-to-action' ), true );
 
 blueworx_mcp_tool_insert_section(
 	array(
@@ -219,7 +216,7 @@ $refusals = array(
 	'both heroes'                                  => array( 7, array( 'hero', 'hero-home' ) ),
 	'an ID too big for a number'                   => array( '9223372036854775808', array( 'hero' ) ),
 	'a huge number as a float'                     => array( 1.0e30, array( 'hero' ) ),
-	'the home hero on a page that shows its title' => array( 7, array( 'hero-home' ) ),
+	'a main heading hero on the page that has one' => array( 7, array( 'hero-home' ) ),
 );
 
 foreach ( $refusals as $label => $call ) {
@@ -235,19 +232,17 @@ foreach ( $refusals as $label => $call ) {
 check( 'nothing was saved by the refusals', count( $GLOBALS['saved'] ), $before );
 
 echo "\nThe hero that fits the page\n";
-$GLOBALS['pages'][8]                 = array(
+$GLOBALS['pages'][8] = array(
 	'id'      => 8,
 	'content' => array( 'raw' => '' ),
 );
-$GLOBALS['options']['show_on_front'] = 'page';
-$GLOBALS['options']['page_on_front'] = 8;
-$home_page                           = blueworx_mcp_tool_insert_section(
+$home_page           = blueworx_mcp_tool_insert_section(
 	array(
 		'id'       => 8,
 		'sections' => array( 'hero-home', 'card-grid' ),
 	)
 );
-check( 'the front page takes the home hero', $home_page['inserted'] ?? null, array( 'hero-home', 'card-grid' ) );
+check( 'a page with no main heading takes the main heading hero', $home_page['inserted'] ?? null, array( 'hero-home', 'card-grid' ) );
 $GLOBALS['pages'][8]['content']['raw'] = '';
 $plain_hero                            = blueworx_mcp_tool_insert_section(
 	array(
@@ -256,18 +251,17 @@ $plain_hero                            = blueworx_mcp_tool_insert_section(
 	)
 );
 check( 'and not the plain one, which would leave it without a main heading', is_wp_error( $plain_hero ) && 'hero_needs_home' === $plain_hero->get_error_code(), true );
-$GLOBALS['pages'][9]                 = array(
+$GLOBALS['pages'][9] = array(
 	'id'      => 9,
 	'content' => array( 'raw' => '<!-- wp:heading {"level":1} --><h1 class="wp-block-heading">Already here</h1><!-- /wp:heading -->' ),
 );
-$GLOBALS['options']['page_on_front'] = 9;
-$has_h1                              = blueworx_mcp_tool_insert_section(
+$has_h1              = blueworx_mcp_tool_insert_section(
 	array(
 		'id'       => 9,
 		'sections' => array( 'hero' ),
 	)
 );
-check( 'a front page that already has a main heading takes the plain hero', $has_h1['inserted'] ?? null, array( 'hero' ) );
+check( 'a page that already has a main heading takes the plain hero', $has_h1['inserted'] ?? null, array( 'hero' ) );
 $second_h1 = blueworx_mcp_tool_insert_section(
 	array(
 		'id'       => 9,
@@ -276,20 +270,18 @@ $second_h1 = blueworx_mcp_tool_insert_section(
 );
 check( 'and is refused the home hero, which would be a second', is_wp_error( $second_h1 ) && 'hero_home_not_here' === $second_h1->get_error_code(), true );
 
-$GLOBALS['pages'][10]                = array(
+$GLOBALS['pages'][10]    = array(
 	'id'      => 10,
 	'content' => array( 'raw' => '' ),
 );
-$GLOBALS['options']['page_on_front'] = 10;
-$GLOBALS['template'][10]             = 'template-legal.php';
-$legal                               = blueworx_mcp_tool_insert_section(
+$GLOBALS['template'][10] = 'template-legal.php';
+$legal                   = blueworx_mcp_tool_insert_section(
 	array(
 		'id'       => 10,
 		'sections' => array( 'hero-home' ),
 	)
 );
-check( 'the Legal template draws its title even on the front page, so no home hero', is_wp_error( $legal ) && 'hero_home_not_here' === $legal->get_error_code(), true );
-$GLOBALS['options']['page_on_front'] = 8;
+check( 'the Legal template draws its title, so no main heading hero', is_wp_error( $legal ) && 'hero_home_not_here' === $legal->get_error_code(), true );
 
 $saved_before = count( $GLOBALS['saved'] );
 $twice        = blueworx_mcp_tool_insert_section(
