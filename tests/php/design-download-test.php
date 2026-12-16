@@ -102,6 +102,10 @@ check( 'tokens.css is the same file the page shows', $m['tokens/tokens.css']['co
 $json = json_decode( $m['tokens/tokens.json']['content'], true );
 check( 'tokens.json holds every named style', count( $json['root'] ), count( blueworx_design_tokens( blueworx_design_defaults() ) ) );
 check( 'tokens.json holds the phone sizes', $json['phone']['--text-h1'], '34px' );
+check( 'tokens.json has an empty tablet object while tablets match desktop', false !== strpos( $m['tokens/tokens.json']['content'], '"tablet":{}' ), true );
+$sized = blueworx_design_download_manifest( array_merge( blueworx_design_defaults(), array( 'width_tablet' => 900 ) ) );
+$json2 = json_decode( $sized['tokens/tokens.json']['content'], true );
+check( 'tokens.json holds the tablet width', $json2['tablet']['--width-page'], '900px' );
 
 $colours = json_decode( $m['tokens/colours.json']['content'], true );
 check( 'colours.json has the main colour first', $colours['brand'][0]['hex'], '#2f5bea' );

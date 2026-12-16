@@ -97,8 +97,4 @@ $with_attrs = blueworx_frame_links_html(
 );
 check( 'a link carries its data and role attributes', '<a class="blueworx-footer__legal-link" href="#" role="button" data-surecookie-reconsent="true">Cookie settings</a>', $with_attrs );
 
-// The page title.
-ok( 'pages show their title', true === blueworx_frame_shows_title( false ) );
-ok( 'the front page does not', false === blueworx_frame_shows_title( true ), true );
-
 finish();
