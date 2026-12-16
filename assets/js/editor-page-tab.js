@@ -63,17 +63,27 @@
 		var shown = all.filter( function ( item ) { return ! item.hidden; } );
 
 		if ( isLetter ) {
-			// WordPress's type-to-find would try the hidden item, leave focus where it
-			// is and keep the letter in its search, which then swallows the Space key.
-			// A letter that only the hidden item starts with is not passed on.
+			// WordPress's type-to-find would try the hidden item and keep the letters
+			// in its search, which then swallows the Space key. In a menu that has a
+			// hidden item the search is done here instead, one letter at a time: the
+			// next shown item that starts with the letter, and WordPress is not told.
 			var letter = key.toLowerCase();
-			var starts = function ( item ) {
-				return item.textContent.trim().toLowerCase().indexOf( letter ) === 0;
-			};
+			var from = shown.indexOf( target );
+			var found = null;
 
-			if ( all.some( function ( item ) { return item.hidden && starts( item ); } ) && ! shown.some( starts ) ) {
-				event.preventDefault();
-				event.stopPropagation();
+			for ( var step = 1; step <= shown.length && ! found; step++ ) {
+				var candidate = shown[ ( from + step + shown.length ) % shown.length ];
+
+				if ( candidate.textContent.trim().toLowerCase().indexOf( letter ) === 0 ) {
+					found = candidate;
+				}
+			}
+
+			event.preventDefault();
+			event.stopPropagation();
+
+			if ( found ) {
+				found.focus();
 			}
 			return;
 		}
