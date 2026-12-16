@@ -115,6 +115,22 @@ $kept = blueworx_disable_comments_close_on_save(
 	)
 );
 check( 'a SureDash post keeps its own setting', array( $kept['comment_status'], $kept['ping_status'] ), array( 'open', 'closed' ) );
+$product = blueworx_disable_comments_close_on_save(
+	array(
+		'post_type'      => 'product',
+		'comment_status' => 'open',
+		'ping_status'    => 'closed',
+	)
+);
+check( 'a shop product keeps its own review setting', array( $product['comment_status'], $product['ping_status'] ), array( 'open', 'closed' ) );
+$product = blueworx_disable_comments_close_on_save(
+	array(
+		'post_type'      => 'product',
+		'comment_status' => 'open',
+		'ping_status'    => 'closed',
+	)
+);
+check( 'a shop product keeps its own review setting', array( $product['comment_status'], $product['ping_status'] ), array( 'open', 'closed' ) );
 
 echo "\nThe comment methods are gone from XML-RPC\n";
 $methods = blueworx_disable_comments_xmlrpc(

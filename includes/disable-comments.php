@@ -28,6 +28,28 @@ function blueworx_comments_allowed_post_types() {
 }
 
 /**
+ * Post types whose comments are never touched, by the removal or the closing on save.
+ *
+ * The ones SureDash owns, plus the shop's: an order's notes and a product's
+ * reviews (with their star ratings) are shop data.
+ *
+ * @return string[] Post type names.
+ */
+function blueworx_comments_removal_keep_post_types() {
+	$keep = array_merge(
+		blueworx_comments_allowed_post_types(),
+		array( 'product', 'product_variation', 'shop_order', 'shop_order_placehold', 'shop_order_refund', 'shop_subscription' )
+	);
+
+	/**
+	 * Filters the post types whose comments the one-time removal keeps.
+	 *
+	 * @param string[] $post_types Post type names.
+	 */
+	return array_values( array_unique( (array) apply_filters( 'blueworx_comments_removal_keep_post_types', $keep ) ) );
+}
+
+/**
  * Whether a post keeps its own comment setting.
  *
  * @param int|WP_Post|null $post Post ID or object.
@@ -202,8 +224,11 @@ if ( blueworx_feature_enabled( 'comments' ) ) {
  */
 function blueworx_disable_comments_close_on_save( $data ) {
 	$type = isset( $data['post_type'] ) ? (string) $data['post_type'] : '';
+	$keep = blueworx_comments_removal_keep_post_types();
 
-	if ( in_array( $type, blueworx_comments_allowed_post_types(), true ) ) {
+	// The shop's post types keep their own setting too: a product's reviews are
+	// shop data, and closing them on save would outlast this switch being turned off.
+	if ( in_array( $type, $keep, true ) ) {
 		return $data;
 	}
 

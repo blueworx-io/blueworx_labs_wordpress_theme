@@ -66,6 +66,12 @@ function wp_cache_delete( $key, $group = '' ) {}
 function _n( $single, $plural, $number, $domain = '' ) {
 	return 1 === $number ? $single : $plural;
 }
+function maybe_serialize( $value ) {
+	return is_array( $value ) || is_object( $value ) ? serialize( $value ) : (string) $value; // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize
+}
+function maybe_unserialize( $value ) {
+	return is_string( $value ) && preg_match( '/^[aOs]:\d+:/', $value ) ? unserialize( $value ) : $value; // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_unserialize
+}
 function number_format_i18n( $n ) {
 	return (string) $n;
 }
@@ -110,6 +116,12 @@ class Fake_Wpdb {
 	 * @var array
 	 */
 	public $rows = array();
+	/**
+	 * The last database error, as the real one keeps it.
+	 *
+	 * @var string
+	 */
+	public $last_error = '';
 
 	public function prepare( $sql, ...$args ) {
 		// Like the real one: a list of values, or the values one after another.
@@ -117,7 +129,11 @@ class Fake_Wpdb {
 	}
 	public function get_var( $q ) {
 		if ( false !== strpos( $q[0], 'SELECT option_value' ) ) {
-			return array_key_exists( $q[1][0], $GLOBALS['options'] ) ? (string) $GLOBALS['options'][ $q[1][0] ] : null;
+			// A check sets this to show a write that did not reach the database.
+			if ( isset( $GLOBALS['db_option_frozen'] ) && array_key_exists( $q[1][0], $GLOBALS['db_option_frozen'] ) ) {
+				return $GLOBALS['db_option_frozen'][ $q[1][0] ];
+			}
+			return array_key_exists( $q[1][0], $GLOBALS['options'] ) ? maybe_serialize( $GLOBALS['options'][ $q[1][0] ] ) : null;
 		}
 		return count( $this->in_scope( 0 ) );
 	}
@@ -129,6 +145,11 @@ class Fake_Wpdb {
 		return array_slice( $ids, 0, blueworx_comments_removal_batch_size() );
 	}
 	public function get_row( $q ) {
+		$this->last_error = '';
+		if ( isset( $GLOBALS['fail_read'] ) && $GLOBALS['fail_read'] === $q[1][0] ) {
+			$this->last_error = 'Lost connection';
+			return null;
+		}
 		return isset( $this->rows[ $q[1][0] ] ) ? $this->rows[ $q[1][0] ] : null;
 	}
 	public function esc_like( $text ) {
@@ -169,6 +190,9 @@ class Fake_Wpdb {
 		if ( ! empty( $GLOBALS['die_on_delete'] ) && is_array( $q ) && 0 === strpos( $q[0], 'DELETE FROM wp_comments' ) ) {
 			$GLOBALS['die_on_delete'] = false;
 			throw new RuntimeException( 'the request died' );
+		}
+		if ( ! empty( $GLOBALS['fail_delete'] ) && is_array( $q ) && 0 === strpos( $q[0], 'DELETE FROM wp_comments' ) ) {
+			return false;
 		}
 		if ( is_array( $q ) && 0 === strpos( $q[0], 'DELETE FROM wp_comments' ) ) {
 			foreach ( $q[1] as $id ) {
@@ -242,6 +266,7 @@ check( 'the email is in the file', in_array( 'ann@example.com', str_getcsv( $lin
 echo "\nThe download only ever serves a file this code made\n";
 check( 'a made-up name', blueworx_comments_removal_path( '../../wp-config.php' ), '' );
 check( 'a name with the wrong shape', blueworx_comments_removal_path( 'comments-x.csv' ), '' );
+check( 'a plain .csv name is not ours', blueworx_comments_removal_path( 'comments-2026-01-01-000000-abcdefghijklmnop.csv' ), '' );
 check( 'not a string', blueworx_comments_removal_path( array() ), '' );
 
 echo "\nThe removal\n";
@@ -307,7 +332,10 @@ check( 'WordPress recounts each post that had comments', $GLOBALS['recounted'], 
 $saved = $GLOBALS['uploads'] . '/blueworx-comments-backup/' . $record['file'];
 check( 'the file exists', is_file( $saved ), true );
 $csv = (string) file_get_contents( $saved );
-check( 'it holds a header and all three comments', substr_count( $csv, "\n" ), 4 );
+check( 'it holds a guard line, a header and all three comments', substr_count( $csv, "\n" ), 5 );
+check( 'the file starts with the PHP guard line, so a web server never sends it', 0 === strpos( $csv, BLUEWORX_COMMENTS_REMOVAL_GUARD ), true );
+check( 'the guard stops PHP before any comment', 0 === strpos( $csv, '<?php __halt_compiler();' ), true );
+check( 'the saved file name ends in .php', '.csv.php' === substr( $record['file'], -8 ), true );
 check( 'it holds the comment text', false !== strpos( $csv, 'first' ), true );
 check( 'it holds the spam comment too', false !== strpos( $csv, 'spam one' ), true );
 check( 'the formula is made safe', false !== strpos( $csv, "'=cmd|calc" ), true );
@@ -370,7 +398,7 @@ $GLOBALS['filters']['blueworx_comments_removal_batch_size'] = static function ()
 };
 
 // The stand-in password has characters a real one never has; give the file a real-looking name.
-$real_name = 'comments-2026-01-01-000000-abcdefghijklmnop.csv';
+$real_name = 'comments-2026-01-01-000000-abcdefghijklmnop.csv.php';
 rename( $half_file, $uploads_dir . '/blueworx-comments-backup/' . $real_name ); // phpcs:ignore WordPress.WP.AlternativeFunctions.rename_rename
 $half['file'] = $real_name;
 $GLOBALS['options'][ BLUEWORX_COMMENTS_REMOVED_OPTION ] = $half;
@@ -401,7 +429,7 @@ echo "\nAn earlier finished removal is not run again by an update\n";
 $GLOBALS['options'] = array(
 	BLUEWORX_COMMENTS_REMOVED_OPTION => array(
 		'count'     => 5,
-		'file'      => 'comments-2026-01-01-000000-abcdefghijklmnop.csv',
+		'file'      => 'comments-2026-01-01-000000-abcdefghijklmnop.csv.php',
 		'time'      => 1,
 		'dismissed' => false,
 	),
@@ -414,7 +442,7 @@ check( 'a later comment is left alone', array_keys( $wpdb->rows ), array( 1 ) );
 echo "\nA backup that cannot be found right now keeps its record\n";
 $record_before      = array(
 	'count'     => 2,
-	'file'      => 'comments-2026-01-01-000000-abcdefghijklmnop.csv',
+	'file'      => 'comments-2026-01-01-000000-abcdefghijklmnop.csv.php',
 	'time'      => 1,
 	'dismissed' => false,
 	'complete'  => false,
@@ -435,6 +463,110 @@ blueworx_comments_removal_unlock( 'my-token' );
 check( 'it cannot release a lock that is not its own', array_key_exists( BLUEWORX_COMMENTS_REMOVAL_LOCK, $GLOBALS['options'] ), true );
 blueworx_comments_removal_unlock( 'someone-else' );
 check( 'the owner can', array_key_exists( BLUEWORX_COMMENTS_REMOVAL_LOCK, $GLOBALS['options'] ), false );
+
+
+/**
+ * Sets up a fresh removal of three comments, and returns the folder it saves to.
+ *
+ * @param object $wpdb The fake database.
+ * @return string
+ */
+function fresh_removal( $wpdb ) {
+	$GLOBALS['options'] = array();
+	$GLOBALS['cleaned'] = array();
+	$wpdb->rows         = array(
+		31 => comment_row( 31, 'post', 'safe-one' ),
+		32 => comment_row( 32, 'post', 'safe-two' ),
+		33 => comment_row( 33, 'post', 'safe-three' ),
+	);
+	foreach ( (array) glob( $GLOBALS['uploads'] . '/blueworx-comments-backup/comments-*' ) as $f ) {
+		unlink( $f );
+	}
+	return $GLOBALS['uploads'] . '/blueworx-comments-backup/';
+}
+
+/**
+ * Gives the saved file a name the download accepts (the stand-in password has characters a real one never has).
+ *
+ * @param int $n A digit to keep names apart.
+ * @return array The record, now naming the renamed file.
+ */
+function legit_file( $n ) {
+	$rec  = get_option( BLUEWORX_COMMENTS_REMOVED_OPTION );
+	$dir  = $GLOBALS['uploads'] . '/blueworx-comments-backup/';
+	$name = 'comments-2026-01-0' . $n . '-000000-abcdefghijklmnop.csv.php';
+	rename( $dir . $rec['file'], $dir . $name ); // phpcs:ignore WordPress.WP.AlternativeFunctions.rename_rename
+	$rec['file']                                            = $name;
+	$GLOBALS['options'][ BLUEWORX_COMMENTS_REMOVED_OPTION ] = $rec;
+	return $rec;
+}
+
+echo "\nA comment that cannot be read is never deleted\n";
+$GLOBALS['uploads'] = $uploads_dir;
+fresh_removal( $wpdb );
+$GLOBALS['fail_read'] = 32;
+$answer               = blueworx_comments_removal_run();
+unset( $GLOBALS['fail_read'] );
+check( 'it stops with a reason', is_wp_error( $answer ) ? $answer->get_error_code() : null, 'not_read' );
+check( 'every comment is still in the database', array_keys( $wpdb->rows ), array( 31, 32, 33 ) );
+check( 'nothing is recorded as done', blueworx_comments_removal_done(), false );
+$answer = blueworx_comments_removal_run();
+check( 'the next try, with the database back, finishes', is_wp_error( $answer ) ? 'error' : $answer['complete'], true );
+check( 'all three are in the file', substr_count( (string) file_get_contents( $uploads_dir . '/blueworx-comments-backup/' . $answer['file'] ), 'safe-' ), 3 );
+check( 'and gone from the database', $wpdb->rows, array() );
+
+echo "\nNothing is deleted unless the record is shown to be saved\n";
+fresh_removal( $wpdb );
+$first = blueworx_comments_removal_run(); // Start the record.
+// Make a run whose saved record never reaches the database.
+fresh_removal( $wpdb );
+$GLOBALS['db_option_frozen'] = array( BLUEWORX_COMMENTS_REMOVED_OPTION => null );
+$answer                      = blueworx_comments_removal_run();
+unset( $GLOBALS['db_option_frozen'] );
+check( 'it stops when the record cannot be confirmed', is_wp_error( $answer ) ? $answer->get_error_code() : null, 'not_saved' );
+check( 'and deleted nothing', array_keys( $wpdb->rows ), array( 31, 32, 33 ) );
+
+echo "\nA failed delete keeps the batch for the next visit\n";
+fresh_removal( $wpdb );
+$GLOBALS['fail_delete'] = true;
+$answer                 = blueworx_comments_removal_run();
+$kept                   = legit_file( 1 );
+unset( $GLOBALS['fail_delete'] );
+check( 'it stops with a reason', is_wp_error( $answer ) ? $answer->get_error_code() : null, 'not_deleted' );
+check( 'it is not marked complete', $kept['complete'], false );
+check( 'the batch is still pending', $kept['pending'], array( 31, 32, 33 ) );
+$answer = blueworx_comments_removal_run();
+check( 'the next visit finishes it', is_wp_error( $answer ) ? 'error' : $answer['complete'], true );
+check( 'the comments are gone', $wpdb->rows, array() );
+check( 'each is in the file once', substr_count( (string) file_get_contents( $uploads_dir . '/blueworx-comments-backup/' . $answer['file'] ), 'safe-two' ), 1 );
+
+echo "\nA copy that has lost part of itself stops the removal\n";
+fresh_removal( $wpdb );
+$GLOBALS['fail_delete'] = true;
+$answer                 = blueworx_comments_removal_run();
+unset( $GLOBALS['fail_delete'] );
+$kept = legit_file( 2 );
+$copy = $uploads_dir . '/blueworx-comments-backup/' . $kept['file'];
+file_put_contents( $copy, substr( (string) file_get_contents( $copy ), 0, 120 ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+$answer = blueworx_comments_removal_run();
+check( 'it stops with a reason', is_wp_error( $answer ) ? $answer->get_error_code() : null, 'file_short' );
+check( 'and deletes nothing', array_keys( $wpdb->rows ), array( 31, 32, 33 ) );
+
+echo "\nA request that waited for the lock does not run it again\n";
+fresh_removal( $wpdb );
+$GLOBALS['option_cache'] = array( BLUEWORX_COMMENTS_REMOVED_OPTION => false ); // This request read the record earlier, when there was none.
+$GLOBALS['options'][ BLUEWORX_COMMENTS_REMOVED_OPTION ] = array(
+	'count'     => 5,
+	'file'      => '',
+	'time'      => 1,
+	'dismissed' => false,
+	'complete'  => true,
+);
+check( 'the stale read says not done', blueworx_comments_removal_done(), false );
+blueworx_comments_removal_maybe_run();
+check( 'the database says done, so nothing is deleted', array_keys( $wpdb->rows ), array( 31, 32, 33 ) );
+unset( $GLOBALS['option_cache'] );
+$GLOBALS['options'] = array();
 
 echo "\nA site with no comments\n";
 $GLOBALS['options'] = array();

@@ -10,6 +10,7 @@ import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test, expect, isPlaceholder, login } from './helpers.js';
+import { isHarness } from './test-target.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -26,7 +27,9 @@ function commentsState(command) {
 }
 
 test.describe('Comments are off, and old ones are removed once', () => {
-  test.skip(isPlaceholder, 'No real site configured');
+  // The fixture seeds and clears comments in this repo's own .wp-test database, so it
+  // is only the site under test when the target is the local harness.
+  test.skip(isPlaceholder || !isHarness, 'Needs the local test site: the fixture changes its database');
 
   test.afterAll(() => {
     commentsState('clean');
@@ -56,6 +59,14 @@ test.describe('Comments are off, and old ones are removed once', () => {
     expect(body).toContain('seed-one');
     expect(body).toContain("'=seed-two");
     expect(body).toContain('fixture@example.com');
+    // The guard line that keeps the stored file from being served by address is not in the download.
+    expect(body).not.toContain('__halt_compiler');
+    expect(download.headers()['content-disposition']).toMatch(/filename="comments-[^"]+\.csv"/);
+
+    // Asked for by its address, the stored file gives nothing away.
+    const stored = commentsState('file');
+    const direct = await page.request.get('/wp-content/uploads/blueworx-comments-backup/' + stored);
+    expect(await direct.text()).not.toContain('fixture@example.com');
 
     // A later comment is not deleted by a later visit: it happens once.
     commentsState('add');
@@ -83,7 +94,26 @@ test.describe('Comments are off, and old ones are removed once', () => {
     await anonymous.close();
   });
 
-  test('comments are gone from the menu, Settings, the API and new pages', async ({ page, request }) => {
+  test('the API shows no comments and refuses new ones, while comments still exist', async ({ request }) => {
+    commentsState('seed');
+    // Nothing has visited the admin, so the two comments are still in the database.
+    expect(commentsState('state')).toBe('2|none|0');
+
+    const list = await request.get('/wp-json/wp/v2/comments');
+    expect(list.ok()).toBe(true);
+    expect(await list.json()).toEqual([]);
+
+    const postId = Number(commentsState('post-id'));
+    expect(postId).toBeGreaterThan(0);
+    const post = await request.post('/wp-json/wp/v2/comments', {
+      data: { post: postId, content: 'spam', author_name: 'x', author_email: 'x@example.com' },
+    });
+    expect(post.status()).toBe(403);
+    expect((await post.json()).code).toBe('rest_comment_closed');
+    expect(commentsState('state')).toBe('2|none|0');
+  });
+
+  test('comments are gone from the menu, Settings and new pages', async ({ page }) => {
     commentsState('seed');
     await login(page);
     await page.goto('/wp-admin/index.php');
@@ -96,16 +126,6 @@ test.describe('Comments are off, and old ones are removed once', () => {
     await expect(page).not.toHaveURL(/options-discussion/);
     await page.goto('/wp-admin/edit-comments.php');
     await expect(page).not.toHaveURL(/edit-comments/);
-
-    // The public comment list is empty, and nobody can post.
-    const list = await request.get('/wp-json/wp/v2/comments');
-    expect(list.ok()).toBe(true);
-    expect(await list.json()).toEqual([]);
-
-    const post = await request.post('/wp-json/wp/v2/comments', {
-      data: { post: 1, content: 'spam', author_name: 'x', author_email: 'x@example.com' },
-    });
-    expect(post.ok()).toBe(false);
 
     // A new page starts closed to comments and pings.
     expect(commentsState('new-page')).toBe('closed|closed');

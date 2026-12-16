@@ -13,6 +13,7 @@
  *                clears any saved file and gives the first post two comments
  *   add          adds one more comment to the first post
  *   state        prints "<comments on posts>|<count recorded>|<saved files>"
+ *   post-id      prints the id of the first post (seed makes one if there is none)
  *   file         prints the saved file's name, or nothing
  *   new-page     makes a page with no comment setting and prints its status
  *   clean        puts the site back: no comments, no record, no saved file
@@ -103,13 +104,24 @@ switch ( $command ) {
 
 	case 'state':
 		$record = get_option( 'blueworx_comments_removed' );
-		$files  = glob( $dir . '/comments-*.csv' );
+		$files  = glob( $dir . '/comments-*.csv.php' );
 		echo (int) get_comments(
 			array(
 				'count'  => true,
 				'status' => 'all',
 			)
 		), '|', is_array( $record ) ? (int) $record['count'] : 'none', '|', $files ? count( $files ) : 0, "\n";
+		break;
+
+	case 'post-id':
+		$posts = get_posts(
+			array(
+				'post_type'   => 'post',
+				'post_status' => 'any',
+				'numberposts' => 1,
+			)
+		);
+		echo $posts ? $posts[0]->ID : 0, "\n";
 		break;
 
 	case 'file':
