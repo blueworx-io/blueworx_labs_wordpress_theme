@@ -13,6 +13,7 @@ history is in the plugin's own repository,
 ### Changed
 - Comments are now off for good on every site with "Comments disabled" switched on. New posts and pages start with comments and pings closed, the Discussion settings screen is gone from Settings, and the comment feeds, the public comments list and posting through the API or XML-RPC no longer work. SureDash's community content keeps its own comment setting.
 - The first time an administrator opens the admin after this update, the site's existing comments are saved to a file and then deleted, once per site. The file is a spreadsheet (CSV) in the uploads folder (`uploads/blueworx-comments-backup/`), and a notice says how many comments were removed, where the copy is, and has a Download button. If the file cannot be saved, nothing is deleted. The copy is written a batch at a time, so a removal that is cut short carries on into the same file at the next visit. Only ordinary comments, pings and trackbacks are removed: shop order notes and product reviews, and SureDash's own comments, are never touched. Later updates never delete comments again.
+- The page editing screen has no "Meta Box" panel to hide. The theme adds no box of that name, and WordPress only shows its box area when something registers one. The one box the theme can add, "Link to another site", is only there when the external links tool is switched on, and that tool uses it. A test now checks that a page shows no stray box.
 
 ## [2.47.0] - 2026-12-14
 
