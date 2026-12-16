@@ -472,9 +472,9 @@ test.describe('Client Admin', () => {
     const edited = await client.page.request.post(`/wp-json/wp/v2/users/${subId}`, { headers: client.headers, data: { name: 'Edited by client' } });
     expect(edited.ok(), await edited.text()).toBe(true);
 
-    const promoted = await client.page.request.post(`/wp-json/wp/v2/users/${subId}`, { headers: client.headers, data: { roles: ['editor'] } });
+    const promoted = await client.page.request.post(`/wp-json/wp/v2/users/${subId}`, { headers: client.headers, data: { roles: ['author'] } });
     expect(promoted.ok(), await promoted.text()).toBe(true);
-    expect((await promoted.json()).roles).toEqual(['editor']);
+    expect((await promoted.json()).roles).toEqual(['author']);
 
     // The Users screens offer a Client Admin no Administrator and no Client Admin.
     await client.page.goto('/wp-admin/user-new.php');
@@ -483,15 +483,16 @@ test.describe('Client Admin', () => {
     await expect(client.page.locator('input[name="blueworx_user_roles[]"][value="blueworx_client_admin"]')).toHaveCount(0);
 
     // Creating, or promoting to, an Administrator or a Client Admin.
-    for (const role of ['administrator', 'blueworx_client_admin']) {
+    // Nor to an Editor (who can post raw HTML) or BlueWorx's own support and external-viewer roles.
+    for (const role of ['administrator', 'blueworx_client_admin', 'editor', 'blueworx_support', 'blueworx_external']) {
       const created = await make(role, `bw-ca-bad-${role}`);
       expect(created.ok(), `create ${role}`).toBe(false);
       const raised = await client.page.request.post(`/wp-json/wp/v2/users/${subId}`, { headers: client.headers, data: { roles: [role] } });
       expect(raised.ok(), `promote to ${role}`).toBe(false);
     }
 
-    // Editing, deleting or demoting an Administrator or another Client Admin.
-    for (const target of [adminId, peerId]) {
+    // Editing, deleting or demoting an Administrator, another Client Admin or an Editor.
+    for (const target of [adminId, peerId, editorId]) {
       const change = await client.page.request.post(`/wp-json/wp/v2/users/${target}`, { headers: client.headers, data: { name: 'Hijacked' } });
       expect(change.ok(), `edit ${target}`).toBe(false);
       const demote = await client.page.request.post(`/wp-json/wp/v2/users/${target}`, { headers: client.headers, data: { roles: ['subscriber'] } });
@@ -515,6 +516,24 @@ test.describe('Client Admin', () => {
     expect(gone.ok(), await gone.text()).toBe(true);
     made.splice(made.indexOf(subId), 1);
     expect(editorId).toBeGreaterThan(0);
+  });
+
+  test('CANNOT: change the settings the Settings screens do not offer, through the REST API', async () => {
+    const read = await admin.page.request.get('/wp-json/wp/v2/settings', { headers: admin.headers });
+    const before = await read.json();
+
+    const own = await client.page.request.post('/wp-json/wp/v2/settings', { headers: client.headers, data: { description: before.description } });
+    expect(own.ok(), await own.text()).toBe(true);
+
+    for (const change of [{ email: 'client-changed@example.test' }, { default_category: 1 }, { use_smilies: !before.use_smilies }, { title: before.title, default_post_format: 'aside' }]) {
+      const refused = await client.page.request.post('/wp-json/wp/v2/settings', { headers: client.headers, data: change });
+      expect(refused.status(), JSON.stringify(change)).toBe(403);
+    }
+
+    const after = await (await admin.page.request.get('/wp-json/wp/v2/settings', { headers: admin.headers })).json();
+    expect(after.email).toBe(before.email);
+    expect(after.use_smilies).toBe(before.use_smilies);
+    expect(after.default_post_format).toBe(before.default_post_format);
   });
 
   test('a locked page stays locked for a Client Admin', async () => {

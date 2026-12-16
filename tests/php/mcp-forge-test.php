@@ -720,6 +720,14 @@ function ids_of( $list ) {
 }
 
 
+// Staff hold blueworx_manage_site; a Client Admin does not (see includes/client-admin-core.php).
+$GLOBALS['is_staff'] = true;
+
+function current_user_can( $capability ) {
+	return 'blueworx_manage_site' === $capability ? $GLOBALS['is_staff'] : true;
+}
+
+require __DIR__ . '/../../includes/client-admin-core.php';
 require __DIR__ . '/../../includes/mcp/forge.php';
 
 forge_reset();
@@ -1949,5 +1957,25 @@ check(
 	),
 	0
 );
+
+// Deletes through forge_request stay with BlueWorx's administrators.
+$GLOBALS['is_staff'] = false;
+$before = count( $GLOBALS['forge']['calls'] ?? array() );
+$refused = blueworx_mcp_tool_forge_request(
+	array(
+		'method' => 'DELETE',
+		'path'   => '/work-items/wi_f2',
+	)
+);
+check( 'a Client Admin is refused a DELETE through forge_request', is_wp_error( $refused ) ? $refused->get_error_code() : 'no error', 'delete_not_allowed' );
+check( 'and nothing reached Forge', count( $GLOBALS['forge']['calls'] ?? array() ), $before );
+$read_only = blueworx_mcp_tool_forge_request(
+	array(
+		'method' => 'GET',
+		'path'   => '/work-items',
+	)
+);
+check( 'but may still read', is_wp_error( $read_only ), false );
+$GLOBALS['is_staff'] = true;
 
 finish();

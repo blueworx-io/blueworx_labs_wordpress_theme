@@ -329,15 +329,43 @@ function blueworx_client_admin_privileged_caps() {
 		'delete_users',
 		'promote_users',
 		'remove_users',
+
+		// Raw HTML and script: a Client Admin has none, so they must not be able to
+		// hand it to someone else (Editor has unfiltered_html on a single site).
+		'unfiltered_html',
+		'unfiltered_upload',
 	);
+}
+
+/**
+ * The roles of BlueWorx's own that a Client Admin may never give or touch.
+ *
+ * The support and external-viewer roles are stored with only "read": their real
+ * rights are added while each page loads, so what is saved on the role says
+ * nothing about them. They are named instead.
+ *
+ * @return string[] Role slugs.
+ */
+function blueworx_client_admin_staff_roles() {
+	$roles = function_exists( 'blueworx_readonly_roles' ) ? (array) blueworx_readonly_roles() : array();
+
+	if ( function_exists( 'blueworx_support_role_slug' ) ) {
+		$roles[] = blueworx_support_role_slug();
+	}
+
+	if ( function_exists( 'blueworx_external_role_slug' ) ) {
+		$roles[] = blueworx_external_role_slug();
+	}
+
+	return array_values( array_unique( array_filter( array_map( 'strval', $roles ) ) ) );
 }
 
 /**
  * Whether a Client Admin may give a role, or manage a user who holds it.
  *
- * Not Administrator, not Client Admin, and not any role that carries a
- * capability of an administrator (staff's support and external-viewer roles are
- * clones of Administrator and so fall out of this by themselves).
+ * Not Administrator, not Client Admin, not BlueWorx's support and external-viewer
+ * roles (named, because their rights are only added while a page loads), and not
+ * any role that carries a capability of an administrator or unfiltered HTML.
  *
  * @param string $slug Role slug.
  * @return bool
@@ -345,7 +373,7 @@ function blueworx_client_admin_privileged_caps() {
 function blueworx_client_admin_may_manage_role( $slug ) {
 	$slug = (string) $slug;
 
-	if ( in_array( $slug, array( 'administrator', blueworx_client_admin_role_slug() ), true ) ) {
+	if ( in_array( $slug, array( 'administrator', blueworx_client_admin_role_slug() ), true ) || in_array( $slug, blueworx_client_admin_staff_roles(), true ) ) {
 		return false;
 	}
 
@@ -462,6 +490,74 @@ function blueworx_client_admin_allowed_options( $options ) {
 	return array_intersect_key( $options, array_flip( array( 'general', 'reading', 'discussion' ) ) );
 }
 add_filter( 'allowed_options', 'blueworx_client_admin_allowed_options', 20 );
+
+/**
+ * The settings a Client Admin may change through the REST API, by their REST names.
+ *
+ * The same ones the General, Reading and Discussion screens save, less the
+ * site address and the admin email. Writing settings (default category, post
+ * format, smilies) and anything a plugin adds are not on it.
+ *
+ * @return string[]
+ */
+function blueworx_client_admin_rest_settings() {
+	return (array) apply_filters(
+		'blueworx_client_admin_rest_settings',
+		array(
+			'title',
+			'description',
+			'site_icon',
+			'timezone',
+			'date_format',
+			'time_format',
+			'start_of_week',
+			'language',
+			'show_on_front',
+			'page_on_front',
+			'page_for_posts',
+			'posts_per_page',
+			'default_ping_status',
+			'default_comment_status',
+		)
+	);
+}
+
+/**
+ * Refuses a Client Admin a change to a setting the Settings screens would not let them save.
+ *
+ * allowed_options only limits the Settings forms; /wp/v2/settings is a second
+ * door to the same options, and Claude's site_request goes through it too. This
+ * runs inside the REST dispatch, so batch and internal requests meet it as well.
+ *
+ * @param mixed           $response Response so far.
+ * @param array           $handler  The route's handler.
+ * @param WP_REST_Request $request  The request.
+ * @return mixed
+ */
+function blueworx_client_admin_guard_rest_settings( $response, $handler, $request ) {
+	unset( $handler );
+
+	if ( ! $request instanceof WP_REST_Request || '/wp/v2/settings' !== $request->get_route() || 'GET' === $request->get_method() || ! blueworx_user_is_client_admin() ) {
+		return $response;
+	}
+
+	$allowed = blueworx_client_admin_rest_settings();
+
+	foreach ( get_registered_settings() as $option => $args ) {
+		if ( empty( $args['show_in_rest'] ) ) {
+			continue;
+		}
+
+		$name = is_array( $args['show_in_rest'] ) && ! empty( $args['show_in_rest']['name'] ) ? $args['show_in_rest']['name'] : $option;
+
+		if ( null !== $request->get_param( $name ) && ! in_array( $name, $allowed, true ) ) {
+			return new WP_Error( 'rest_cannot_edit', __( 'Sorry, you are not allowed to change that setting.', 'blueworx-labs-wordpress' ), array( 'status' => rest_authorization_required_code() ) );
+		}
+	}
+
+	return $response;
+}
+add_filter( 'rest_request_before_callbacks', 'blueworx_client_admin_guard_rest_settings', 10, 3 );
 
 /**
  * Keeps the site's address as it was when a Client Admin saves General settings.

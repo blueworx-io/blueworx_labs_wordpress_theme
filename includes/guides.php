@@ -327,7 +327,7 @@ function blueworx_get_other_product_guides() {
 						$t( 'In the toolbar above it, choose the level: H2 for a main section, H3 for a part of that section.' ),
 						$t( 'Go down one level at a time — H2, then H3.' ),
 					),
-					'then'  => $t( 'The page title is already the H1, so start at H2. Skipping a level because it looked the right size is the most common mistake.' ),
+					'then'  => $t( 'On a post the title is already the H1, so start at H2. On a page the title is not shown, so make the heading at the top the H1, once, and use H2 from there. Skipping a level because it looked the right size is the most common mistake.' ),
 				)
 			),
 		),
