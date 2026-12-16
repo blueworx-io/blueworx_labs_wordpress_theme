@@ -107,6 +107,15 @@ $saved = blueworx_disable_comments_close_on_save(
 	)
 );
 check( 'a post saved as open is closed', array( $saved['comment_status'], $saved['ping_status'] ), array( 'closed', 'closed' ) );
+$existing = blueworx_disable_comments_close_on_save(
+	array(
+		'post_type'      => 'post',
+		'comment_status' => 'open',
+		'ping_status'    => 'open',
+	),
+	array( 'ID' => 44 )
+);
+check( 'a post that already exists keeps its own setting', array( $existing['comment_status'], $existing['ping_status'] ), array( 'open', 'open' ) );
 $kept = blueworx_disable_comments_close_on_save(
 	array(
 		'post_type'      => 'community-post',

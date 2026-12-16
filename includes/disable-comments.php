@@ -214,15 +214,23 @@ if ( blueworx_feature_enabled( 'comments' ) ) {
 }
 
 /**
- * Saves every post, apart from those left alone, with comments and pings closed.
+ * Starts every new post, apart from those left alone, with comments and pings closed.
  *
  * Covers posts made by a tool that sets its own comment status (an import, the
- * REST API, a connected assistant), not only the editor.
+ * REST API, a connected assistant), not only the editor. A post that already
+ * exists is left as it is.
  *
- * @param array $data Post data about to be saved.
+ * @param array $data    Post data about to be saved.
+ * @param array $postarr The post as it was given, with its ID when it already exists.
  * @return array
  */
-function blueworx_disable_comments_close_on_save( $data ) {
+function blueworx_disable_comments_close_on_save( $data, $postarr = array() ) {
+	// A post that already exists keeps the setting it has, so turning the switch off
+	// gives back what each post was set to. Only a new post starts closed.
+	if ( ! empty( $postarr['ID'] ) ) {
+		return $data;
+	}
+
 	$type = isset( $data['post_type'] ) ? (string) $data['post_type'] : '';
 	$keep = blueworx_comments_removal_keep_post_types();
 
@@ -238,7 +246,7 @@ function blueworx_disable_comments_close_on_save( $data ) {
 	return $data;
 }
 if ( blueworx_feature_enabled( 'comments' ) ) {
-	add_filter( 'wp_insert_post_data', 'blueworx_disable_comments_close_on_save', 20 );
+	add_filter( 'wp_insert_post_data', 'blueworx_disable_comments_close_on_save', 20, 2 );
 }
 
 /**

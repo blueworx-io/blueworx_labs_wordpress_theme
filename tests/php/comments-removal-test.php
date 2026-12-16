@@ -294,13 +294,17 @@ check( 'a plain .csv name is not ours', blueworx_comments_removal_path( 'comment
 check( 'not a string', blueworx_comments_removal_path( array() ), '' );
 
 echo "\nThe removal\n";
-$wpdb       = new Fake_Wpdb();
+$wpdb = new Fake_Wpdb();
+
+// phpcs:disable WordPress.DB.SlowDBQuery -- Rows of a stand-in comment meta table, not a query.
 $wpdb->meta[2] = array(
 	array(
 		'meta_key'   => 'rating',
 		'meta_value' => '5',
 	),
 );
+// phpcs:enable WordPress.DB.SlowDBQuery
+
 $wpdb->rows = array(
 	1 => comment_row( 1, 'post', 'first', array( 'user_id' => 12 ) ),
 	2 => comment_row( 2, 'page', '=cmd|calc' ),
@@ -615,6 +619,19 @@ $answer = blueworx_comments_removal_run();
 check( 'it stops with a reason', is_wp_error( $answer ) ? $answer->get_error_code() : null, 'file_bad' );
 check( 'and deletes nothing', array_keys( $wpdb->rows ), array( 31, 32, 33 ) );
 
+echo "\nA damaged start of the file stops the removal\n";
+fresh_removal( $wpdb );
+$GLOBALS['fail_delete'] = true;
+blueworx_comments_removal_run();
+$kept = legit_file( 4 );
+unset( $GLOBALS['fail_delete'] );
+$copy = $uploads_dir . '/blueworx-comments-backup/' . $kept['file'];
+$text = (string) file_get_contents( $copy );
+file_put_contents( $copy, str_replace( 'comment_ID', 'comment_XX', $text ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+$answer = blueworx_comments_removal_run();
+check( 'it stops with a reason', is_wp_error( $answer ) ? $answer->get_error_code() : null, 'file_bad' );
+check( 'and deletes nothing', array_keys( $wpdb->rows ), array( 31, 32, 33 ) );
+
 echo "\nA list or a count that cannot be read is not an empty one\n";
 fresh_removal( $wpdb );
 $GLOBALS['fail_count'] = true;
@@ -664,7 +681,11 @@ $GLOBALS['admin']   = true;
 $GLOBALS['uploads'] = $uploads_dir;
 $wpdb->rows         = array( 31 => comment_row( 31, 'post', 'safe-one' ) );
 if ( ! function_exists( 'blueworx_readonly_current_user' ) ) {
-	// Defined here, when this check runs, so the earlier ones see an ordinary administrator.
+	/**
+	 * A read-only support account; defined here, when this check runs, so the earlier ones see an ordinary administrator.
+	 *
+	 * @return object
+	 */
 	function blueworx_readonly_current_user() {
 		return (object) array( 'ID' => 5 );
 	}

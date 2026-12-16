@@ -36,6 +36,8 @@ define( 'WP_CLI', true );
 define( 'WP_USE_THEMES', false );
 require $wp_load;
 
+global $wpdb;
+
 $dir = wp_upload_dir( null, false )['basedir'] . '/blueworx-comments-backup';
 
 /**
@@ -79,7 +81,7 @@ function bw_fixture_comment( $text ) {
 	} else {
 		$id = $post[0]->ID;
 	}
-	wp_insert_comment(
+	$comment_id = wp_insert_comment(
 		array(
 			'comment_post_ID'      => $id,
 			'comment_content'      => $text,
@@ -88,36 +90,66 @@ function bw_fixture_comment( $text ) {
 			'comment_approved'     => 1,
 		)
 	);
+
+	$own   = (array) get_option( 'bw_fixture_own', array() );
+	$own[] = (int) $comment_id;
+	update_option( 'bw_fixture_own', $own, false );
 }
 
 /**
- * Sets aside every comment the site has, so a test starts from none.
+ * The kinds of comment the removal covers.
  *
- * Kept in an option the first time only, so a second seed does not set aside
- * the fixture's own comments as if they were the site's.
+ * @return string[]
+ */
+function bw_fixture_kinds() {
+	return array( 'comment', 'pingback', 'trackback', '' );
+}
+
+/**
+ * Sets aside the comments the site already has, so a test starts from none.
+ *
+ * They are not deleted: each is given a type the removal does not cover, with
+ * its id, replies and meta untouched, and its own type is kept to put back. Done
+ * the first time only, so a second seed does not set aside the fixture's own.
  *
  * @return void
  */
 function bw_fixture_set_aside() {
+	global $wpdb;
+
 	if ( false !== get_option( 'bw_fixture_set_aside', false ) ) {
 		return;
 	}
 
+	$marks = implode( ',', array_fill( 0, count( bw_fixture_kinds() ), '%s' ) );
+	$rows  = $wpdb->get_results( $wpdb->prepare( "SELECT comment_ID, comment_type FROM {$wpdb->comments} WHERE comment_type IN ({$marks})", bw_fixture_kinds() ) );
 	$saved = array();
 
-	foreach ( get_comments( array( 'status' => 'all' ) ) as $comment ) {
-		$saved[] = $comment->to_array();
+	foreach ( $rows as $row ) {
+		$saved[ (int) $row->comment_ID ] = $row->comment_type;
+		$wpdb->update( $wpdb->comments, array( 'comment_type' => 'bw_fixture_aside' ), array( 'comment_ID' => (int) $row->comment_ID ) );
+		clean_comment_cache( (int) $row->comment_ID );
 	}
 
 	update_option( 'bw_fixture_set_aside', $saved, false );
 }
 
+/**
+ * Deletes the comments the fixture made itself, and no others.
+ *
+ * @return void
+ */
+function bw_fixture_delete_own() {
+	foreach ( (array) get_option( 'bw_fixture_own', array() ) as $id ) {
+		wp_delete_comment( (int) $id, true );
+	}
+	delete_option( 'bw_fixture_own' );
+}
+
 switch ( $command ) {
 	case 'seed':
 		bw_fixture_set_aside();
-		foreach ( get_comments( array( 'status' => 'all' ) ) as $comment ) {
-			wp_delete_comment( $comment->comment_ID, true );
-		}
+		bw_fixture_delete_own();
 		delete_option( 'blueworx_feature_comments' );
 		delete_option( 'blueworx_comments_removed' );
 		delete_transient( 'blueworx_comments_removal_error' );
@@ -133,12 +165,8 @@ switch ( $command ) {
 	case 'state':
 		$record = get_option( 'blueworx_comments_removed' );
 		$files  = glob( $dir . '/comments-*.csv.php' );
-		echo (int) get_comments(
-			array(
-				'count'  => true,
-				'status' => 'all',
-			)
-		), '|', is_array( $record ) ? (int) $record['count'] : 'none', '|', $files ? count( $files ) : 0, "\n";
+		$marks = implode( ',', array_fill( 0, count( bw_fixture_kinds() ), '%s' ) );
+		echo (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->comments} WHERE comment_type IN ({$marks})", bw_fixture_kinds() ) ), '|', is_array( $record ) ? (int) $record['count'] : 'none', '|', $files ? count( $files ) : 0, "\n";
 		break;
 
 	case 'post-id':
@@ -170,17 +198,15 @@ switch ( $command ) {
 		break;
 
 	case 'clean':
-		foreach ( get_comments( array( 'status' => 'all' ) ) as $comment ) {
-			wp_delete_comment( $comment->comment_ID, true );
-		}
+		bw_fixture_delete_own();
 		delete_option( 'blueworx_comments_removed' );
 		delete_transient( 'blueworx_comments_removal_error' );
 		bw_fixture_remove_dir( $dir );
 
-		// Put back what the site had before the test set it aside.
-		foreach ( (array) get_option( 'bw_fixture_set_aside', array() ) as $comment ) {
-			unset( $comment['comment_ID'] );
-			wp_insert_comment( $comment );
+		// Put back what the site had before the test set it aside: the same comments, as they were.
+		foreach ( (array) get_option( 'bw_fixture_set_aside', array() ) as $id => $type ) {
+			$wpdb->update( $wpdb->comments, array( 'comment_type' => $type ), array( 'comment_ID' => (int) $id ) );
+			clean_comment_cache( (int) $id );
 		}
 		delete_option( 'bw_fixture_set_aside' );
 		break;

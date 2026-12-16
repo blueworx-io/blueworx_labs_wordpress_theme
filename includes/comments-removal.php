@@ -476,6 +476,8 @@ function blueworx_comments_removal_run( $token = '' ) {
 			'complete'  => false,
 			'pending'   => array(),
 			'bytes'     => strlen( $head ),
+			'head_len'  => strlen( $head ),
+			'head_hash' => hash( 'sha256', $head ),
 		);
 
 		if ( ! blueworx_comments_removal_store( $record ) ) {
@@ -512,6 +514,13 @@ function blueworx_comments_removal_run( $token = '' ) {
 			fclose( $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- See above.
 			return new WP_Error( 'file_tail', __( 'The saved copy of the comments could not be tidied up.', 'blueworx-labs-wordpress' ) );
 		}
+	}
+
+	// The start of the file (the guard line and the header row) must be as it was saved:
+	// the download refuses a file whose start is wrong, so nothing more is deleted into it.
+	if ( ! empty( $record['head_hash'] ) && blueworx_comments_removal_segment_hash( $path, 0, (int) $record['head_len'] ) !== $record['head_hash'] ) {
+		fclose( $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- See above.
+		return new WP_Error( 'file_bad', __( 'The saved copy of the comments does not match what was recorded.', 'blueworx-labs-wordpress' ) );
 	}
 
 	wp_raise_memory_limit( 'admin' );
