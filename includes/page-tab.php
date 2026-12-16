@@ -17,12 +17,13 @@
  *   take it from a registry, which is edited here; assets/js/editor-page-tab.js
  *   hides it by its label in the editors before that.
  *
- * Only the page editor is tidied: the Site Editor's Pages list, which shares
- * the form and the actions, is left as it is.
  * - Earlier editors draw one panel per control, each with a fixed name, and
  *   some controls (template, author, slug) as rows of the Summary panel.
  *   assets/js/editor-page-tab.js removes the panels by name and hides the rows
  *   by their label.
+ *
+ * Only the page editor is tidied: the Site Editor's Pages list, which shares
+ * the form and the actions, is left as it is.
  *
  * Supported: WordPress 7.1 and newer, and the Summary-panel editors of 6.5 to
  * 7.0 as far as the rows can be found. Older editors are not covered.
