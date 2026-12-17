@@ -3,7 +3,7 @@ on: pull_request
 jobs:
   guardrails:
     # v1.19.0 is the first foundation release that supports themes.
-    uses: blueworx-io/bluegroup_core_foundation/.github/workflows/ci-wordpress.yml@v1.28.0
+    uses: blueworx-io/bluegroup_core_foundation/.github/workflows/ci-wordpress.yml@v1.32.0
     with:
       # A theme, not a plugin: the version comes from style.css and the test
       # site switches the theme on rather than activating a plugin.
@@ -31,9 +31,13 @@ jobs:
       # Bump this whenever the design system changes upstream: the sync check
       # compares our copy against the foundation AT THIS REF, so a component
       # added upstream and copied here fails until the ref moves with it.
-      foundation_ref: v1.28.0
-      # Our design system copy matches the foundation, so the sync check stays
-      # strict (its default). Adherence is the one we cannot pass yet: the admin
+      foundation_ref: v1.32.0
+      # Foundation 1.32.0 carries a new admin look (design system 1.4.1) that
+      # this theme takes in the "Backend styling 2" card. Until then `warn`
+      # prints the difference without blocking. That card copies the new design
+      # system in and REMOVES this line, so the check is strict again.
+      design_system_sync: warn
+      # Adherence is the other one we cannot pass yet: the admin
       # re-skin is still hand-styled, and the components we invented for it are
       # deliberately local, which reads as off-system. `warn` prints the report
       # without blocking a merge. Remove it once the re-skin is on the system.
