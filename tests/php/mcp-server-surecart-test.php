@@ -141,7 +141,12 @@ function writes() {
 	);
 }
 
-// A BlueWorx administrator, or (client_admin) somebody who holds manage_options only.
+/**
+ * A BlueWorx administrator, or (client_admin) somebody who holds manage_options only.
+ *
+ * @param string $capability Capability.
+ * @return bool
+ */
 function current_user_can( $capability ) {
 	return empty( $GLOBALS['client_admin'] ) || 'blueworx_manage_site' !== $capability;
 }

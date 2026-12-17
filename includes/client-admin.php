@@ -413,6 +413,13 @@ function blueworx_client_admin_may_manage_user( $target ) {
 		}
 	}
 
+	// Rights given to the account itself, not through its role.
+	foreach ( blueworx_client_admin_privileged_caps() as $cap ) {
+		if ( ! empty( $target->allcaps[ $cap ] ) ) {
+			return false;
+		}
+	}
+
 	return true;
 }
 
@@ -537,7 +544,8 @@ function blueworx_client_admin_rest_settings() {
 function blueworx_client_admin_guard_rest_settings( $response, $handler, $request ) {
 	unset( $handler );
 
-	if ( ! $request instanceof WP_REST_Request || '/wp/v2/settings' !== $request->get_route() || 'GET' === $request->get_method() || ! blueworx_user_is_client_admin() ) {
+	// WordPress matches a route without regard to case and to a slash at the end.
+	if ( ! $request instanceof WP_REST_Request || '/wp/v2/settings' !== strtolower( untrailingslashit( $request->get_route() ) ) || 'GET' === $request->get_method() || ! blueworx_user_is_client_admin() ) {
 		return $response;
 	}
 
@@ -571,6 +579,23 @@ function blueworx_client_admin_keep_address( $value, $old ) {
 }
 add_filter( 'pre_update_option_siteurl', 'blueworx_client_admin_keep_address', 10, 2 );
 add_filter( 'pre_update_option_home', 'blueworx_client_admin_keep_address', 10, 2 );
+
+/**
+ * Keeps the admin email as it was when a Client Admin saves General settings.
+ *
+ * WordPress asks the new address to confirm by a link to options.php, which a
+ * Client Admin cannot open (only staff may read that screen), so the change
+ * would stay pending for ever. The admin email is staff's, as it is in the REST
+ * API.
+ *
+ * @param mixed $value Value being saved.
+ * @param mixed $old   Value it has now.
+ * @return mixed
+ */
+function blueworx_client_admin_keep_admin_email( $value, $old ) {
+	return blueworx_user_is_client_admin() ? $old : $value;
+}
+add_filter( 'pre_update_option_new_admin_email', 'blueworx_client_admin_keep_admin_email', 10, 2 );
 
 /**
  * Lets a Client Admin set the new-user role only to a role they may give.

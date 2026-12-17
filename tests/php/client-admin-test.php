@@ -34,10 +34,12 @@ $GLOBALS['users'] = array();
 
 class WP_User {
 	public $ID    = 0;
-	public $roles = array();
-	public function __construct( $id = 0, $roles = array() ) {
-		$this->ID    = $id;
-		$this->roles = $roles;
+	public $roles   = array();
+	public $allcaps = array();
+	public function __construct( $id = 0, $roles = array(), $allcaps = array() ) {
+		$this->ID      = $id;
+		$this->roles   = $roles;
+		$this->allcaps = $allcaps;
 	}
 }
 
@@ -124,22 +126,24 @@ require dirname( __DIR__, 2 ) . '/includes/client-admin.php';
 /**
  * Adds a user to the pretend site.
  */
-function make_user( $id, $roles ) {
-	$GLOBALS['users'][ $id ] = new WP_User( $id, $roles );
+function make_user( $id, $roles, $allcaps = array() ) {
+	$GLOBALS['users'][ $id ] = new WP_User( $id, $roles, $allcaps );
 
 	return $GLOBALS['users'][ $id ];
 }
 
-$boss   = make_user( 1, array( 'administrator' ) );
-$client = make_user( 2, array( 'blueworx_client_admin' ) );
-$other  = make_user( 3, array( 'blueworx_client_admin' ) );
-$editor = make_user( 4, array( 'editor' ) );
-$shop   = make_user( 5, array( 'sc_shop_manager' ) );
-$mixed  = make_user( 6, array( 'blueworx_client_admin', 'administrator' ) );
-$sub    = make_user( 7, array( 'subscriber' ) );
-$support = make_user( 8, array( 'blueworx_support' ) );
+$boss     = make_user( 1, array( 'administrator' ) );
+$client   = make_user( 2, array( 'blueworx_client_admin' ) );
+$other    = make_user( 3, array( 'blueworx_client_admin' ) );
+$editor   = make_user( 4, array( 'editor' ) );
+$shop     = make_user( 5, array( 'sc_shop_manager' ) );
+$mixed    = make_user( 6, array( 'blueworx_client_admin', 'administrator' ) );
+$sub      = make_user( 7, array( 'subscriber' ) );
+$support  = make_user( 8, array( 'blueworx_support' ) );
 $external = make_user( 9, array( 'blueworx_external' ) );
 $author   = make_user( 10, array( 'author' ) );
+$powered  = make_user( 11, array( 'author' ), array( 'edit_posts' => true, 'manage_options' => true ) );
+$rawhtml  = make_user( 12, array( 'subscriber' ), array( 'read' => true, 'unfiltered_html' => true ) );
 
 check( 'an administrator is not a Client Admin', blueworx_user_is_client_admin( $boss ), false );
 check( 'a Client Admin is one', blueworx_user_is_client_admin( $client ), true );
@@ -211,6 +215,8 @@ check( 'or someone who is both', blueworx_client_admin_map_user_caps( array( 'ed
 check( 'or the support account', blueworx_client_admin_map_user_caps( array( 'edit_users' ), 'edit_user', 2, array( 8 ) ), array( 'do_not_allow' ) );
 check( 'or an editor, who can post unfiltered HTML', blueworx_client_admin_map_user_caps( array( 'edit_users' ), 'edit_user', 2, array( 4 ) ), array( 'do_not_allow' ) );
 check( 'or delete the external viewer', blueworx_client_admin_map_user_caps( array( 'delete_users' ), 'delete_user', 2, array( 9 ) ), array( 'do_not_allow' ) );
+check( 'or an author who was given manage_options on their own account', blueworx_client_admin_map_user_caps( array( 'edit_users' ), 'edit_user', 2, array( 11 ) ), array( 'do_not_allow' ) );
+check( 'or a subscriber who was given unfiltered HTML', blueworx_client_admin_map_user_caps( array( 'edit_users' ), 'edit_user', 2, array( 12 ) ), array( 'do_not_allow' ) );
 check( 'but can manage an author', blueworx_client_admin_map_user_caps( array( 'edit_users' ), 'edit_user', 2, array( 10 ) ), array( 'edit_users' ) );
 check( 'and a subscriber', blueworx_client_admin_map_user_caps( array( 'delete_users' ), 'delete_user', 2, array( 7 ) ), array( 'delete_users' ) );
 check( 'and themselves', blueworx_client_admin_map_user_caps( array(), 'edit_user', 2, array( 2 ) ), array() );
@@ -226,6 +232,7 @@ $groups = array( 'general' => 1, 'reading' => 1, 'discussion' => 1, 'writing' =>
 check( 'a Client Admin saves General, Reading and Discussion only', array_keys( blueworx_client_admin_allowed_options( $groups ) ), array( 'general', 'reading', 'discussion' ) );
 check( 'the site address stays as it was', blueworx_client_admin_keep_address( 'https://elsewhere.test', 'https://site.test' ), 'https://site.test' );
 check( 'a new-user role of Administrator is refused', blueworx_client_admin_keep_default_role( 'administrator', 'subscriber' ), 'subscriber' );
+check( 'the admin email stays as it was for a Client Admin', blueworx_client_admin_keep_admin_email( 'new@example.test', 'old@example.test' ), 'old@example.test' );
 check( 'one of Client Admin too', blueworx_client_admin_keep_default_role( 'blueworx_client_admin', 'subscriber' ), 'subscriber' );
 check( 'the support role is refused', blueworx_client_admin_keep_default_role( 'blueworx_support', 'subscriber' ), 'subscriber' );
 check( 'so is the external-viewer role', blueworx_client_admin_keep_default_role( 'blueworx_external', 'subscriber' ), 'subscriber' );
@@ -234,6 +241,7 @@ check( 'but an author is fine', blueworx_client_admin_keep_default_role( 'author
 $GLOBALS['current_user'] = $boss;
 check( 'an administrator saves every group', count( blueworx_client_admin_allowed_options( $groups ) ), 8 );
 check( 'and may change the address', blueworx_client_admin_keep_address( 'https://elsewhere.test', 'https://site.test' ), 'https://elsewhere.test' );
+check( 'and may change the admin email', blueworx_client_admin_keep_admin_email( 'new@example.test', 'old@example.test' ), 'new@example.test' );
 check( 'and the new-user role', blueworx_client_admin_keep_default_role( 'administrator', 'subscriber' ), 'administrator' );
 
 // The REST settings route.
@@ -243,12 +251,19 @@ $guard = function ( $method, $params ) {
 
 	return is_wp_error( $out ) ? $out->get_error_code() : 'allowed';
 };
+$guard_route = function ( $method, $route, $params ) {
+	$out = blueworx_client_admin_guard_rest_settings( null, array(), new WP_REST_Request( $method, $route, $params ) );
+
+	return is_wp_error( $out ) ? $out->get_error_code() : 'allowed';
+};
 check( 'a Client Admin may change the title', $guard( 'POST', array( 'title' => 'x' ) ), 'allowed' );
 check( 'and the posts per page', $guard( 'POST', array( 'posts_per_page' => 5 ) ), 'allowed' );
 check( 'but not the admin email', $guard( 'POST', array( 'email' => 'a@b.test' ) ), 'rest_cannot_edit' );
 check( 'nor the default category', $guard( 'PUT', array( 'title' => 'x', 'default_category' => 3 ) ), 'rest_cannot_edit' );
 check( 'nor smilies', $guard( 'PATCH', array( 'use_smilies' => false ) ), 'rest_cannot_edit' );
 check( 'reading settings is not blocked', $guard( 'GET', array( 'email' => 'a@b.test' ) ), 'allowed' );
+check( 'the route in another case is still guarded', $guard_route( 'POST', '/wp/v2/Settings', array( 'email' => 'a@b.test' ) ), 'rest_cannot_edit' );
+check( 'so is one with a slash at the end', $guard_route( 'POST', '/WP/V2/SETTINGS/', array( 'use_smilies' => true ) ), 'rest_cannot_edit' );
 check( 'other routes are left alone', blueworx_client_admin_guard_rest_settings( null, array(), new WP_REST_Request( 'POST', '/wp/v2/posts', array( 'email' => 'x' ) ) ), null );
 $GLOBALS['current_user'] = $boss;
 check( 'an administrator changes any of them', $guard( 'POST', array( 'email' => 'a@b.test' ) ), 'allowed' );

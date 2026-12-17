@@ -2162,8 +2162,16 @@ function blueworx_guide_tab_capability( $tab ) {
 function blueworx_roles_with_capability( $capability ) {
 	$roles = array();
 
+	// The staff capability is never saved on a role: it is every role that manages
+	// options, except Client Admin (see blueworx_staff_grant_capability()).
+	$staff = function_exists( 'blueworx_staff_capability' ) && blueworx_staff_capability() === $capability;
+
+	if ( $staff ) {
+		$capability = 'manage_options';
+	}
+
 	foreach ( get_editable_roles() as $slug => $role ) {
-		if ( empty( $role['capabilities'][ $capability ] ) ) {
+		if ( empty( $role['capabilities'][ $capability ] ) || ( $staff && blueworx_client_admin_role_slug() === $slug ) ) {
 			continue;
 		}
 

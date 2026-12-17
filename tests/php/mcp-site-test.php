@@ -1836,21 +1836,13 @@ check(
 	blueworx_mcp_site_not_administrator(),
 	null
 );
-check(
-	'a Client Admin is refused a DELETE',
-	is_wp_error( blueworx_mcp_tool_site_request(
-		array(
-			'method' => 'DELETE',
-			'path'   => '/wp/v2/pages/12',
-		)
-	) ) ? blueworx_mcp_tool_site_request(
-		array(
-			'method' => 'DELETE',
-			'path'   => '/wp/v2/pages/12',
-		)
-	)->get_error_code() : 'no error',
-	'delete_not_allowed'
+$refused = blueworx_mcp_tool_site_request(
+	array(
+		'method' => 'DELETE',
+		'path'   => '/wp/v2/pages/12',
+	)
 );
+check( 'a Client Admin is refused a DELETE', is_wp_error( $refused ) ? $refused->get_error_code() : 'no error', 'delete_not_allowed' );
 check(
 	'a Client Admin is refused a DELETE on a SureCart route too',
 	blueworx_mcp_tool_site_request(

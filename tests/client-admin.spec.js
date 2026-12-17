@@ -530,6 +530,19 @@ test.describe('Client Admin', () => {
       expect(refused.status(), JSON.stringify(change)).toBe(403);
     }
 
+    // The route in another case is the same route to WordPress, and is guarded the same.
+    for (const route of ['/wp-json/wp/v2/Settings', '/wp-json/WP/V2/SETTINGS/']) {
+      const cased = await client.page.request.post(route, { headers: client.headers, data: { email: 'client-changed@example.test' } });
+      expect(cased.status(), route).toBe(403);
+    }
+
+    // The admin email is staff's on the General screen too: saving it changes nothing and sends no confirmation.
+    await client.page.goto('/wp-admin/options-general.php');
+    await client.page.fill('#new_admin_email', 'client-changed@example.test');
+    await client.page.click('#submit');
+    await expect(client.page.locator('#new_admin_email')).toHaveValue(before.email);
+    await expect(client.page.getByText('pending change of the admin email')).toHaveCount(0);
+
     const after = await (await admin.page.request.get('/wp-json/wp/v2/settings', { headers: admin.headers })).json();
     expect(after.email).toBe(before.email);
     expect(after.use_smilies).toBe(before.use_smilies);

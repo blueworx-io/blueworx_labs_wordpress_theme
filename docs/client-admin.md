@@ -26,7 +26,7 @@ one of those.
 | Pages, posts, media | The usual post capabilities. The page lock still holds, because it asks for staff (`blueworx_page_lock_capability`). |
 | Users, non-admin roles only | `editable_roles` and `map_meta_cap` hide and refuse Administrator, Client Admin, BlueWorx's support and external-viewer roles (named, because their rights are only added while a page loads), any role with an administrator's capability or unfiltered HTML (so Editor too), and users who hold them. |
 | Menus | `edit_theme_options`. |
-| Title, tagline, Reading, Discussion | `manage_options`. Only those three settings groups are saved (`allowed_options`), and `/wp/v2/settings` takes only the same settings (`blueworx_client_admin_rest_settings()`, not the admin email). The site address and a new-user role they may not give are kept out. |
+| Title, tagline, Reading, Discussion | `manage_options`. Only those three settings groups are saved (`allowed_options`), and `/wp/v2/settings` takes only the same settings (`blueworx_client_admin_rest_settings()`, not the admin email, which is kept as it was on the General screen too because its confirmation link is a staff-only screen). The site address and a new-user role they may not give are kept out. |
 | SureRank, SureCart, SureForms, Spectra popups | Capabilities of those plugins' names are copied from Administrator onto the role when the site loads. |
 | Tracking codes, Translation, Email logs, Google speed check | Screens asking `manage_options`. |
 | Connect Claude | Own connections only. The switch and "Disconnect all" are staff's. |
