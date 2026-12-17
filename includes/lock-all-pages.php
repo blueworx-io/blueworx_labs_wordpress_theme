@@ -89,7 +89,8 @@ function blueworx_lock_all_blocker( $post_id ) {
 		return '';
 	}
 
-	if ( 'builder' === get_post_meta( $post->ID, '_elementor_edit_mode', true ) ) {
+	// Only while Elementor is still there to draw the page: a leftover flag on a page rebuilt in blocks means nothing.
+	if ( ( defined( 'ELEMENTOR_VERSION' ) || did_action( 'elementor/loaded' ) ) && 'builder' === get_post_meta( $post->ID, '_elementor_edit_mode', true ) ) {
 		return __( 'Built with Elementor. Rebuild it in blocks first.', 'blueworx-labs-wordpress' );
 	}
 
@@ -117,6 +118,17 @@ function blueworx_lock_all_blocker( $post_id ) {
 }
 
 /**
+ * Every page status a run covers: all of them, custom ones too, except the ones that are not live pages.
+ *
+ * The run itself leaves out the same three, so what is listed is what can be locked.
+ *
+ * @return string[]
+ */
+function blueworx_lock_all_statuses() {
+	return array_values( array_diff( get_post_stati(), array( 'trash', 'auto-draft', 'inherit' ) ) );
+}
+
+/**
  * The pages a run would lock: every covered page that is not locked yet.
  *
  * Trash and auto-drafts are left out. Reads only, so this is the dry run.
@@ -127,7 +139,7 @@ function blueworx_lock_all_unlocked_pages() {
 	$ids = get_posts(
 		array(
 			'post_type'              => \Blueworx\PageLock\v1\Lock::post_types(),
-			'post_status'            => array( 'publish', 'draft', 'pending', 'private', 'future' ),
+			'post_status'            => blueworx_lock_all_statuses(),
 			'posts_per_page'         => -1,
 			'orderby'                => 'title',
 			'order'                  => 'ASC',
@@ -385,133 +397,77 @@ function blueworx_lock_all_release() {
 }
 
 /**
- * Drops a page from the record when someone changes its lock by hand.
+ * Stops a hand change to a page's lock from colliding with a lock or undo.
  *
- * A page an administrator has locked or unlocked themselves since the run is
- * theirs now, so Undo leaves it alone.
+ * A page this screen has locked is in the undo record. If an administrator
+ * changes its lock by hand, the change takes the same one-at-a-time claim a lock
+ * or undo takes, so the two can never write at once, then removes the page from
+ * the record: it is theirs now, and Undo leaves it alone. While a lock or undo is
+ * running the hand change is refused, and the administrator tries again.
  *
- * @param int|int[] $meta_ids Meta ID or IDs (unused).
- * @param int       $post_id  Page ID.
- * @param string    $meta_key Meta key.
- * @return void
+ * @param mixed  $check    Short-circuit value; null to carry on.
+ * @param int    $post_id  Page ID.
+ * @param string $meta_key Meta key.
+ * @return mixed Null to let the change through, false to refuse it.
  */
-function blueworx_lock_all_forget( $meta_ids, $post_id, $meta_key ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- Part of the hook signature.
-	if ( blueworx_lock_all_busy() || ! class_exists( '\Blueworx\PageLock\v1\Lock' ) || \Blueworx\PageLock\v1\Lock::META !== $meta_key ) {
-		return;
+function blueworx_lock_all_guard( $check, $post_id, $meta_key ) {
+	if ( null !== $check || blueworx_lock_all_busy() || ! class_exists( '\Blueworx\PageLock\v1\Lock' ) || \Blueworx\PageLock\v1\Lock::META !== $meta_key ) {
+		return $check;
 	}
 
 	$id = (int) $post_id;
 
 	if ( ! isset( blueworx_lock_all_undo_record()['pages'][ $id ] ) ) {
-		return;
+		return $check;
 	}
 
-	// Leave a note first. Whoever holds the record applies it, so a run or undo is never overwritten.
-	add_option( blueworx_lock_all_hand_name( $id ), '1', '', false );
-
-	// Nobody holds it: apply the note now. A run that holds it applies the note itself, or the next one does.
-	blueworx_lock_all_settle();
-}
-
-/**
- * Applies any hand-change notes to the undo record, if nobody is running.
- *
- * Called after a lock or undo lets go as well, so a note that arrived at the
- * last moment is never left to be thrown away.
- *
- * @return void
- */
-function blueworx_lock_all_settle() {
-	if ( ! blueworx_lock_all_has_notes() || ! blueworx_lock_all_acquire() ) {
-		return;
+	if ( ! blueworx_lock_all_acquire() ) {
+		return false;
 	}
 
-	blueworx_lock_all_apply_notes();
-	blueworx_lock_all_release();
-}
-
-/**
- * Takes the pages an administrator changed by hand out of the undo record.
- *
- * Call only while holding the claim.
- *
- * @return void
- */
-function blueworx_lock_all_apply_notes() {
-	$ids = blueworx_lock_all_take_hand_notes();
-
-	if ( ! $ids ) {
-		return;
-	}
+	// Let go once this change is written, or at the end of the request, whichever comes first.
+	blueworx_lock_all_hand_hold( true );
 
 	// Read the record again now that nobody else can change it.
 	wp_cache_delete( blueworx_lock_all_option(), 'options' );
-	$record  = blueworx_lock_all_undo_record();
-	$changed = false;
+	$record = blueworx_lock_all_undo_record();
 
-	foreach ( $ids as $id ) {
-		if ( isset( $record['pages'][ $id ] ) ) {
-			unset( $record['pages'][ $id ] );
-			$changed = true;
-		}
-	}
-
-	if ( $changed ) {
+	if ( isset( $record['pages'][ $id ] ) ) {
+		unset( $record['pages'][ $id ] );
 		blueworx_lock_all_save_record( $record['pages'], isset( $record['user'] ) ? $record['user'] : 0, isset( $record['time'] ) ? $record['time'] : time(), isset( $record['run'] ) ? $record['run'] : '' );
 	}
+
+	return $check;
 }
 
 /**
- * Whether any hand-change note is waiting.
+ * Whether this request is holding the claim for a hand change, and lets go of it.
  *
- * @param int $post_id Page ID, or 0 for any page.
- * @return bool
+ * @param bool|null $set True when the claim was just taken; null to let go of it.
+ * @return void
  */
-function blueworx_lock_all_has_notes( $post_id = 0 ) {
-	global $wpdb;
+function blueworx_lock_all_hand_hold( $set = null ) {
+	static $held = false;
 
-	$name = $post_id ? blueworx_lock_all_hand_name( $post_id ) : '';
-
-	if ( $name ) {
-		$found = $wpdb->get_var( $wpdb->prepare( "SELECT option_id FROM {$wpdb->options} WHERE option_name = %s", $name ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Must see another request's note at once, past the cache.
-	} else {
-		$found = $wpdb->get_var( $wpdb->prepare( "SELECT option_id FROM {$wpdb->options} WHERE option_name LIKE %s LIMIT 1", $wpdb->esc_like( 'blueworx_lock_all_hand_' ) . '%' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Must see another request's note at once, past the cache.
+	if ( true === $set ) {
+		$held = true;
+		add_action( 'shutdown', 'blueworx_lock_all_hand_hold' );
+		return;
 	}
 
-	return null !== $found;
-}
-
-/**
- * The name of the note an administrator's hand change leaves while a run is going.
- *
- * One row for each page, so two changes never overwrite each other.
- *
- * @param int $post_id Page ID.
- * @return string
- */
-function blueworx_lock_all_hand_name( $post_id ) {
-	return 'blueworx_lock_all_hand_' . (int) $post_id;
-}
-
-/**
- * Takes the hand-change notes: returns the pages they name and removes them.
- *
- * Call only while holding the claim.
- *
- * @return int[] Page IDs an administrator changed by hand during the run.
- */
-function blueworx_lock_all_take_hand_notes() {
-	global $wpdb;
-
-	$names = $wpdb->get_col( $wpdb->prepare( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s", $wpdb->esc_like( 'blueworx_lock_all_hand_' ) . '%' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Must see another request's notes at once, past the cache.
-	$ids   = array();
-
-	foreach ( (array) $names as $name ) {
-		$ids[] = (int) substr( $name, strlen( 'blueworx_lock_all_hand_' ) );
-		delete_option( $name );
+	if ( $held ) {
+		$held = false;
+		blueworx_lock_all_release();
 	}
+}
 
-	return $ids;
+/**
+ * Lets go after a hand change has been written.
+ *
+ * @return void
+ */
+function blueworx_lock_all_hand_written() {
+	blueworx_lock_all_hand_hold();
 }
 
 /**
@@ -533,7 +489,6 @@ function blueworx_lock_all_run( $ids, $user_id ) {
 
 	$result = blueworx_lock_all_run_locked( $ids, $user_id );
 	blueworx_lock_all_release();
-	blueworx_lock_all_settle();
 
 	return $result;
 }
@@ -551,7 +506,7 @@ function blueworx_lock_all_run_locked( $ids, $user_id ) {
 	foreach ( array_unique( array_filter( array_map( 'absint', (array) $ids ) ) ) as $id ) {
 		$post = get_post( $id );
 
-		if ( ! $post || ! \Blueworx\PageLock\v1\Lock::covers( $post->post_type ) || in_array( $post->post_status, array( 'trash', 'auto-draft', 'inherit' ), true ) ) {
+		if ( ! $post || ! \Blueworx\PageLock\v1\Lock::covers( $post->post_type ) || ! in_array( $post->post_status, blueworx_lock_all_statuses(), true ) ) {
 			continue;
 		}
 
@@ -577,8 +532,6 @@ function blueworx_lock_all_run_locked( $ids, $user_id ) {
 		return new WP_Error( 'busy', __( 'Another lock or undo is running. Wait a moment, then open this screen again.', 'blueworx-labs-wordpress' ) );
 	}
 
-	// Pages changed by hand since the last run are theirs now.
-	blueworx_lock_all_apply_notes();
 	$record   = blueworx_lock_all_undo_record();
 	$previous = isset( $record['pages'] ) ? $record['pages'] : array();
 	foreach ( $eligible as $id => $state ) {
@@ -610,7 +563,7 @@ function blueworx_lock_all_run_locked( $ids, $user_id ) {
 
 		// An administrator may have changed this page since it was listed: it is theirs, so leave it as they set it.
 		wp_cache_delete( $id, 'post_meta' );
-		if ( blueworx_lock_all_state( $id ) !== $eligible[ $id ] || blueworx_lock_all_has_notes( $id ) ) {
+		if ( blueworx_lock_all_state( $id ) !== $eligible[ $id ] ) {
 			$skipped[] = $id;
 			continue;
 		}
@@ -623,14 +576,8 @@ function blueworx_lock_all_run_locked( $ids, $user_id ) {
 	}
 	blueworx_lock_all_busy( false );
 
-	// A page an administrator changed by hand while this ran is theirs now.
-	$hand = blueworx_lock_all_take_hand_notes();
-
-	if ( $failed || $hand || $skipped ) {
+	if ( $failed || $skipped ) {
 		foreach ( array_intersect( array_merge( $failed, $skipped ), $added ) as $id ) {
-			unset( $previous[ $id ] );
-		}
-		foreach ( $hand as $id ) {
 			unset( $previous[ $id ] );
 		}
 		// Only while the claim is still ours: another run may hold the record now.
@@ -659,7 +606,6 @@ function blueworx_lock_all_undo( $token ) {
 		return new WP_Error( 'busy', __( 'Another lock or undo is running. Wait a moment, then open this screen again.', 'blueworx-labs-wordpress' ) );
 	}
 
-	blueworx_lock_all_apply_notes();
 	$record = blueworx_lock_all_undo_record();
 
 	// Only what the person saw: a run finished since they opened the screen is not theirs to undo.
@@ -670,7 +616,6 @@ function blueworx_lock_all_undo( $token ) {
 
 	$result = blueworx_lock_all_undo_locked( $record );
 	blueworx_lock_all_release();
-	blueworx_lock_all_settle();
 
 	return $result;
 }
@@ -707,9 +652,9 @@ function blueworx_lock_all_undo_locked( $record ) {
 			continue;
 		}
 
-		// Changed by hand since the run, or while this undo runs: it is theirs now, so it is left as they set it.
+		// Changed by hand since the run (hand changes cannot happen while this holds the claim): it is theirs, so it is left as they set it.
 		wp_cache_delete( $id, 'post_meta' );
-		if ( 'on' !== blueworx_lock_all_state( $id ) || blueworx_lock_all_has_notes( $id ) ) {
+		if ( 'on' !== blueworx_lock_all_state( $id ) ) {
 			unset( $pages[ $id ] );
 			continue;
 		}
@@ -728,11 +673,6 @@ function blueworx_lock_all_undo_locked( $record ) {
 		}
 	}
 	blueworx_lock_all_busy( false );
-
-	// A page an administrator changed by hand while this ran is theirs now.
-	foreach ( blueworx_lock_all_take_hand_notes() as $id ) {
-		unset( $pages[ $id ] );
-	}
 
 	// Only while the claim is still ours: another run may hold the record now.
 	if ( blueworx_lock_all_renew() ) {
@@ -1114,7 +1054,11 @@ if ( blueworx_feature_enabled( 'page_lock' ) ) {
 	add_action( 'admin_menu', 'blueworx_lock_all_register_page' );
 	add_action( 'admin_post_blueworx_lock_all_pages', 'blueworx_lock_all_handle' );
 	add_action( 'admin_post_blueworx_lock_all_pages_undo', 'blueworx_lock_all_handle_undo' );
-	add_action( 'updated_post_meta', 'blueworx_lock_all_forget', 10, 3 );
-	add_action( 'added_post_meta', 'blueworx_lock_all_forget', 10, 3 );
-	add_action( 'deleted_post_meta', 'blueworx_lock_all_forget', 10, 3 );
+	// Ahead of the page lock's own guard (priority 10), so a refused change never reaches it.
+	add_filter( 'update_post_metadata', 'blueworx_lock_all_guard', 5, 3 );
+	add_filter( 'add_post_metadata', 'blueworx_lock_all_guard', 5, 3 );
+	add_filter( 'delete_post_metadata', 'blueworx_lock_all_guard', 5, 3 );
+	add_action( 'updated_post_meta', 'blueworx_lock_all_hand_written' );
+	add_action( 'added_post_meta', 'blueworx_lock_all_hand_written' );
+	add_action( 'deleted_post_meta', 'blueworx_lock_all_hand_written' );
 }
