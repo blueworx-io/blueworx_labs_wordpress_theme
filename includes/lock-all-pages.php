@@ -401,9 +401,14 @@ function blueworx_lock_all_release() {
  *
  * A page this screen has locked is in the undo record. If an administrator
  * changes its lock by hand, the change takes the same one-at-a-time claim a lock
- * or undo takes, so the two can never write at once, then removes the page from
+ * or undo takes, so the two can never write at once, and the page comes out of
  * the record: it is theirs now, and Undo leaves it alone. While a lock or undo is
  * running the hand change is refused, and the administrator tries again.
+ *
+ * The record is changed before the write so that, if it cannot be saved, the
+ * change is refused. If the change then does not happen (another filter refuses
+ * it, or the value is the same), the record is put back as it was when the
+ * request ends, so the page can still be undone.
  *
  * @param mixed  $check    Short-circuit value; null to carry on.
  * @param int    $post_id  Page ID.
@@ -415,6 +420,9 @@ function blueworx_lock_all_guard( $check, $post_id, $meta_key ) {
 		return $check;
 	}
 
+	// An earlier change in this request that was never written: put its page back before going on.
+	blueworx_lock_all_hand_finish();
+
 	$id = (int) $post_id;
 
 	if ( ! isset( blueworx_lock_all_undo_record()['pages'][ $id ] ) ) {
@@ -425,49 +433,99 @@ function blueworx_lock_all_guard( $check, $post_id, $meta_key ) {
 		return false;
 	}
 
-	// Let go once this change is written, or at the end of the request, whichever comes first.
-	blueworx_lock_all_hand_hold( true );
-
 	// Read the record again now that nobody else can change it.
 	wp_cache_delete( blueworx_lock_all_option(), 'options' );
 	$record = blueworx_lock_all_undo_record();
 
-	if ( isset( $record['pages'][ $id ] ) ) {
-		unset( $record['pages'][ $id ] );
-		blueworx_lock_all_save_record( $record['pages'], isset( $record['user'] ) ? $record['user'] : 0, isset( $record['time'] ) ? $record['time'] : time(), isset( $record['run'] ) ? $record['run'] : '' );
+	if ( ! isset( $record['pages'][ $id ] ) ) {
+		blueworx_lock_all_release();
+		return $check;
 	}
+
+	$pages = $record['pages'];
+	unset( $pages[ $id ] );
+
+	$user = isset( $record['user'] ) ? $record['user'] : 0;
+	$time = isset( $record['time'] ) ? $record['time'] : time();
+	$run  = isset( $record['run'] ) ? $record['run'] : '';
+
+	// If the record cannot be kept straight, the change does not go ahead.
+	if ( ! blueworx_lock_all_save_record( $pages, $user, $time, $run ) ) {
+		blueworx_lock_all_save_record( $record['pages'], $user, $time, $run );
+		blueworx_lock_all_release();
+		return false;
+	}
+
+	blueworx_lock_all_hand_state(
+		array(
+			'id'      => $id,
+			'record'  => $record,
+			'written' => false,
+		)
+	);
+
+	// Let go once this change is written, or at the end of the request, whichever comes first.
+	add_action( 'shutdown', 'blueworx_lock_all_hand_finish' );
 
 	return $check;
 }
 
 /**
- * Whether this request is holding the claim for a hand change, and lets go of it.
+ * The hand change this request is holding the claim for, if any.
  *
- * @param bool|null $set True when the claim was just taken; null to let go of it.
- * @return void
+ * @param array|false|null $set A change to hold; false to clear; null to read.
+ * @return array Empty when none.
  */
-function blueworx_lock_all_hand_hold( $set = null ) {
-	static $held = false;
+function blueworx_lock_all_hand_state( $set = null ) {
+	static $state = array();
 
-	if ( true === $set ) {
-		$held = true;
-		add_action( 'shutdown', 'blueworx_lock_all_hand_hold' );
-		return;
+	if ( false === $set ) {
+		$state = array();
+	} elseif ( null !== $set ) {
+		$state = $set;
 	}
 
-	if ( $held ) {
-		$held = false;
-		blueworx_lock_all_release();
-	}
+	return $state;
 }
 
 /**
- * Lets go after a hand change has been written.
+ * Ends a hand change: if it was never written, puts the page back in the record, then lets go.
  *
  * @return void
  */
-function blueworx_lock_all_hand_written() {
-	blueworx_lock_all_hand_hold();
+function blueworx_lock_all_hand_finish() {
+	$state = blueworx_lock_all_hand_state();
+
+	if ( ! $state ) {
+		return;
+	}
+
+	blueworx_lock_all_hand_state( false );
+
+	if ( empty( $state['written'] ) ) {
+		$record = $state['record'];
+		blueworx_lock_all_save_record( $record['pages'], isset( $record['user'] ) ? $record['user'] : 0, isset( $record['time'] ) ? $record['time'] : time(), isset( $record['run'] ) ? $record['run'] : '' );
+	}
+
+	blueworx_lock_all_release();
+}
+
+/**
+ * Called after a lock setting is written: if it is the one held, the change happened, so let go.
+ *
+ * @param int    $meta_id  Meta ID (unused).
+ * @param int    $post_id  Page ID.
+ * @param string $meta_key Meta key.
+ * @return void
+ */
+function blueworx_lock_all_hand_written( $meta_id, $post_id, $meta_key ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- Part of the hook signature.
+	$state = blueworx_lock_all_hand_state();
+
+	if ( $state && (int) $post_id === $state['id'] && class_exists( '\Blueworx\PageLock\v1\Lock' ) && \Blueworx\PageLock\v1\Lock::META === $meta_key ) {
+		$state['written'] = true;
+		blueworx_lock_all_hand_state( $state );
+		blueworx_lock_all_hand_finish();
+	}
 }
 
 /**
@@ -1058,7 +1116,7 @@ if ( blueworx_feature_enabled( 'page_lock' ) ) {
 	add_filter( 'update_post_metadata', 'blueworx_lock_all_guard', 5, 3 );
 	add_filter( 'add_post_metadata', 'blueworx_lock_all_guard', 5, 3 );
 	add_filter( 'delete_post_metadata', 'blueworx_lock_all_guard', 5, 3 );
-	add_action( 'updated_post_meta', 'blueworx_lock_all_hand_written' );
-	add_action( 'added_post_meta', 'blueworx_lock_all_hand_written' );
-	add_action( 'deleted_post_meta', 'blueworx_lock_all_hand_written' );
+	add_action( 'updated_post_meta', 'blueworx_lock_all_hand_written', 10, 3 );
+	add_action( 'added_post_meta', 'blueworx_lock_all_hand_written', 10, 3 );
+	add_action( 'deleted_post_meta', 'blueworx_lock_all_hand_written', 10, 3 );
 }

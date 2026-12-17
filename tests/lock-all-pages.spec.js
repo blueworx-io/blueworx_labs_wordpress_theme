@@ -203,6 +203,10 @@ test.describe('Lock all pages', () => {
         await expect(page.locator(`[data-blueworx-lock-all-row="${id}"]`)).toContainText("Can't lock yet");
       }
 
+      // Saving the same setting again changes nothing, so that page must still be there to undo.
+      const same = await page.request.post(`/wp-json/wp/v2/pages/${ids[0]}`, { headers, data: { meta: { _blueworx_page_lock: true } } });
+      expect(same.ok(), await same.text()).toBe(true);
+
       // The admin changes one page's lock by hand: unlocked, then locked again.
       // It is theirs now, so Undo must leave it locked.
       for (const lock of [false, true]) {
