@@ -29,28 +29,19 @@
 
 	// Editors before WordPress 7.2 draw "Order" in the browser and cannot take it
 	// out of the menu, so it is hidden. A hidden item cannot take the focus, so
-	// the arrow keys would stall on it. They are handled here instead, over the
-	// items that are still shown, so the keyboard goes straight past it.
+	// the arrow keys would stall on it: they are handled here, over the items that
+	// are still shown. No other key is touched, so WordPress's own type-to-find and
+	// the browser's keys (such as / for Quick Find) work as they always do.
 	function onMenuKey( event ) {
-		var key = event.key;
 		var target = event.target;
 
-		if ( ! target || ! target.closest ) {
+		if ( ( event.key !== 'ArrowDown' && event.key !== 'ArrowUp' ) || ! target || ! target.closest || ! target.matches( '[role="menuitem"]' ) ) {
 			return;
 		}
 
-		var isLetter = key.length === 1 && key !== ' ' && ! event.ctrlKey && ! event.metaKey && ! event.altKey;
+		var menu = target.closest( '[role="menu"]' );
 
-		if ( key !== 'ArrowDown' && key !== 'ArrowUp' && ! isLetter ) {
-			return;
-		}
-
-		// Focus is on an item, or on the menu itself (typing a letter that starts
-		// the hidden item's name leaves it there).
-		var onMenu = target.matches( '[role="menu"]' );
-		var menu = onMenu ? target : target.closest( '[role="menu"]' );
-
-		if ( ! menu || ! ( onMenu || target.matches( '[role="menuitem"]' ) ) ) {
+		if ( ! menu ) {
 			return;
 		}
 
@@ -61,50 +52,15 @@
 		}
 
 		var shown = all.filter( function ( item ) { return ! item.hidden; } );
+		var index = shown.indexOf( target );
 
-		if ( isLetter ) {
-			// WordPress's type-to-find would try the hidden item and keep the letters
-			// in its search, which then swallows the Space key. In a menu that has a
-			// hidden item the search is done here instead, one letter at a time: the
-			// next shown item that starts with the letter, and WordPress is not told.
-			var letter = key.toLowerCase();
-			var from = shown.indexOf( target );
-			var found = null;
-
-			for ( var step = 1; step <= shown.length && ! found; step++ ) {
-				var candidate = shown[ ( from + step + shown.length ) % shown.length ];
-
-				if ( candidate.textContent.trim().toLowerCase().indexOf( letter ) === 0 ) {
-					found = candidate;
-				}
-			}
-
-			event.preventDefault();
-			event.stopPropagation();
-
-			if ( found ) {
-				found.focus();
-			}
+		if ( index === -1 ) {
 			return;
-		}
-
-		var index = onMenu ? -1 : shown.indexOf( target );
-
-		if ( ! shown.length || ( ! onMenu && index === -1 ) ) {
-			return;
-		}
-
-		var next;
-
-		if ( onMenu ) {
-			next = key === 'ArrowDown' ? shown[ 0 ] : shown[ shown.length - 1 ];
-		} else {
-			next = shown[ ( index + ( key === 'ArrowDown' ? 1 : shown.length - 1 ) ) % shown.length ];
 		}
 
 		event.preventDefault();
 		event.stopPropagation();
-		next.focus();
+		shown[ ( index + ( event.key === 'ArrowDown' ? 1 : shown.length - 1 ) ) % shown.length ].focus();
 	}
 
 	function removePanels() {

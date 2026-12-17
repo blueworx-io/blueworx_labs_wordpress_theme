@@ -126,6 +126,41 @@ async function pageTabFields(page, id) {
       focused = await page.evaluate(() => (document.activeElement && document.activeElement.getAttribute('role') === 'menuitem' ? document.activeElement.textContent.trim() : ''));
     }
     expect(focused, 'the arrow keys reach Trash').toMatch(/^trash/i);
+    // Typing in the menu is WordPress's own: the theme does not take the keys
+    // that find an item by its first letters (so typing "view" is not cut
+    // short, and a letter such as Á is found as WordPress finds it), nor the
+    // browser's own keys such as / for Quick Find. Each key must reach the page
+    // and must not be cancelled.
+    // The theme steps in only when an item of the menu is hidden (WordPress 7.2
+    // and newer take Order out of the menu, so one is hidden by hand for this
+    // check). WordPress and the browser decide for themselves which keys they
+    // cancel, so what is watched is whether the theme's script cancels or stops
+    // any of the typed keys.
+    await page.evaluate(() => {
+      const menu = document.activeElement.closest('[role="menu"]');
+      const item = [...menu.querySelectorAll('[role="menuitem"]')].reverse().find((el) => el !== document.activeElement && !/^trash/i.test(el.textContent.trim()));
+      item.hidden = true;
+      item.style.display = 'none';
+
+      window.__blueworxTaken = [];
+      ['preventDefault', 'stopPropagation', 'stopImmediatePropagation'].forEach((method) => {
+        const original = Event.prototype[method];
+        Event.prototype[method] = function () {
+          if (this.type === 'keydown' && /editor-page-tab.js/.test(new Error().stack || '')) {
+            window.__blueworxTaken.push(this.key + ':' + method);
+          }
+          return original.apply(this, arguments);
+        };
+      });
+    });
+    for (const key of ['/', 'a', 'v', 'i', 'e', 'w']) {
+      await page.keyboard.press(key);
+    }
+    // Playwright has no key press for an accented letter, so send the event.
+    await page.evaluate(() => {
+      (document.activeElement || document.body).dispatchEvent(new KeyboardEvent('keydown', { key: 'Á', bubbles: true, cancelable: true }));
+    });
+    expect(await page.evaluate(() => window.__blueworxTaken), 'the theme leaves the typed keys alone').toEqual([]);
     await page.keyboard.press('Escape');
   }
 
