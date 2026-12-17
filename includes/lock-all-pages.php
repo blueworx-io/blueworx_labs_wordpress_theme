@@ -502,12 +502,33 @@ function blueworx_lock_all_hand_finish() {
 
 	blueworx_lock_all_hand_state( false );
 
-	if ( empty( $state['written'] ) ) {
+	// Only while the claim is still ours: after two minutes another run may have taken over and saved its own record.
+	if ( empty( $state['written'] ) && blueworx_lock_all_renew() ) {
 		$record = $state['record'];
 		blueworx_lock_all_save_record( $record['pages'], isset( $record['user'] ) ? $record['user'] : 0, isset( $record['time'] ) ? $record['time'] : time(), isset( $record['run'] ) ? $record['run'] : '' );
 	}
 
 	blueworx_lock_all_release();
+}
+
+/**
+ * Runs after every other filter on a lock change: if one of them refused it, ends the hand change at once.
+ *
+ * So the claim is held only as long as the change is really going ahead.
+ *
+ * @param mixed  $check    Short-circuit value; null if nothing refused it.
+ * @param int    $post_id  Page ID.
+ * @param string $meta_key Meta key.
+ * @return mixed Unchanged.
+ */
+function blueworx_lock_all_guard_late( $check, $post_id, $meta_key ) {
+	$state = blueworx_lock_all_hand_state();
+
+	if ( null !== $check && $state && (int) $post_id === $state['id'] && class_exists( '\Blueworx\PageLock\v1\Lock' ) && \Blueworx\PageLock\v1\Lock::META === $meta_key ) {
+		blueworx_lock_all_hand_finish();
+	}
+
+	return $check;
 }
 
 /**
@@ -1116,6 +1137,10 @@ if ( blueworx_feature_enabled( 'page_lock' ) ) {
 	add_filter( 'update_post_metadata', 'blueworx_lock_all_guard', 5, 3 );
 	add_filter( 'add_post_metadata', 'blueworx_lock_all_guard', 5, 3 );
 	add_filter( 'delete_post_metadata', 'blueworx_lock_all_guard', 5, 3 );
+	// After every other filter: if one of them refused the change, the claim is let go of straight away.
+	add_filter( 'update_post_metadata', 'blueworx_lock_all_guard_late', PHP_INT_MAX, 3 );
+	add_filter( 'add_post_metadata', 'blueworx_lock_all_guard_late', PHP_INT_MAX, 3 );
+	add_filter( 'delete_post_metadata', 'blueworx_lock_all_guard_late', PHP_INT_MAX, 3 );
 	add_action( 'updated_post_meta', 'blueworx_lock_all_hand_written', 10, 3 );
 	add_action( 'added_post_meta', 'blueworx_lock_all_hand_written', 10, 3 );
 	add_action( 'deleted_post_meta', 'blueworx_lock_all_hand_written', 10, 3 );

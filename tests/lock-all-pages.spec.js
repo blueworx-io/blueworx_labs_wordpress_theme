@@ -16,7 +16,7 @@
  */
 
 import { test, expect, isPlaceholder, ADMIN_USER, ADMIN_PASS, LOGIN_PATH, login, cacheBust } from './helpers.js';
-import { existsSync, writeFileSync, rmSync } from 'node:fs';
+import { existsSync, writeFileSync, rmSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isHarness } from './test-target.js';
@@ -56,6 +56,7 @@ test.describe('Lock all pages', () => {
     let context = null;
     let runToken = '';
     const marker = path.join(wpFolder, 'wp-content', `bw-lock-all-marker-${stamp}.txt`);
+    const probeFile = path.join(wpFolder, 'wp-content', 'mu-plugins', `bw-lock-all-probe-${stamp}.php`);
 
     let headers = {};
 
@@ -63,6 +64,37 @@ test.describe('Lock all pages', () => {
       // Before signing in or changing anything: a file only this repo's own site can serve.
       // If it does not come back, this is somebody else's site, and it never sees the password.
       writeFileSync(marker, String(stamp));
+      mkdirSync(path.dirname(probeFile), { recursive: true });
+      writeFileSync(
+        probeFile,
+        `<?php
+add_action( 'init', function () {
+	if ( ! isset( $_GET['bw_lock_probe'] ) || '${stamp}' !== $_GET['bw_lock_probe'] ) {
+		return;
+	}
+	$id   = (int) $_GET['id'];
+	$mode = (string) $_GET['mode'];
+	$key  = '_blueworx_page_lock';
+	if ( 'refused-update' === $mode || 'refused-delete' === $mode ) {
+		wp_set_current_user( 0 );
+	} else {
+		$admins = get_users( array( 'role' => 'administrator', 'number' => 1, 'fields' => 'ID' ) );
+		wp_set_current_user( (int) $admins[0] );
+	}
+	if ( 'refused-update' === $mode ) {
+		update_post_meta( $id, $key, false );
+	} elseif ( 'refused-delete' === $mode ) {
+		delete_post_meta( $id, $key );
+	} elseif ( 'same' === $mode ) {
+		update_post_meta( $id, $key, '1' );
+	} else {
+		delete_post_meta( $id, $key, 'no-such-value' );
+	}
+	echo 'probe done';
+	exit;
+}, 99 );
+`
+      );
       const seen = await page.request.get(`/wp-content/bw-lock-all-marker-${stamp}.txt`);
       expect(await seen.text(), 'the site answering is not the test site this repo made: nothing was changed').toBe(String(stamp));
 
@@ -203,9 +235,16 @@ test.describe('Lock all pages', () => {
         await expect(page.locator(`[data-blueworx-lock-all-row="${id}"]`)).toContainText("Can't lock yet");
       }
 
-      // Saving the same setting again changes nothing, so that page must still be there to undo.
-      const same = await page.request.post(`/wp-json/wp/v2/pages/${ids[0]}`, { headers, data: { meta: { _blueworx_page_lock: true } } });
-      expect(same.ok(), await same.text()).toBe(true);
+      // Lock changes that do not happen must leave the page in the undo record. The REST route stops
+      // early on a value that has not changed, so these go straight to update_post_meta() and
+      // delete_post_meta() through a small probe file that lives only as long as this test:
+      // as somebody the page lock refuses, with the same value as stored ('1': WordPress counts a boolean true as a new value), and deleting a value that is not there.
+      for (const mode of ['refused-update', 'refused-delete', 'same', 'missing-delete']) {
+        const probe = await page.request.get(`/?bw_lock_probe=${stamp}&id=${ids[0]}&mode=${mode}`);
+        expect(await probe.text(), `probe ${mode}`).toBe('probe done');
+        const still = await page.request.get(`/wp-json/wp/v2/pages/${ids[0]}?context=edit`, { headers });
+        expect((await still.json()).meta._blueworx_page_lock, `still locked after ${mode}`).toBe(true);
+      }
 
       // The admin changes one page's lock by hand: unlocked, then locked again.
       // It is theirs now, so Undo must leave it locked.
@@ -233,6 +272,7 @@ test.describe('Lock all pages', () => {
       await expect(page.getByRole('button', { name: 'Undo these locks' })).toHaveCount(0);
     } finally {
       rmSync(marker, { force: true });
+      rmSync(probeFile, { force: true });
       if (context) await context.close();
       // If the test stopped half-way, put back what the screen locked, so the site is as it was.
       if (runToken) {
