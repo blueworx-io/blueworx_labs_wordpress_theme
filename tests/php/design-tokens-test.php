@@ -296,4 +296,48 @@ foreach ( $named as $name ) {
 	check( "the tokens file has $name once", substr_count( $root, "  $name: " ), 1 );
 }
 
+// Content widths: one per screen size, and the defaults print what pages always had.
+$defaults = blueworx_design_defaults();
+check( 'every screen size defaults to 1200px', array( $defaults['width_desktop'], $defaults['width_tablet'], $defaults['width_phone'] ), array( 1200, 1200, 1200 ) );
+check( 'default reading width', $t['--width-reading'], '720px' );
+check( 'default wide width', $t['--width-wide'], '1440px' );
+check( 'default tablet changes nothing', blueworx_design_tablet_tokens( $defaults ), array() );
+check( 'default phone changes no width', array_intersect_key( blueworx_design_phone_tokens( $defaults ), array_flip( array( '--width-page', '--width-wide', '--width-reading' ) ) ), array() );
+check( 'default css has no tablet block', false === strpos( $css, '640px' ), true );
+check( 'default tokens file has no tablet block', false === strpos( $file, '1023px' ), true );
+
+$desktop = blueworx_design_tokens( with( array( 'width_desktop' => 1000 ) ) );
+check( 'desktop width sets the page width', $desktop['--width-page'], '1000px' );
+check( 'desktop width keeps the wide width', $desktop['--width-wide'], '1440px' );
+check( 'a wider desktop width pushes the wide width out', blueworx_design_tokens( with( array( 'width_desktop' => 1600 ) ) )['--width-wide'], '1600px' );
+check( 'a narrow width pulls the reading column in', blueworx_design_tokens( with( array( 'width_desktop' => 640 ) ) )['--width-reading'], '640px' );
+check( 'named styles are the same set with a custom width', array_keys( $desktop ), $named );
+
+$sizes = with(
+	array(
+		'width_tablet' => 900,
+		'width_phone'  => 480,
+	)
+);
+check( 'tablet width', blueworx_design_tablet_tokens( $sizes )['--width-page'], '900px' );
+check( 'phone width', blueworx_design_phone_tokens( $sizes )['--width-page'], '480px' );
+check( 'phone keeps its type sizes', blueworx_design_phone_tokens( $sizes )['--text-h1'], '34px' );
+check( 'a narrow phone pulls the reading column in', blueworx_design_phone_tokens( $sizes )['--width-reading'], '480px' );
+
+$sized_css = blueworx_design_css( $sizes );
+check( 'the css has a tablet block', false !== strpos( $sized_css, '@media (min-width:640px) and (max-width:1023px){:root{--width-reading:720px;--width-page:900px;--width-wide:1440px;}}' ), true );
+check( 'the css has the phone width', (bool) preg_match( '/@media \(max-width:639px\)\{:root\{[^}]*--width-page:480px;/', $sized_css ), true );
+$sized_file   = blueworx_design_tokens_file( $sizes );
+$tablet_block = implode(
+	chr( 10 ),
+	array(
+		'@media (min-width: 640px) and (max-width: 1023px) {',
+		'  :root {',
+		'    /* Layout */',
+		'    --width-reading: 720px;',
+	)
+);
+check( 'the tokens file has the tablet widths', false !== strpos( $sized_file, $tablet_block ), true );
+check( 'the tokens file has the phone widths', false !== strpos( $sized_file, '--width-page: 480px;' ), true );
+
 finish();

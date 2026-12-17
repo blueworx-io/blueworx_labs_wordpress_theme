@@ -7,10 +7,10 @@
  * editor's pattern list under "BlueWorx sections", and Claude can list and
  * insert them (includes/mcp/sections.php).
  *
- * The hero comes in two forms. A page's title is drawn above its content as the
- * page's one main heading (H1) on every page but the front page, so "Hero"
- * carries an H2. "Hero (home page)" carries the H1, for the front page, where
- * the title is not drawn.
+ * The hero comes in two forms. The theme does not draw a page's title, so a page
+ * needs its one main heading (H1) in its content: "Hero (main heading)" carries
+ * it. "Hero" carries an H2, for a page that already has a main heading, such as
+ * one on the Legal page template.
  *
  * The sections use the site's named colours, fonts and sizes, which the block
  * editor offers only while Site styles is on (Design screen). With it off they
@@ -47,13 +47,13 @@ function blueworx_sections_all() {
 	return array(
 		'hero'           => array(
 			'title'       => __( 'Hero', 'blueworx-labs-wordpress' ),
-			'description' => __( 'The top of a page: a small label, a big heading, a short promise and two buttons. Use it first on any page except the front page: the page title above it is the page\'s one main heading, so this heading is a second-level one.', 'blueworx-labs-wordpress' ),
+			'description' => __( 'The top of a page: a small label, a big heading, a short promise and two buttons. Its heading is a second-level one, so use it only on a page that already has its main heading.', 'blueworx-labs-wordpress' ),
 			'file'        => 'hero',
 			'level'       => 2,
 		),
 		'hero-home'      => array(
-			'title'       => __( 'Hero (home page)', 'blueworx-labs-wordpress' ),
-			'description' => __( 'The same hero with the page\'s one main heading (H1), for the front page, where the page title is not shown above the content. Use it on the front page only.', 'blueworx-labs-wordpress' ),
+			'title'       => __( 'Hero (main heading)', 'blueworx-labs-wordpress' ),
+			'description' => __( 'The same hero with the page\'s one main heading (H1). Use it first on a page, once: the page title is not shown on the page itself.', 'blueworx-labs-wordpress' ),
 			'file'        => 'hero',
 			'level'       => 1,
 		),

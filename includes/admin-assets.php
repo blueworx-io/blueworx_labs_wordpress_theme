@@ -46,7 +46,17 @@ function blueworx_admin_design_screens() {
 		'toplevel_page_blueworx-labs-wordpress',
 		'toplevel_page_blueworx-guides',
 		'blueworx_page_blueworx-edit-menu',
+		'blueworx_page_blueworx-plugin-check',
+		'theme_page_blueworx-design',
 		'theme_page_blueworx-cache',
+		// Cookie consent, Tracking codes and Email logs: listed in the menu while
+		// their function is on, under no parent while it is off.
+		'blueworx_page_blueworx-consent',
+		'admin_page_blueworx-consent',
+		'toplevel_page_blueworx-tracking',
+		'admin_page_blueworx-tracking',
+		'toplevel_page_blueworx-email-log',
+		'admin_page_blueworx-email-log',
 		// The design system reference, in a frame. Reached from the Design screen, so under no parent.
 		'admin_page_blueworx-design-system',
 		// Under Theme while SEO is on, under no parent while it is off.
@@ -161,6 +171,25 @@ function blueworx_enqueue_admin_design_style() {
 }
 
 /**
+ * Enqueues the patterns these screens need that the shared design system does
+ * not have yet.
+ *
+ * Its own function because the admin re-skin and the BlueWorx screens both need
+ * it: the sub header is on every BlueWorx screen, and a site can switch the
+ * re-skin off.
+ *
+ * @return void
+ */
+function blueworx_enqueue_admin_additions() {
+	wp_enqueue_style(
+		'blueworx-admin-additions',
+		BLUEWORX_LABS_URL . 'assets/css/admin-additions.css',
+		array( 'blueworx-admin-design' ),
+		blueworx_get_admin_asset_version( 'assets/css/admin-additions.css' )
+	);
+}
+
+/**
  * Loads the design system on the BlueWorx screens.
  *
  * Registered separately from blueworx_enqueue_admin_assets() on purpose: that
@@ -177,12 +206,28 @@ function blueworx_enqueue_admin_design_system( $hook_suffix ) {
 	// The view-as control goes into the sidebar, which is on every screen, and
 	// its icons come from the system's icon module. The stylesheet is scoped to
 	// .bw-admin either way, so what this widens is the download, not the reach.
-	if ( ! in_array( $hook_suffix, $screens, true ) && ! blueworx_feature_enabled( 'view_as_role' ) ) {
+	// Every BlueWorx screen opens with the sub header, whether or not its hook
+	// suffix is named above: a screen with no parent while its function is off has
+	// a suffix nobody listed, and would lose the bar's styling and script.
+	$page = isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only picks which assets to load.
+
+	if ( ! in_array( $hook_suffix, $screens, true ) && 0 !== strpos( $page, 'blueworx-' ) && ! blueworx_feature_enabled( 'view_as_role' ) ) {
 		return;
 	}
 
 	blueworx_enqueue_admin_design_style();
 	blueworx_enqueue_admin_design_icons();
+	blueworx_enqueue_admin_additions();
+
+	// The sub header every BlueWorx screen opens with. Its styles are in the
+	// additions file above, so they load whether or not the admin re-skin is on.
+	wp_enqueue_script(
+		'blueworx-admin-subheader',
+		BLUEWORX_LABS_URL . 'assets/js/admin-subheader.js',
+		array(),
+		blueworx_get_admin_asset_version( 'assets/js/admin-subheader.js' ),
+		true
+	);
 
 	// The "+N more" dropdown on a role list. Loaded with the system rather than
 	// per screen: a page header, a guide card and the Enhancements panels all

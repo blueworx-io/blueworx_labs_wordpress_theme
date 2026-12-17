@@ -8,10 +8,29 @@ Versions 1.x were the BlueWorx Labs | WordPress Enhancements plugin. Their
 history is in the plugin's own repository,
 [blueworx-io/blueworx_labs_wordpress](https://github.com/blueworx-io/blueworx_labs_wordpress/blob/main/CHANGELOG.md).
 
-## [2.48.0] - 2026-12-14
+## [2.51.0] - 2026-12-17
 
 ### Added
 - A "Lock all pages" screen under Pages, for administrators. Pages made before the page lock was switched on are not locked; this lists each one first as "Will lock" or "Can't lock yet" (a page not built from blocks, or with nothing on it yet, which needs building in blocks first), changes nothing until you press the button, and then locks only the "Will lock" pages, saying if any would not lock. It keeps how each page was, and an "Undo these locks" button puts them back, leaving alone any page whose lock you have changed by hand since. It only runs when you press it, never on its own when the theme updates.
+
+## [2.50.0] - 2026-12-15
+
+### Removed
+- Pages no longer show their title above their content, so a page opens with its own first section. Posts, the blog, search results, legal pages and the not-found page keep theirs, and the page's name still shows in the browser tab and search results.
+
+### Changed
+- The starting hero with the main heading is now called "Hero (main heading)" and is the one to start any page with, not only the home page. Claude follows the same rule when it builds a page.
+
+## [2.49.0] - 2026-12-15
+
+### Added
+- Content width on the Design screen: set the widest the content may be on desktop, tablet and phone. Pages, the standard blocks, the block editor and Spectra blocks all use it. Every size starts at 1200px, the width pages already had, so existing sites look the same until you change one.
+
+## [2.48.0] - 2026-12-14
+
+### Changed
+- Every BlueWorx screen now opens with one sub header, laid out like the one in Spectra Blocks: the screen's icon on the left, tabs with a purple line under the one you are on, and the theme version and a help icon on the right. The tabs are the BlueWorx screens next to this one in the menu, and the help icon opens the Guides. Nothing on the screens themselves moved, so the section lists, Guides topics and every saved setting work as before.
+- Plugin check, Design System, Cookie consent, Tracking codes and Email logs now run edge to edge like the other BlueWorx screens, so the sub header stays in the same place as you move between tabs.
 
 ## [2.47.0] - 2026-12-14
 

@@ -108,6 +108,11 @@ function blueworx_lock_all_blocker( $post_id ) {
 		return __( 'Has a classic block. Convert it to blocks first.', 'blueworx-labs-wordpress' );
 	}
 
+	// Ask the lock itself: a broken block comment passes has_blocks() but gives the lock nothing to hold.
+	if ( ! \Blueworx\PageLock\v1\Lock::shape( $content ) ) {
+		return __( 'Its blocks cannot be read. Rebuild it in blocks first.', 'blueworx-labs-wordpress' );
+	}
+
 	return '';
 }
 
@@ -401,22 +406,79 @@ function blueworx_lock_all_forget( $meta_ids, $post_id, $meta_key ) { // phpcs:i
 		return;
 	}
 
-	// A lock or an undo is running: it must not be overwritten, so leave a note that it reads when it finishes.
-	if ( ! blueworx_lock_all_acquire() ) {
-		add_option( blueworx_lock_all_hand_name( $id ), '1', '', false );
+	// Leave a note first. Whoever holds the record applies it, so a run or undo is never overwritten.
+	add_option( blueworx_lock_all_hand_name( $id ), '1', '', false );
+
+	// Nobody holds it: apply the note now. A run that holds it applies the note itself, or the next one does.
+	blueworx_lock_all_settle();
+}
+
+/**
+ * Applies any hand-change notes to the undo record, if nobody is running.
+ *
+ * Called after a lock or undo lets go as well, so a note that arrived at the
+ * last moment is never left to be thrown away.
+ *
+ * @return void
+ */
+function blueworx_lock_all_settle() {
+	if ( ! blueworx_lock_all_has_notes() || ! blueworx_lock_all_acquire() ) {
+		return;
+	}
+
+	blueworx_lock_all_apply_notes();
+	blueworx_lock_all_release();
+}
+
+/**
+ * Takes the pages an administrator changed by hand out of the undo record.
+ *
+ * Call only while holding the claim.
+ *
+ * @return void
+ */
+function blueworx_lock_all_apply_notes() {
+	$ids = blueworx_lock_all_take_hand_notes();
+
+	if ( ! $ids ) {
 		return;
 	}
 
 	// Read the record again now that nobody else can change it.
 	wp_cache_delete( blueworx_lock_all_option(), 'options' );
-	$record = blueworx_lock_all_undo_record();
+	$record  = blueworx_lock_all_undo_record();
+	$changed = false;
 
-	if ( isset( $record['pages'][ $id ] ) ) {
-		unset( $record['pages'][ $id ] );
-		blueworx_lock_all_save_record( $record['pages'], isset( $record['user'] ) ? $record['user'] : 0, isset( $record['time'] ) ? $record['time'] : time(), isset( $record['run'] ) ? $record['run'] : '' );
+	foreach ( $ids as $id ) {
+		if ( isset( $record['pages'][ $id ] ) ) {
+			unset( $record['pages'][ $id ] );
+			$changed = true;
+		}
 	}
 
-	blueworx_lock_all_release();
+	if ( $changed ) {
+		blueworx_lock_all_save_record( $record['pages'], isset( $record['user'] ) ? $record['user'] : 0, isset( $record['time'] ) ? $record['time'] : time(), isset( $record['run'] ) ? $record['run'] : '' );
+	}
+}
+
+/**
+ * Whether any hand-change note is waiting.
+ *
+ * @param int $post_id Page ID, or 0 for any page.
+ * @return bool
+ */
+function blueworx_lock_all_has_notes( $post_id = 0 ) {
+	global $wpdb;
+
+	$name = $post_id ? blueworx_lock_all_hand_name( $post_id ) : '';
+
+	if ( $name ) {
+		$found = $wpdb->get_var( $wpdb->prepare( "SELECT option_id FROM {$wpdb->options} WHERE option_name = %s", $name ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Must see another request's note at once, past the cache.
+	} else {
+		$found = $wpdb->get_var( $wpdb->prepare( "SELECT option_id FROM {$wpdb->options} WHERE option_name LIKE %s LIMIT 1", $wpdb->esc_like( 'blueworx_lock_all_hand_' ) . '%' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Must see another request's note at once, past the cache.
+	}
+
+	return null !== $found;
 }
 
 /**
@@ -471,6 +533,7 @@ function blueworx_lock_all_run( $ids, $user_id ) {
 
 	$result = blueworx_lock_all_run_locked( $ids, $user_id );
 	blueworx_lock_all_release();
+	blueworx_lock_all_settle();
 
 	return $result;
 }
@@ -505,16 +568,7 @@ function blueworx_lock_all_run_locked( $ids, $user_id ) {
 		);
 	}
 
-	$record   = blueworx_lock_all_undo_record();
-	$previous = isset( $record['pages'] ) ? $record['pages'] : array();
-	$added    = array();
-
-	foreach ( $eligible as $id => $state ) {
-		if ( ! isset( $previous[ $id ] ) ) {
-			$previous[ $id ] = $state;
-			$added[]         = $id;
-		}
-	}
+	$added = array();
 
 	// Before any page changes, so a run that stops half-way can still be undone.
 	// If it cannot be kept, nothing is locked: a lock with no way back is the one thing to avoid.
@@ -523,15 +577,24 @@ function blueworx_lock_all_run_locked( $ids, $user_id ) {
 		return new WP_Error( 'busy', __( 'Another lock or undo is running. Wait a moment, then open this screen again.', 'blueworx-labs-wordpress' ) );
 	}
 
-	// Notes left by a run that died are out of date now.
-	blueworx_lock_all_take_hand_notes();
+	// Pages changed by hand since the last run are theirs now.
+	blueworx_lock_all_apply_notes();
+	$record   = blueworx_lock_all_undo_record();
+	$previous = isset( $record['pages'] ) ? $record['pages'] : array();
+	foreach ( $eligible as $id => $state ) {
+		if ( ! isset( $previous[ $id ] ) ) {
+			$previous[ $id ] = $state;
+			$added[]         = $id;
+		}
+	}
 
 	$run = wp_generate_password( 16, false );
 	if ( ! blueworx_lock_all_save_record( $previous, $user_id, time(), $run ) ) {
 		return new WP_Error( 'record', __( 'Nothing was locked, because the way to undo it could not be saved. Try again.', 'blueworx-labs-wordpress' ) );
 	}
 
-	$failed = array();
+	$failed  = array();
+	$skipped = array();
 
 	blueworx_lock_all_busy( true );
 	$kept = true;
@@ -542,6 +605,13 @@ function blueworx_lock_all_run_locked( $ids, $user_id ) {
 		}
 		if ( ! $kept ) {
 			$failed[] = $id;
+			continue;
+		}
+
+		// An administrator may have changed this page since it was listed: it is theirs, so leave it as they set it.
+		wp_cache_delete( $id, 'post_meta' );
+		if ( blueworx_lock_all_state( $id ) !== $eligible[ $id ] || blueworx_lock_all_has_notes( $id ) ) {
+			$skipped[] = $id;
 			continue;
 		}
 
@@ -556,8 +626,8 @@ function blueworx_lock_all_run_locked( $ids, $user_id ) {
 	// A page an administrator changed by hand while this ran is theirs now.
 	$hand = blueworx_lock_all_take_hand_notes();
 
-	if ( $failed || $hand ) {
-		foreach ( array_intersect( $failed, $added ) as $id ) {
+	if ( $failed || $hand || $skipped ) {
+		foreach ( array_intersect( array_merge( $failed, $skipped ), $added ) as $id ) {
 			unset( $previous[ $id ] );
 		}
 		foreach ( $hand as $id ) {
@@ -570,7 +640,7 @@ function blueworx_lock_all_run_locked( $ids, $user_id ) {
 	}
 
 	return array(
-		'locked' => count( $eligible ) - count( $failed ),
+		'locked' => count( $eligible ) - count( $failed ) - count( $skipped ),
 		'failed' => count( $failed ),
 	);
 }
@@ -589,6 +659,7 @@ function blueworx_lock_all_undo( $token ) {
 		return new WP_Error( 'busy', __( 'Another lock or undo is running. Wait a moment, then open this screen again.', 'blueworx-labs-wordpress' ) );
 	}
 
+	blueworx_lock_all_apply_notes();
 	$record = blueworx_lock_all_undo_record();
 
 	// Only what the person saw: a run finished since they opened the screen is not theirs to undo.
@@ -599,6 +670,7 @@ function blueworx_lock_all_undo( $token ) {
 
 	$result = blueworx_lock_all_undo_locked( $record );
 	blueworx_lock_all_release();
+	blueworx_lock_all_settle();
 
 	return $result;
 }
@@ -631,6 +703,13 @@ function blueworx_lock_all_undo_locked( $record ) {
 		}
 
 		if ( ! get_post( $id ) ) {
+			unset( $pages[ $id ] );
+			continue;
+		}
+
+		// Changed by hand since the run, or while this undo runs: it is theirs now, so it is left as they set it.
+		wp_cache_delete( $id, 'post_meta' );
+		if ( 'on' !== blueworx_lock_all_state( $id ) || blueworx_lock_all_has_notes( $id ) ) {
 			unset( $pages[ $id ] );
 			continue;
 		}

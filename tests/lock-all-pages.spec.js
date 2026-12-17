@@ -7,8 +7,8 @@
  * move a section on any of them. The admin's undo puts every one back as it
  * was, and the client can move sections again.
  *
- * A fourth page written in the classic editor and a fifth with nothing on it
- * have no blocks for the lock to hold, so the screen marks them "Can't lock yet"
+ * A fourth page written in the classic editor, a fifth with nothing on it
+ * and a sixth with a block comment that never finishes have no blocks for the lock to hold, so the screen marks them "Can't lock yet"
  * and leaves them unlocked.
  *
  * Before it changes anything, the test proves the site answering is the one in
@@ -50,8 +50,6 @@ test.describe('Lock all pages', () => {
 
   test('lists the pages first, locks three, stops a client moving a section, then undoes it', async ({ page, browser }) => {
     test.setTimeout(300_000);
-    await login(page);
-    const headers = { 'X-WP-Nonce': await restNonce(page) };
     const stamp = Date.now();
     const ids = [];
     let userId = 0;
@@ -59,11 +57,17 @@ test.describe('Lock all pages', () => {
     let runToken = '';
     const marker = path.join(wpFolder, 'wp-content', `bw-lock-all-marker-${stamp}.txt`);
 
+    let headers = {};
+
     try {
-      // A file only this repo's own site can serve. If it does not come back, this is somebody else's site.
+      // Before signing in or changing anything: a file only this repo's own site can serve.
+      // If it does not come back, this is somebody else's site, and it never sees the password.
       writeFileSync(marker, String(stamp));
       const seen = await page.request.get(`/wp-content/bw-lock-all-marker-${stamp}.txt`);
       expect(await seen.text(), 'the site answering is not the test site this repo made: nothing was changed').toBe(String(stamp));
+
+      await login(page);
+      headers = { 'X-WP-Nonce': await restNonce(page) };
 
       // Pages the lock never reached. New pages are locked as they are made,
       // so the lock is taken off again to stand in for an older page: removed
@@ -107,15 +111,24 @@ test.describe('Lock all pages', () => {
       ids.push(emptyId);
       const emptyOff = await page.request.post(`/wp-json/wp/v2/pages/${emptyId}`, { headers, data: { meta: { _blueworx_page_lock: false } } });
       expect(emptyOff.ok(), await emptyOff.text()).toBe(true);
-      const waiting = [classicId, emptyId];
+
+      // A block comment that never finishes: it looks like blocks, but the lock can read none, so it must be left alone too.
+      const brokenTitle = `Lock-all broken ${stamp}`;
+      const broken = await page.request.post('/wp-json/wp/v2/pages', { headers, data: { title: brokenTitle, status: 'publish', content: '<!-- wp:paragraph <p>Broken words.</p>' } });
+      expect(broken.ok(), await broken.text()).toBe(true);
+      const brokenId = (await broken.json()).id;
+      ids.push(brokenId);
+      const brokenOff = await page.request.post(`/wp-json/wp/v2/pages/${brokenId}`, { headers, data: { meta: { _blueworx_page_lock: false } } });
+      expect(brokenOff.ok(), await brokenOff.text()).toBe(true);
+      const waiting = [classicId, emptyId, brokenId];
       const blockIds = ids.slice(0, 3);
 
       // A client account: an editor, which is as much as any client gets.
-      const login = `pw-lockall-${stamp}`;
+      const clientName = `pw-lockall-${stamp}`;
       const password = `pw-lockall-${stamp}!Aa`;
       const user = await page.request.post('/wp-json/wp/v2/users', {
         headers,
-        data: { username: login, email: `${login}@example.test`, password, roles: ['editor'] },
+        data: { username: clientName, email: `${clientName}@example.test`, password, roles: ['editor'] },
       });
       expect(user.ok(), await user.text()).toBe(true);
       userId = (await user.json()).id;
@@ -123,7 +136,7 @@ test.describe('Lock all pages', () => {
       context = await browser.newContext({ storageState: undefined });
       const client = await context.newPage();
       await client.emulateMedia({ reducedMotion: 'reduce' });
-      await signIn(client, login, password);
+      await signIn(client, clientName, password);
       const clientHeaders = { 'X-WP-Nonce': await restNonce(client) };
 
       // The client has no way into the screen.

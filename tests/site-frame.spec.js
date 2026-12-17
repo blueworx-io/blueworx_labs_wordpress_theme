@@ -127,6 +127,15 @@ test.describe('The page frame', () => {
     }
   });
 
+  test('a page shows its content only: the theme draws no title above it', async ({ page }) => {
+    await page.goto(cacheBust(PAGE));
+    await expect(page.locator('main#content .entry-content')).toBeVisible();
+    await expect(page.locator('.blueworx-page__head')).toHaveCount(0);
+    await expect(page.locator('main#content h1')).toHaveCount(0);
+    // The name still goes in the browser tab and search results.
+    await expect(page).toHaveTitle(/Sample Page/);
+  });
+
   test('the footer is a shared block section: edit it once and every page changes', async ({ page, context }) => {
     test.setTimeout(240_000);
     await login(page);
