@@ -31,13 +31,21 @@ function blueworx_mcp_handle_screen_actions() {
 
 	check_admin_referer( 'blueworx_mcp_screen' );
 
-	$do = isset( $_POST['blueworx_mcp_do'] ) ? sanitize_key( wp_unslash( $_POST['blueworx_mcp_do'] ) ) : '';
+	$do    = isset( $_POST['blueworx_mcp_do'] ) ? sanitize_key( wp_unslash( $_POST['blueworx_mcp_do'] ) ) : '';
+	$staff = current_user_can( blueworx_staff_capability() );
 
-	if ( 'toggle' === $do ) {
+	// The switch, and cutting everyone off, are BlueWorx's. A Client Admin
+	// connects Claude for themselves and disconnects their own connections.
+	if ( 'toggle' === $do && $staff ) {
 		blueworx_set_feature_enabled( 'mcp', ! empty( $_POST['blueworx_mcp_feature'] ) );
 	} elseif ( 'revoke' === $do && isset( $_POST['blueworx_mcp_grant'] ) ) {
-		blueworx_mcp_revoke_grant( sanitize_text_field( wp_unslash( $_POST['blueworx_mcp_grant'] ) ) );
-	} elseif ( 'revoke_all' === $do ) {
+		$grant_id = sanitize_text_field( wp_unslash( $_POST['blueworx_mcp_grant'] ) );
+		$grants   = blueworx_mcp_get_grants();
+
+		if ( $staff || ( isset( $grants[ $grant_id ] ) && get_current_user_id() === (int) $grants[ $grant_id ]['user_id'] ) ) {
+			blueworx_mcp_revoke_grant( $grant_id );
+		}
+	} elseif ( 'revoke_all' === $do && $staff ) {
 		blueworx_mcp_revoke_all();
 	}
 
@@ -82,7 +90,18 @@ function blueworx_mcp_user_name( $user_id ) {
  */
 function blueworx_render_mcp_page() {
 	$on     = blueworx_feature_enabled( 'mcp' );
+	$staff  = current_user_can( blueworx_staff_capability() );
 	$grants = $on ? blueworx_mcp_get_grants() : array();
+
+	// A Client Admin sees their own connections, not BlueWorx's.
+	if ( ! $staff ) {
+		$grants = array_filter(
+			$grants,
+			static function ( $grant ) {
+				return get_current_user_id() === (int) $grant['user_id'];
+			}
+		);
+	}
 	$used   = blueworx_mcp_get_last_used();
 	$action = esc_url( admin_url( 'admin-post.php' ) );
 	$nonce  = wp_nonce_field( 'blueworx_mcp_screen', '_wpnonce', true, false );
@@ -124,10 +143,19 @@ function blueworx_render_mcp_page() {
 	);
 
 	echo '<section class="bw-card bw-supportcard"><div class="bw-card__head"><div class="bw-card__titles">';
-	echo '<p class="bw-card__eyebrow">' . esc_html__( 'Administrators only', 'blueworx-labs-wordpress' ) . '</p>';
+	echo '<p class="bw-card__eyebrow">' . esc_html( $staff ? __( 'Administrators only', 'blueworx-labs-wordpress' ) : __( 'Administrators', 'blueworx-labs-wordpress' ) ) . '</p>';
 	echo '<h2 class="bw-card__title">' . esc_html__( 'Claude connection', 'blueworx-labs-wordpress' ) . '</h2>';
 	echo '</div><div class="bw-card__actions">';
-	echo $switch; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built above from escaped parts.
+	// Only BlueWorx's administrators switch the connection on and off.
+	if ( $staff ) {
+		echo $switch; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built above from escaped parts.
+	} else {
+		echo blueworx_ds_badge( // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- the helper escapes everything it emits.
+			$on ? __( 'On', 'blueworx-labs-wordpress' ) : __( 'Off', 'blueworx-labs-wordpress' ),
+			$on ? 'success' : 'neutral',
+			true
+		);
+	}
 	echo '</div></div><div class="bw-card__body"><div class="bw-fields bw-fields--single">';
 
 	if ( ! $on ) {
@@ -136,7 +164,9 @@ function blueworx_render_mcp_page() {
 				array(
 					'tone'  => 'info',
 					'title' => __( 'Switched off', 'blueworx-labs-wordpress' ),
-					'text'  => __( 'Claude cannot connect while this is off, and switching it off disconnects everyone. Switch it on above to get the address to paste into Claude.', 'blueworx-labs-wordpress' ),
+					'text'  => $staff
+						? __( 'Claude cannot connect while this is off, and switching it off disconnects everyone. Switch it on above to get the address to paste into Claude.', 'blueworx-labs-wordpress' )
+						: __( 'Claude cannot connect while this is off. Ask BlueWorx to switch it on.', 'blueworx-labs-wordpress' ),
 				)
 			),
 			blueworx_ds_allowed_html()
@@ -171,7 +201,7 @@ function blueworx_render_mcp_page() {
 	echo '<h2 class="bw-card__title">' . esc_html__( 'Connected', 'blueworx-labs-wordpress' ) . '</h2>';
 	echo '</div>';
 
-	if ( ! empty( $grants ) ) {
+	if ( ! empty( $grants ) && $staff ) {
 		echo '<div class="bw-card__actions"><form method="post" action="' . $action . '">' . $nonce; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped above.
 		echo '<input type="hidden" name="action" value="blueworx_mcp_screen" /><input type="hidden" name="blueworx_mcp_do" value="revoke_all" />';
 		echo blueworx_ds_button( // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- the helper escapes everything it emits.

@@ -2430,6 +2430,14 @@ function blueworx_mcp_tool_forge_request( $args ) {
 		return new WP_Error( 'invalid_method', 'Use one of ' . implode( ', ', blueworx_mcp_forge_request_methods() ) . '.' );
 	}
 
+	if ( 'DELETE' === $method ) {
+		$no_delete = blueworx_mcp_delete_refusal();
+
+		if ( $no_delete ) {
+			return $no_delete;
+		}
+	}
+
 	$path = trim( (string) ( $args['path'] ?? '' ) );
 
 	if (

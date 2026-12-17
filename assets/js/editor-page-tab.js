@@ -100,15 +100,21 @@
 	// plugin with an item of the same name keeps it. The button is found by the
 	// editor's own class, not by its label or by what the menu holds, which change
 	// with the language and the page (a new page has no Trash).
+	var sawActionsButton = false;
+
 	function actionMenus() {
 		var button = document.querySelector( '.editor-all-actions-button[aria-expanded="true"]' );
 
-		// The button is drawn only while the sidebar shows the page, and an editor
-		// may not have that class at all. Then the menu is taken to be one that a
-		// button in the sidebar has open: with no sidebar there is no Actions menu
-		// to open, and menus anywhere else are left alone.
-		if ( ! button && ! document.querySelector( '.editor-all-actions-button' ) ) {
-			button = document.querySelector( '.editor-sidebar [aria-haspopup="menu"][aria-expanded="true"], .interface-complementary-area [aria-haspopup="menu"][aria-expanded="true"]' );
+		if ( document.querySelector( '.editor-all-actions-button' ) ) {
+			sawActionsButton = true;
+		}
+
+		// The button is drawn only while the sidebar shows the page, so it is often
+		// not on screen. Only an editor that has never drawn it (one without that
+		// class) falls back to a menu that a button in the page sidebar has open.
+		// Once the button has been seen, no other menu is ever taken for it.
+		if ( ! button && ! sawActionsButton ) {
+			button = document.querySelector( '.editor-sidebar [aria-haspopup="menu"][aria-expanded="true"]:not(.block-editor-block-inspector *), .interface-complementary-area [aria-haspopup="menu"][aria-expanded="true"]:not(.block-editor-block-inspector *)' );
 		}
 
 		var controlled = button && document.getElementById( button.getAttribute( 'aria-controls' ) );

@@ -112,6 +112,7 @@ async function pageTabFields(page, id) {
   let actions = null;
   let scoping = null;
   let closedElsewhere = null;
+  let closedSidebarMenu = null;
   const actionsButton = page.getByRole('button', { name: 'Actions', exact: true });
   if (await actionsButton.count()) {
     // With no Actions menu open, a menu with an item called Order is left alone.
@@ -126,6 +127,34 @@ async function pageTabFields(page, id) {
       await new Promise((resolve) => setTimeout(resolve, 300));
       const hidden = item.hidden;
       menu.remove();
+      return hidden;
+    });
+    // The Actions button is not always on screen (the Block tab, a plugin's
+    // sidebar). Once it has been seen, a menu that a sidebar button has open is
+    // not taken for the Actions menu. The button's class is taken off for a
+    // moment, as if it were off screen, and a sidebar menu is opened by hand.
+    closedSidebarMenu = await page.evaluate(async () => {
+      const button = document.querySelector('.editor-all-actions-button');
+      button.classList.remove('editor-all-actions-button');
+      const sidebar = document.querySelector('.editor-sidebar') || document.querySelector('.interface-complementary-area');
+      const trigger = document.createElement('button');
+      trigger.setAttribute('aria-haspopup', 'menu');
+      trigger.setAttribute('aria-expanded', 'true');
+      trigger.setAttribute('aria-controls', 'blueworx-fake-sidebar-menu');
+      const menu = document.createElement('div');
+      menu.id = 'blueworx-fake-sidebar-menu';
+      menu.setAttribute('role', 'menu');
+      const item = document.createElement('div');
+      item.setAttribute('role', 'menuitem');
+      item.textContent = 'Order…';
+      menu.appendChild(item);
+      sidebar.appendChild(trigger);
+      sidebar.appendChild(menu);
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      const hidden = item.hidden;
+      trigger.remove();
+      menu.remove();
+      button.classList.add('editor-all-actions-button');
       return hidden;
     });
     await actionsButton.first().click();
@@ -210,7 +239,7 @@ async function pageTabFields(page, id) {
 
   const text = await page.locator('.editor-sidebar').innerText();
 
-  return { layout, labels, actions, scoping, closedElsewhere, text };
+  return { layout, labels, actions, scoping, closedElsewhere, closedSidebarMenu, text };
 }
 
 test.describe('The Page tab in the editor', () => {
@@ -317,6 +346,7 @@ test.describe('The Page tab in the editor', () => {
         expect(clientSees.actions.length).toBeGreaterThan(0);
         expect(clientSees.actions).not.toContain('Order');
         expect(clientSees.closedElsewhere, 'Order is left alone in a menu while the Actions menu is closed').toBe(false);
+        expect(clientSees.closedSidebarMenu, 'Order is left alone in a sidebar menu while the Actions button is off screen').toBe(false);
         expect(clientSees.scoping, 'Order is hidden in the page menu only').toEqual({ found: true, elsewhere: false, inActions: true });
       }
     } finally {

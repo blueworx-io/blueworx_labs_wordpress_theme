@@ -33,7 +33,7 @@ function blueworx_theme_menu_items() {
 		array(
 			'slug'       => 'blueworx-seo',
 			'title'      => __( 'SEO', 'blueworx-labs-wordpress' ),
-			'capability' => 'manage_options',
+			'capability' => blueworx_staff_capability(),
 			'callback'   => 'blueworx_render_seo_page',
 			'listed'     => blueworx_feature_enabled( 'seo' ),
 		),
@@ -61,7 +61,7 @@ function blueworx_theme_menu_items() {
 		$items[] = array(
 			'slug'       => 'blueworx-cache',
 			'title'      => __( 'Cache', 'blueworx-labs-wordpress' ),
-			'capability' => 'manage_options',
+			'capability' => blueworx_staff_capability(),
 			'callback'   => 'blueworx_render_cache_page',
 			'listed'     => true,
 		);
