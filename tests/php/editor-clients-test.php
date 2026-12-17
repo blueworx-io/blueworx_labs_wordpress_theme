@@ -74,6 +74,11 @@ check( 'new Custom HTML is undone without a step in Undo', strpos( $guard, 'undo
 check( 'a Custom HTML block is counted whatever its text', strpos( $guard, 'new Map()' ) !== false && strpos( $guard, 'tally( edits.blocks, {} )' ) === false, true );
 check( 'the preview gets the editor styles', strpos( $guard, 'transformStyles' ) !== false, true );
 check( 'a refused change is stopped before WordPress records it', strpos( $guard, 'core.editEntityRecord = guarded' ) !== false && strpos( $guard, 'subscribe( install )' ) !== false, true );
+check( 'a restored older version is checked as text', strpos( $guard, "'string' === typeof edits.content" ) !== false && strpos( $guard, 'return Promise.resolve()' ) !== false, true );
+check( 'HTML deleted and saved is no longer allowed', strpos( $guard, 'content !== saved' ) !== false, true );
+check( 'putting the editor back adds no content edit', strpos( $guard, "{ blocks: before.slice() }, { undoIgnore: true }" ) !== false, true );
+check( 'the preview runs no scripts', strpos( $guard, 'wp.dom.safeHTML' ) !== false, true );
+check( 'blocks the server draws still show in the preview', strpos( $guard, 'wp.blockEditor.BlockPreview' ) !== false, true );
 check( 'what other people add counts as already on the page', strpos( $guard, 'allowed.set( key, count )' ) !== false, true );
 check( 'no after-the-fact undo of what the person did', strpos( $guard, 'getPostEdits().blocks' ) !== false && strpos( $guard, 'sharedEditing' ) === false, true );
 check( 'the notice text is filled in', strpos( $guard, 'NOTICE' ) === false && strpos( $guard, 'that change was undone' ) !== false, true );

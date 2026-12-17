@@ -59,7 +59,8 @@ function blueworx_editor_clients_settings( $settings, $context = null ) {
  * Three parts. The block is kept out of the inserter's lists. A Custom HTML
  * block already on the page shows as it looks, with nothing to edit. And any
  * change the person makes that would leave the page with more Custom HTML than
- * it had (Duplicate, paste, a duplicated Group, an edited block) is refused
+ * it had (Duplicate, paste, a duplicated Group, an edited block, a restored older
+ * version) is refused
  * before WordPress records it, so it takes no step in Undo, and the editor is put
  * back as it was; nothing else on the page goes with it. Moving existing Custom
  * HTML by cut and paste, or restoring the browser's backup of the page, still
@@ -112,10 +113,22 @@ function blueworx_editor_clients_guard_html() {
 	wp.hooks.addFilter( 'editor.BlockEdit', 'blueworx/custom-html-read-only', function ( BlockEdit ) {
 		function ReadOnlyHtml( props ) {
 			var el = wp.element.createElement;
-			var html = wp.data.useSelect( function ( select ) {
-				var block = select( 'core/block-editor' ).getBlock( props.clientId );
-				return block ? htmlOf( block ) : '';
+			var block = wp.data.useSelect( function ( select ) {
+				return select( 'core/block-editor' ).getBlock( props.clientId );
 			}, [ props.clientId ] );
+			// Drawn without its scripts and event handlers, as WordPress does in its
+			// own preview, so opening the page in the editor runs nothing. The saved
+			// HTML is not touched.
+			var html = wp.element.useMemo( function () {
+				return block ? wp.dom.safeHTML( htmlOf( block ) ) : '';
+			}, [ block ] );
+			// Blocks inside it that are drawn by the server (Latest Posts, say) have
+			// no HTML of their own to put in the frame, so they are shown below it.
+			var dynamic = wp.element.useMemo( function () {
+				return ( block ? block.innerBlocks : [] ).filter( function ( inner ) {
+					return ! String( wp.blocks.getBlockContent( inner ) ).trim();
+				} );
+			}, [ block ] );
 			// The editor's own styles, as WordPress gives them to its own preview.
 			var editorStyles = wp.data.useSelect( function ( select ) {
 				return select( 'core/block-editor' ).getSettings().styles;
@@ -126,7 +139,8 @@ function blueworx_editor_clients_guard_html() {
 				].concat( wp.blockEditor.transformStyles( ( editorStyles || [] ).filter( function ( style ) { return style.css; } ) ) );
 			}, [ editorStyles ] );
 			return el( 'div', wp.blockEditor.useBlockProps( { className: 'blueworx-custom-html-read-only' } ),
-				el( wp.components.SandBox, { html: html, styles: styles, title: 'Custom HTML' } ) );
+				el( wp.components.SandBox, { html: html, styles: styles, title: 'Custom HTML' } ),
+				dynamic.length ? el( wp.blockEditor.BlockPreview, { blocks: dynamic, viewportWidth: 1200 } ) : null );
 		}
 		return function ( props ) {
 			return wp.element.createElement( 'core/html' === props.name ? ReadOnlyHtml : BlockEdit, props );
@@ -141,6 +155,7 @@ function blueworx_editor_clients_guard_html() {
 	// kept out of Undo). Anything another person added is part of "as it was", so
 	// it is never taken for the client's own.
 	var allowed = null;
+	var saved = null;
 	function install() {
 		var core;
 		try { core = wp.data.dispatch( 'core' ); } catch ( error ) { return; }
@@ -148,29 +163,40 @@ function blueworx_editor_clients_guard_html() {
 		var original = core.editEntityRecord;
 		function guarded( kind, name, id, edits ) {
 			var post = wp.data.select( 'core/editor' );
-			if ( 'postType' !== kind || ! edits || ! edits.blocks || ! post || ! post.getCurrentPostId
+			if ( 'postType' !== kind || ! edits || ! post || ! post.getCurrentPostId
 				|| name !== post.getCurrentPostType() || Number( id ) !== Number( post.getCurrentPostId() ) ) {
 				return original.apply( this, arguments );
 			}
+			// The page's blocks as they would be after this change: the list the
+			// editor sends, or, for a restored revision, the content it sends as text.
+			var incoming = edits.blocks || ( 'string' === typeof edits.content ? wp.blocks.parse( edits.content ) : null );
+			if ( ! incoming ) {
+				return original.apply( this, arguments );
+			}
+			// What was saved is the new starting point: HTML deleted and saved stays deleted.
 			var content = post.getCurrentPostAttribute( 'content' ) || '';
-			var before = post.getPostEdits().blocks || wp.blocks.parse( content );
-			var current = tally( before, new Map() );
-			if ( null === allowed ) { allowed = tally( wp.blocks.parse( content ), new Map() ); }
+			if ( content !== saved ) {
+				saved = content;
+				allowed = tally( wp.blocks.parse( content ), new Map() );
+			}
+			var before = post.getPostEdits().blocks || wp.blocks.parse( post.getEditedPostContent() );
 			// What the page holds now, other people's changes included, is allowed.
-			current.forEach( function ( count, key ) {
+			tally( before, new Map() ).forEach( function ( count, key ) {
 				if ( count > ( allowed.get( key ) || 0 ) ) { allowed.set( key, count ); }
 			} );
-			var now = tally( edits.blocks, new Map() );
+			var now = tally( incoming, new Map() );
 			var fine = Array.from( now.keys() ).every( function ( key ) { return now.get( key ) <= ( allowed.get( key ) || 0 ); } );
 			if ( fine ) {
 				return original.apply( this, arguments );
 			}
-			// A new list of the same blocks, so the editor cannot mistake it for the one it has.
 			wp.data.dispatch( 'core/notices' ).createNotice( 'info', NOTICE, { type: 'snackbar', id: 'blueworx-no-custom-html' } );
-			return original.call( this, kind, name, id, {
-				blocks: before.slice(),
-				content: function ( record ) { return wp.blocks.__unstableSerializeAndClean( record.blocks ); },
-			}, { undoIgnore: true } );
+			if ( ! edits.blocks ) {
+				// Text from a revision never reached the editor, so there is nothing to put back.
+				return Promise.resolve();
+			}
+			// A new list of the same blocks, so the editor cannot mistake it for the one
+			// it has. Only the blocks: the page is not marked as changed.
+			return original.call( this, kind, name, id, { blocks: before.slice() }, { undoIgnore: true } );
 		}
 		guarded.blueworxGuard = true;
 		core.editEntityRecord = guarded;
