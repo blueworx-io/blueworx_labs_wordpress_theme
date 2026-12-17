@@ -1960,7 +1960,9 @@ check(
 
 // Deletes through forge_request stay with BlueWorx's administrators.
 $GLOBALS['is_staff'] = false;
+
 $before = count( $GLOBALS['forge']['calls'] ?? array() );
+
 $refused = blueworx_mcp_tool_forge_request(
 	array(
 		'method' => 'DELETE',

@@ -42,7 +42,7 @@ function blueworx_mcp_handle_screen_actions() {
 		$grant_id = sanitize_text_field( wp_unslash( $_POST['blueworx_mcp_grant'] ) );
 		$grants   = blueworx_mcp_get_grants();
 
-		if ( $staff || ( isset( $grants[ $grant_id ] ) && (int) $grants[ $grant_id ]['user_id'] === get_current_user_id() ) ) {
+		if ( $staff || ( isset( $grants[ $grant_id ] ) && get_current_user_id() === (int) $grants[ $grant_id ]['user_id'] ) ) {
 			blueworx_mcp_revoke_grant( $grant_id );
 		}
 	} elseif ( 'revoke_all' === $do && $staff ) {
@@ -98,7 +98,7 @@ function blueworx_render_mcp_page() {
 		$grants = array_filter(
 			$grants,
 			static function ( $grant ) {
-				return (int) $grant['user_id'] === get_current_user_id();
+				return get_current_user_id() === (int) $grant['user_id'];
 			}
 		);
 	}

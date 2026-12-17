@@ -1,4 +1,4 @@
-<?php
+<?php // phpcs:disable Squiz.Commenting, Generic.Files.OneObjectStructurePerFile, Universal.Files.SeparateFunctionsFromOO, WordPress.Files.FileName, WordPress.NamingConventions.PrefixAllGlobals, WordPress.WP.GlobalVariablesOverride, WordPress.WP.AlternativeFunctions, WordPress.Arrays.ArrayDeclarationSpacing, Generic.Formatting.MultipleStatementAlignment, Generic.CodeAnalysis.UnusedFunctionParameter -- A test script: its stand-ins carry WordPress's own names and signatures, and its checks are plain top-level statements.
 /**
  * The rules behind the Client Admin role, without WordPress.
  *

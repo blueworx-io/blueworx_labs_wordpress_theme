@@ -532,7 +532,7 @@ function blueworx_client_admin_rest_settings() {
 /**
  * Refuses a Client Admin a change to a setting the Settings screens would not let them save.
  *
- * allowed_options only limits the Settings forms; /wp/v2/settings is a second
+ * The allowed_options filter only limits the Settings forms; /wp/v2/settings is a second
  * door to the same options, and Claude's site_request goes through it too. This
  * runs inside the REST dispatch, so batch and internal requests meet it as well.
  *
@@ -757,7 +757,7 @@ add_action( 'admin_menu', 'blueworx_client_admin_trim_menu', 999 );
 /**
  * Takes the Custom HTML block away from a Client Admin.
  *
- * @param bool|string[]                 $allowed Allowed block names, or true for all.
+ * @param bool|string[]                $allowed Allowed block names, or true for all.
  * @param WP_Block_Editor_Context|null $context The editor.
  * @return bool|string[]
  */
@@ -949,52 +949,7 @@ function blueworx_client_admin_handle_switch() {
 add_action( 'admin_post_blueworx_client_admin_switch', 'blueworx_client_admin_handle_switch' );
 
 if ( defined( 'WP_CLI' ) && WP_CLI && class_exists( 'WP_CLI' ) ) {
-	/**
-	 * Switches a user between Administrator and Client Admin.
-	 */
-	class Blueworx_Client_Admin_CLI {
-
-		/**
-		 * Makes a user an Administrator or a Client Admin.
-		 *
-		 * ## OPTIONS
-		 *
-		 * <user>
-		 * : User id, login or email.
-		 *
-		 * <role>
-		 * : administrator or client-admin.
-		 *
-		 * ## EXAMPLES
-		 *
-		 *     wp blueworx-client-admin set jane client-admin
-		 *     wp blueworx-client-admin set jane administrator
-		 *
-		 * @param array $args Positional arguments.
-		 * @return void
-		 */
-		public function set( $args ) {
-			list( $who, $to ) = $args;
-
-			$user = is_numeric( $who ) ? get_userdata( (int) $who ) : get_user_by( 'login', $who );
-
-			if ( ! $user ) {
-				$user = get_user_by( 'email', $who );
-			}
-
-			if ( ! $user ) {
-				WP_CLI::error( 'No such user.' );
-			}
-
-			$done = blueworx_client_admin_switch_user( $user->ID, sanitize_key( $to ) );
-
-			if ( is_wp_error( $done ) ) {
-				WP_CLI::error( $done->get_error_message() );
-			}
-
-			WP_CLI::success( sprintf( '%s is now %s.', $user->user_login, 'client-admin' === $to ? 'a Client Admin' : 'an Administrator' ) );
-		}
-	}
+	require_once __DIR__ . '/class-blueworx-client-admin-cli.php';
 
 	WP_CLI::add_command( 'blueworx-client-admin', 'Blueworx_Client_Admin_CLI' );
 }

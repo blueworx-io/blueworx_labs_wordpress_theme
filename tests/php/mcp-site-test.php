@@ -35,7 +35,12 @@ $GLOBALS['admin']   = true;
 $GLOBALS['sent']    = array();
 $GLOBALS['answers'] = array();
 
-// A BlueWorx administrator holds both; a Client Admin holds manage_options only.
+/**
+ * A BlueWorx administrator holds both; a Client Admin holds manage_options only.
+ *
+ * @param string $capability Capability.
+ * @return bool
+ */
 function current_user_can( $capability ) {
 	if ( ! empty( $GLOBALS['client_admin'] ) ) {
 		return $GLOBALS['admin'] && 'manage_options' === $capability;
