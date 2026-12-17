@@ -27,7 +27,9 @@
  * yet.
  *
  * Administrators only: every one of these plugins' abilities also requires
- * manage_options, on top of whatever the plugin itself checks.
+ * manage_options, on top of whatever the plugin itself checks. A Client Admin
+ * has manage_options too, so they can use the abilities their own rights allow;
+ * the delete abilities stay with BlueWorx's administrators.
  *
  * @package BlueWorxLabs
  */
@@ -103,6 +105,23 @@ function blueworx_is_plugin_ability( $name ) {
 }
 
 /**
+ * Whether an ability deletes something, by its name or what it says about itself.
+ *
+ * @param string $name Ability name.
+ * @param array  $args The arguments it was registered with.
+ * @return bool
+ */
+function blueworx_mcp_ability_deletes( $name, $args ) {
+	if ( ! function_exists( 'blueworx_mcp_changelog_ability_is_delete' ) ) {
+		return false;
+	}
+
+	$annotations = isset( $args['meta']['annotations'] ) && is_array( $args['meta']['annotations'] ) ? $args['meta']['annotations'] : array();
+
+	return blueworx_mcp_changelog_ability_is_delete( $name ) || ! empty( $annotations['destructive'] ) || ! empty( $annotations['destructiveHint'] );
+}
+
+/**
  * Fences an approved plugin's ability to administrators.
  *
  * The plugin's own check still runs after this one, so an ability a plugin
@@ -119,8 +138,14 @@ function blueworx_admin_only_plugin_ability_args( $args, $name ) {
 
 	$own = isset( $args['permission_callback'] ) ? $args['permission_callback'] : null;
 
-	$args['permission_callback'] = static function ( ...$input ) use ( $own ) {
+	$args['permission_callback'] = static function ( ...$input ) use ( $own, $name, $args ) {
 		if ( ! current_user_can( 'manage_options' ) ) {
+			return false;
+		}
+
+		// A Client Admin who has connected Claude can use the abilities their own
+		// rights allow, but a delete stays with BlueWorx's administrators.
+		if ( function_exists( 'blueworx_mcp_user_may_delete' ) && ! blueworx_mcp_user_may_delete() && blueworx_mcp_ability_deletes( $name, $args ) ) {
 			return false;
 		}
 

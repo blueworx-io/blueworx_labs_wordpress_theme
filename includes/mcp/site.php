@@ -896,6 +896,14 @@ function blueworx_mcp_tool_site_request( $args ) {
 		return new WP_Error( 'invalid_method', 'Use one of ' . implode( ', ', blueworx_mcp_site_methods() ) . '.' );
 	}
 
+	if ( 'DELETE' === $method ) {
+		$no_delete = blueworx_mcp_delete_refusal();
+
+		if ( $no_delete ) {
+			return $no_delete;
+		}
+	}
+
 	$path = isset( $args['path'] ) && is_string( $args['path'] ) ? trim( $args['path'] ) : '';
 
 	if ( ! blueworx_mcp_site_plain_path( $path ) ) {
