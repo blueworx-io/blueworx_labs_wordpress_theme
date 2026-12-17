@@ -8,6 +8,12 @@ Versions 1.x were the BlueWorx Labs | WordPress Enhancements plugin. Their
 history is in the plugin's own repository,
 [blueworx-io/blueworx_labs_wordpress](https://github.com/blueworx-io/blueworx_labs_wordpress/blob/main/CHANGELOG.md).
 
+## [2.51.0] - 2026-12-17
+
+### Changed
+- Locked pages now work with Spectra blocks. A client can change the words, links, images and accessibility text of a Spectra block, show or hide it on desktop, tablet and phone, and add, remove or reorder the items of a list, such as a list of cards, buttons or columns. They still cannot change colours, spacing, fonts or layout, or add, move or remove a whole section. In the editor, a client no longer sees the Spectra settings sidebar on a locked page, only a small button to show or hide the block.
+- The page lock is now the shared version 1.2.0, copied exactly from the Foundation.
+
 ## [2.50.0] - 2026-12-15
 
 ### Removed
