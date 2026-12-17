@@ -62,7 +62,8 @@ function blueworx_editor_clients_settings( $settings, $context = null ) {
  * (Duplicate, paste, a duplicated Group, an edited block) is undone whole, so
  * nothing else on the page goes with it. Moving existing Custom HTML by cut and
  * paste, or restoring the browser's backup of the page, still works, because
- * the HTML in it is not new.
+ * the HTML in it is not new. While others edit the same post at the same time
+ * their changes cannot be told from the client's own, so that undo is off then.
  *
  * Done in the browser so that, when every block is allowed, blocks that
  * plugins register only in JavaScript are not dropped from the list.
@@ -87,16 +88,28 @@ function blueworx_editor_clients_guard_html() {
 		return String( wp.blocks.getBlockContent( block ) || block.attributes.content || '' );
 	}
 
-	// How many blocks of each piece of Custom HTML there are.
+	// How many blocks of each piece of Custom HTML there are. A Map, so any text
+	// at all can be a key.
 	function tally( blocks, into ) {
 		( blocks || [] ).forEach( function ( block ) {
 			if ( 'core/html' === block.name ) {
 				var key = htmlOf( block );
-				into[ key ] = ( into[ key ] || 0 ) + 1;
+				into.set( key, ( into.get( key ) || 0 ) + 1 );
 			}
 			tally( block.innerBlocks, into );
 		} );
 		return into;
+	}
+
+	// Whether other people can edit this post at the same time. Their changes
+	// arrive in the same list of blocks as the client's own and cannot be told
+	// apart from them, so the undo of a copy is left off then, rather than risk
+	// undoing an administrator's work. Custom HTML still cannot be added from the
+	// inserter or the code editor, and an existing block still shows read-only.
+	function sharedEditing() {
+		var post = wp.data.select( 'core/editor' );
+		var config = wp.data.select( 'core' ).getEntityConfig( 'postType', post.getCurrentPostType() );
+		return !! ( config && config.syncConfig );
 	}
 
 	wp.hooks.addFilter( 'blocks.registerBlockType', 'blueworx/no-new-custom-html', function ( settings, name ) {
@@ -112,8 +125,17 @@ function blueworx_editor_clients_guard_html() {
 				var block = select( 'core/block-editor' ).getBlock( props.clientId );
 				return block ? htmlOf( block ) : '';
 			}, [ props.clientId ] );
+			// The editor's own styles, as WordPress gives them to its own preview.
+			var editorStyles = wp.data.useSelect( function ( select ) {
+				return select( 'core/block-editor' ).getSettings().styles;
+			}, [] );
+			var styles = wp.element.useMemo( function () {
+				return [
+					'html,body,:root{margin:0!important;padding:0!important;overflow:visible!important;min-height:auto!important}',
+				].concat( wp.blockEditor.transformStyles( ( editorStyles || [] ).filter( function ( style ) { return style.css; } ) ) );
+			}, [ editorStyles ] );
 			return el( 'div', wp.blockEditor.useBlockProps( { className: 'blueworx-custom-html-read-only' } ),
-				el( wp.components.SandBox, { html: html, title: 'Custom HTML' } ) );
+				el( wp.components.SandBox, { html: html, styles: styles, title: 'Custom HTML' } ) );
 		}
 		return function ( props ) {
 			return wp.element.createElement( 'core/html' === props.name ? ReadOnlyHtml : BlockEdit, props );
@@ -127,14 +149,14 @@ function blueworx_editor_clients_guard_html() {
 		var post = wp.data.select( 'core/editor' );
 		if ( ! post || ! post.getCurrentPostId || ! post.getCurrentPostId() ) { return; }
 		if ( null === allowed ) {
-			allowed = tally( wp.blocks.parse( post.getCurrentPostAttribute( 'content' ) || '' ), {} );
+			allowed = tally( wp.blocks.parse( post.getCurrentPostAttribute( 'content' ) || '' ), new Map() );
 		}
 		var edits = post.getPostEdits();
 		if ( ! edits.blocks || edits.blocks === seen ) { return; }
 		seen = edits.blocks;
-		var now = tally( edits.blocks, {} );
-		var fine = Object.keys( now ).every( function ( key ) { return now[ key ] <= ( allowed[ key ] || 0 ); } );
-		if ( fine ) {
+		var now = tally( edits.blocks, new Map() );
+		var fine = Array.from( now.keys() ).every( function ( key ) { return now.get( key ) <= ( allowed.get( key ) || 0 ); } );
+		if ( fine || sharedEditing() ) {
 			good = { blocks: edits.blocks, selection: edits.selection };
 			return;
 		}
@@ -157,24 +179,24 @@ JS;
 }
 
 /**
- * Takes the Custom HTML block out of what client logins can add.
+ * Keeps Custom HTML out of what client logins can add, and existing ones as they are.
  *
  * @param bool|string[] $allowed Allowed block names, or true for all.
  * @param object|null   $context Block editor context.
  * @return bool|string[]
  */
 function blueworx_editor_clients_blocks( $allowed, $context = null ) {
-	if ( false === $allowed || ! blueworx_editor_clients_apply( $context ) ) {
+	if ( ! blueworx_editor_clients_apply( $context ) ) {
 		return $allowed;
 	}
 
+	// The site's own list is left as it is, even one that is false or has no
+	// Custom HTML in it: taking it out would stop an existing block being cut and
+	// pasted back. The browser guard keeps new ones out and shows existing ones
+	// read-only.
 	blueworx_editor_clients_guard_html();
 
-	if ( true === $allowed ) {
-		return $allowed;
-	}
-
-	return array_values( array_diff( (array) $allowed, array( 'core/html' ) ) );
+	return $allowed;
 }
 
 // After the page lock's own, which runs at the default priority.

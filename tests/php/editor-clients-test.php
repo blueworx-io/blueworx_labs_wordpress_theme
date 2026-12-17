@@ -55,9 +55,10 @@ $both = array(
 foreach ( $both as $type => $context ) {
 	check( "$type: no code editor", apply_test_filter( 'block_editor_settings_all', array( 'codeEditingEnabled' => true ), $context )['codeEditingEnabled'], false );
 	check( "$type: other settings kept", apply_test_filter( 'block_editor_settings_all', array( 'a' => 1 ), $context )['a'], 1 );
-	check( "$type: Custom HTML taken from a list", apply_test_filter( 'allowed_block_types_all', array( 'core/html', 'acme/hero' ), $context ), array( 'acme/hero' ) );
+	check( "$type: the site's list is kept, so an existing block can be pasted back", apply_test_filter( 'allowed_block_types_all', array( 'core/html', 'acme/hero' ), $context ), array( 'core/html', 'acme/hero' ) );
 	check( "$type: a list without it is unchanged", apply_test_filter( 'allowed_block_types_all', array( 'acme/hero' ), $context ), array( 'acme/hero' ) );
 	check( "$type: no blocks allowed stays none", apply_test_filter( 'allowed_block_types_all', false, $context ), false );
+	check( "$type: the guard is still added when none are allowed", count( $GLOBALS['inline'] ) >= 1, true );
 }
 
 echo "\nWhen every block is allowed\n";
@@ -67,6 +68,9 @@ $guard = $GLOBALS['inline'][0][1];
 check( 'it hides only Custom HTML', strpos( $guard, "'core/html' !== name" ) !== false && 'wp-blocks' === $GLOBALS['inline'][0][0], true );
 check( 'existing Custom HTML shows with nothing to edit', strpos( $guard, "'editor.BlockEdit'" ) !== false && strpos( $guard, 'SandBox' ) !== false, true );
 check( 'new Custom HTML is undone without a step in Undo', strpos( $guard, 'undoIgnore: true' ) !== false, true );
+check( 'a Custom HTML block is counted whatever its text', strpos( $guard, 'new Map()' ) !== false && strpos( $guard, 'tally( edits.blocks, {} )' ) === false, true );
+check( 'the preview gets the editor styles', strpos( $guard, 'transformStyles' ) !== false, true );
+check( 'the undo stands down while others edit the post', strpos( $guard, 'sharedEditing()' ) !== false, true );
 check( 'the notice text is filled in', strpos( $guard, 'NOTICE' ) === false && strpos( $guard, 'that change was undone' ) !== false, true );
 
 echo "\nOther editors are left alone\n";
