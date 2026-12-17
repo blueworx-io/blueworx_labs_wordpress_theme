@@ -28,6 +28,9 @@ function wp_add_inline_script( $handle, $script ) {
 function add_filter( $hook, $callback, $priority = 10, $args = 1 ) {
 	$GLOBALS['filters'][ $hook ][] = array( $callback, $priority );
 }
+function add_action( $hook, $callback, $priority = 10, $args = 1 ) {
+	$GLOBALS['actions'][ $hook ][] = $callback;
+}
 function apply_test_filter( $hook, $value, $context = null ) {
 	foreach ( $GLOBALS['filters'][ $hook ] ?? array() as $entry ) {
 		$value = call_user_func( $entry[0], $value, $context );
@@ -73,15 +76,39 @@ check( 'existing Custom HTML shows with nothing to edit', strpos( $guard, "'edit
 check( 'new Custom HTML is undone without a step in Undo', strpos( $guard, 'undoIgnore: true' ) !== false, true );
 check( 'a Custom HTML block is counted whatever its text', strpos( $guard, 'new Map()' ) !== false && strpos( $guard, 'tally( edits.blocks, {} )' ) === false, true );
 check( 'the preview gets the editor styles', strpos( $guard, 'transformStyles' ) !== false, true );
-check( 'a refused change is stopped before WordPress records it', strpos( $guard, 'core.editEntityRecord = guarded' ) !== false && strpos( $guard, 'subscribe( install )' ) !== false, true );
-check( 'a restored older version is checked as text', strpos( $guard, "'string' === typeof edits.content" ) !== false && strpos( $guard, 'return Promise.resolve()' ) !== false, true );
+check( 'a refused change is stopped before WordPress records it', strpos( $guard, 'core.editEntityRecord = guarded' ) !== false && strpos( $guard, 'wp.data.subscribe( function () {' ) !== false, true );
+check( 'a restored older version is checked as text', strpos( $guard, "'string' === typeof edits.content" ) !== false && strpos( $guard, 'throw new Error( ' ) !== false, true );
 check( 'HTML deleted and saved is no longer allowed', strpos( $guard, 'content !== saved' ) !== false, true );
-check( 'putting the editor back adds no content edit', strpos( $guard, "{ blocks: before.slice() }, { undoIgnore: true }" ) !== false, true );
-check( 'the preview runs no scripts', strpos( $guard, 'wp.dom.safeHTML' ) !== false, true );
+check( 'putting the editor back adds no content edit', strpos( $guard, '{ blocks: before.slice() }, { undoIgnore: true }' ) !== false, true );
+check( 'the preview runs no scripts or embedded pages', strpos( $guard, 'wp.dom.safeHTML' ) !== false && strpos( $guard, 'iframe, frame' ) !== false, true );
+check( 'Undo and Redo are watched', strpos( $guard, 'core[ pair[ 0 ] ] = function' ) !== false && strpos( $guard, 'inHistory' ) !== false, true );
 check( 'blocks the server draws still show in the preview', strpos( $guard, 'wp.blockEditor.BlockPreview' ) !== false, true );
 check( 'what other people add counts as already on the page', strpos( $guard, 'allowed.set( key, count )' ) !== false, true );
 check( 'no after-the-fact undo of what the person did', strpos( $guard, 'getPostEdits().blocks' ) !== false && strpos( $guard, 'sharedEditing' ) === false, true );
 check( 'the notice text is filled in', strpos( $guard, 'NOTICE' ) === false && strpos( $guard, 'that change was undone' ) !== false, true );
+
+echo "\nThe classic restore screen\n";
+check( 'it is checked before core restores', $GLOBALS['actions']['load-revision.php'] ?? array(), array( 'blueworx_editor_clients_classic_restore' ) );
+$html_block = static function ( $html ) {
+	return array(
+		'blockName'    => 'core/html',
+		'innerHTML'    => $html,
+		'innerContent' => array( $html ),
+		'innerBlocks'  => array(),
+	);
+};
+$group      = array(
+	'blockName'    => 'core/group',
+	'innerHTML'    => '',
+	'innerContent' => array(),
+	'innerBlocks'  => array( $html_block( '<p>A</p>' ) ),
+);
+$now        = blueworx_editor_clients_html_counts( array( $html_block( '<p>A</p>' ) ) );
+check( 'Custom HTML is counted inside a Group', array_sum( blueworx_editor_clients_html_counts( array( $group ) ) ), 1 );
+check( 'an older version with the same HTML is fine', blueworx_editor_clients_restore_adds_html( blueworx_editor_clients_html_counts( array( $group ) ), $now ), false );
+check( 'an older version with more is refused', blueworx_editor_clients_restore_adds_html( blueworx_editor_clients_html_counts( array( $group, $html_block( '<p>A</p>' ) ) ), $now ), true );
+check( 'an older version with HTML that was deleted is refused', blueworx_editor_clients_restore_adds_html( blueworx_editor_clients_html_counts( array( $html_block( '<p>B</p>' ) ) ), $now ), true );
+check( 'an older version with none is fine', blueworx_editor_clients_restore_adds_html( array(), $now ), false );
 
 echo "\nOther editors are left alone\n";
 $pattern = editor_for( 'wp_block' );

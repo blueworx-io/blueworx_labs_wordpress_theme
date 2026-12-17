@@ -120,14 +120,27 @@ function blueworx_editor_clients_guard_html() {
 			// own preview, so opening the page in the editor runs nothing. The saved
 			// HTML is not touched.
 			var html = wp.element.useMemo( function () {
-				return block ? wp.dom.safeHTML( htmlOf( block ) ) : '';
+				if ( ! block ) { return ''; }
+				// Embedded pages, plug-ins and scripts are left out too: the preview
+				// frame lets scripts run, and an embedded page would run its own.
+				var doc = new DOMParser().parseFromString( htmlOf( block ), 'text/html' );
+				doc.querySelectorAll( 'script, iframe, frame, frameset, object, embed, applet, base, meta[http-equiv]' ).forEach( function ( node ) { node.remove(); } );
+				return wp.dom.safeHTML( doc.body.innerHTML );
 			}, [ block ] );
 			// Blocks inside it that are drawn by the server (Latest Posts, say) have
 			// no HTML of their own to put in the frame, so they are shown below it.
 			var dynamic = wp.element.useMemo( function () {
-				return ( block ? block.innerBlocks : [] ).filter( function ( inner ) {
-					return ! String( wp.blocks.getBlockContent( inner ) ).trim();
-				} );
+				var found = [];
+				( function look( blocks ) {
+					( blocks || [] ).forEach( function ( inner ) {
+						if ( String( wp.blocks.getBlockContent( inner ) ).trim() ) {
+							look( inner.innerBlocks );
+						} else {
+							found.push( inner );
+						}
+					} );
+				}( block ? block.innerBlocks : [] ) );
+				return found;
 			}, [ block ] );
 			// The editor's own styles, as WordPress gives them to its own preview.
 			var editorStyles = wp.data.useSelect( function ( select ) {
@@ -153,17 +166,57 @@ function blueworx_editor_clients_guard_html() {
 	// that would leave more Custom HTML than the page had is refused here, before
 	// WordPress records it, and the editor is put back as it was (a step that is
 	// kept out of Undo). Anything another person added is part of "as it was", so
-	// it is never taken for the client's own.
+	// it is never taken for the client's own. Undo and Redo are watched the same
+	// way, and what they bring back is never counted as allowed.
 	var allowed = null;
 	var saved = null;
+	var seen = null;
+	var inHistory = false;
+
+	function within( now ) {
+		return Array.from( now.keys() ).every( function ( key ) { return now.get( key ) <= ( allowed.get( key ) || 0 ); } );
+	}
+
+	// Brings what is allowed up to date: what was saved is the starting point,
+	// so HTML deleted and saved stays deleted, and what the page now holds
+	// (other people's changes included) is added, except when it comes from Undo.
+	function sync( post ) {
+		var content = post.getCurrentPostAttribute( 'content' ) || '';
+		if ( content !== saved ) {
+			saved = content;
+			allowed = tally( wp.blocks.parse( content ), new Map() );
+			seen = null;
+		}
+		var blocks = post.getPostEdits().blocks;
+		if ( blocks && blocks !== seen ) {
+			seen = blocks;
+			if ( ! inHistory ) {
+				tally( blocks, new Map() ).forEach( function ( count, key ) {
+					if ( count > ( allowed.get( key ) || 0 ) ) { allowed.set( key, count ); }
+				} );
+			}
+		}
+	}
+
+	function currentPost() {
+		var post = wp.data.select( 'core/editor' );
+		return post && post.getCurrentPostId && post.getCurrentPostId() ? post : null;
+	}
+
+	function tell() {
+		wp.data.dispatch( 'core/notices' ).createNotice( 'info', NOTICE, { type: 'snackbar', id: 'blueworx-no-custom-html' } );
+	}
+
 	function install() {
 		var core;
 		try { core = wp.data.dispatch( 'core' ); } catch ( error ) { return; }
 		if ( ! core || ! core.editEntityRecord || core.editEntityRecord.blueworxGuard ) { return; }
 		var original = core.editEntityRecord;
+		var history = { undo: core.undo, redo: core.redo };
+
 		function guarded( kind, name, id, edits ) {
-			var post = wp.data.select( 'core/editor' );
-			if ( 'postType' !== kind || ! edits || ! post || ! post.getCurrentPostId
+			var post = currentPost();
+			if ( 'postType' !== kind || ! edits || ! post
 				|| name !== post.getCurrentPostType() || Number( id ) !== Number( post.getCurrentPostId() ) ) {
 				return original.apply( this, arguments );
 			}
@@ -173,37 +226,57 @@ function blueworx_editor_clients_guard_html() {
 			if ( ! incoming ) {
 				return original.apply( this, arguments );
 			}
-			// What was saved is the new starting point: HTML deleted and saved stays deleted.
-			var content = post.getCurrentPostAttribute( 'content' ) || '';
-			if ( content !== saved ) {
-				saved = content;
-				allowed = tally( wp.blocks.parse( content ), new Map() );
-			}
-			var before = post.getPostEdits().blocks || wp.blocks.parse( post.getEditedPostContent() );
-			// What the page holds now, other people's changes included, is allowed.
-			tally( before, new Map() ).forEach( function ( count, key ) {
-				if ( count > ( allowed.get( key ) || 0 ) ) { allowed.set( key, count ); }
-			} );
-			var now = tally( incoming, new Map() );
-			var fine = Array.from( now.keys() ).every( function ( key ) { return now.get( key ) <= ( allowed.get( key ) || 0 ); } );
-			if ( fine ) {
+			sync( post );
+			if ( within( tally( incoming, new Map() ) ) ) {
 				return original.apply( this, arguments );
 			}
-			wp.data.dispatch( 'core/notices' ).createNotice( 'info', NOTICE, { type: 'snackbar', id: 'blueworx-no-custom-html' } );
+			tell();
 			if ( ! edits.blocks ) {
-				// Text from a revision never reached the editor, so there is nothing to put back.
-				return Promise.resolve();
+				// Text from a restored revision never reached the editor, so there is
+				// nothing to put back. Stopping here also stops the restore before it
+				// saves the page or says it worked.
+				throw new Error( NOTICE );
 			}
 			// A new list of the same blocks, so the editor cannot mistake it for the one
 			// it has. Only the blocks: the page is not marked as changed.
+			var before = post.getPostEdits().blocks || wp.blocks.parse( post.getEditedPostContent() );
 			return original.call( this, kind, name, id, { blocks: before.slice() }, { undoIgnore: true } );
 		}
 		guarded.blueworxGuard = true;
 		core.editEntityRecord = guarded;
+
+		[ [ 'undo', 'redo' ], [ 'redo', 'undo' ] ].forEach( function ( pair ) {
+			var run = history[ pair[ 0 ] ];
+			var back = history[ pair[ 1 ] ];
+			if ( 'function' !== typeof run || 'function' !== typeof back ) { return; }
+			core[ pair[ 0 ] ] = function () {
+				var post = currentPost();
+				if ( ! post ) { return run.apply( this, arguments ); }
+				sync( post );
+				var result;
+				inHistory = true;
+				try {
+					result = run.apply( this, arguments );
+					sync( post );
+					if ( post.getPostEdits().blocks && ! within( tally( post.getPostEdits().blocks, new Map() ) ) ) {
+						tell();
+						back.call( this );
+						sync( post );
+					}
+				} finally {
+					inHistory = false;
+				}
+				return result;
+			};
+		} );
 	}
 	install();
 	document.addEventListener( 'DOMContentLoaded', install );
-	wp.data.subscribe( install );
+	wp.data.subscribe( function () {
+		install();
+		var post = currentPost();
+		if ( post ) { sync( post ); }
+	} );
 }() );
 JS;
 
@@ -234,3 +307,80 @@ function blueworx_editor_clients_blocks( $allowed, $context = null ) {
 // After the page lock's own, which runs at the default priority.
 add_filter( 'block_editor_settings_all', 'blueworx_editor_clients_settings', 20, 2 );
 add_filter( 'allowed_block_types_all', 'blueworx_editor_clients_blocks', 20, 2 );
+
+/**
+ * How many of each piece of Custom HTML a list of parsed blocks holds.
+ *
+ * @param array[] $blocks Blocks as parse_blocks() gives them.
+ * @param int[]   $counts Counts so far, by the HTML.
+ * @return int[]
+ */
+function blueworx_editor_clients_html_counts( $blocks, $counts = array() ) {
+	foreach ( (array) $blocks as $block ) {
+		if ( 'core/html' === ( $block['blockName'] ?? '' ) ) {
+			$key            = md5( (string) ( $block['innerHTML'] ?? '' ) . '|' . implode( '', array_filter( (array) ( $block['innerContent'] ?? array() ), 'is_string' ) ) );
+			$counts[ $key ] = ( $counts[ $key ] ?? 0 ) + 1;
+		}
+		$counts = blueworx_editor_clients_html_counts( $block['innerBlocks'] ?? array(), $counts );
+	}
+
+	return $counts;
+}
+
+/**
+ * Whether going back to one version of a page would bring back Custom HTML the
+ * page does not have now.
+ *
+ * @param int[] $before Counts in the version to go back to.
+ * @param int[] $now    Counts in the page as it is.
+ * @return bool
+ */
+function blueworx_editor_clients_restore_adds_html( $before, $now ) {
+	foreach ( $before as $key => $count ) {
+		if ( $count > ( $now[ $key ] ?? 0 ) ) {
+			return true;
+		}
+	}
+
+	return false;
+}
+
+/**
+ * The classic "restore this revision" screen, outside the block editor.
+ *
+ * A client login cannot bring back Custom HTML the page no longer has by going
+ * back to an older version. The nonce is still checked by core when it restores;
+ * this only reads.
+ *
+ * @return void
+ */
+function blueworx_editor_clients_classic_restore() {
+	// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Read only; core checks the nonce before it restores.
+	$action   = isset( $_GET['action'] ) ? sanitize_key( wp_unslash( $_GET['action'] ) ) : '';
+	$revision = get_post( isset( $_GET['revision'] ) ? absint( $_GET['revision'] ) : 0 );
+	// phpcs:enable WordPress.Security.NonceVerification.Recommended
+
+	if ( 'restore' !== $action || ! $revision || ! $revision->post_parent ) {
+		return;
+	}
+
+	$post = get_post( $revision->post_parent );
+	if ( ! $post || ! blueworx_editor_clients_apply( (object) array( 'post' => $post ) ) ) {
+		return;
+	}
+
+	$before = blueworx_editor_clients_html_counts( parse_blocks( $revision->post_content ) );
+	$now    = blueworx_editor_clients_html_counts( parse_blocks( $post->post_content ) );
+
+	if ( blueworx_editor_clients_restore_adds_html( $before, $now ) ) {
+		wp_die(
+			esc_html__( "Custom HTML can't be added here, and that older version has some the page does not have now.", 'blueworx-labs-wordpress' ),
+			'',
+			array(
+				'response'  => 403,
+				'back_link' => true,
+			)
+		);
+	}
+}
+add_action( 'load-revision.php', 'blueworx_editor_clients_classic_restore' );
