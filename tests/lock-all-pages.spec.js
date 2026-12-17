@@ -7,18 +7,23 @@
  * move a section on any of them. The admin's undo puts every one back as it
  * was, and the client can move sections again.
  *
- * A fourth page written in the classic editor has no blocks for the lock to
- * hold, so the screen marks it "Can't lock yet" and leaves it unlocked.
+ * A fourth page written in the classic editor and a fifth with nothing on it
+ * have no blocks for the lock to hold, so the screen marks them "Can't lock yet"
+ * and leaves them unlocked.
+ *
+ * Before it changes anything, the test proves the site answering is the one in
+ * this repo's own .wp-test folder, not some other WordPress on the same host.
  */
 
 import { test, expect, isPlaceholder, ADMIN_USER, ADMIN_PASS, LOGIN_PATH, login, cacheBust } from './helpers.js';
-import { existsSync } from 'node:fs';
+import { existsSync, writeFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isHarness } from './test-target.js';
 
 // A site this repo's own test harness made, with its WordPress folder next to the tests.
-const ownSite = existsSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '.wp-test', 'wp', 'wp-load.php'));
+const wpFolder = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '.wp-test', 'wp');
+const ownSite = existsSync(path.join(wpFolder, 'wp-load.php'));
 
 const PARAGRAPH = (text) => `<!-- wp:paragraph --><p>${text}</p><!-- /wp:paragraph -->`;
 const ONE = PARAGRAPH('Alpha words.');
@@ -52,8 +57,14 @@ test.describe('Lock all pages', () => {
     let userId = 0;
     let context = null;
     let runToken = '';
+    const marker = path.join(wpFolder, 'wp-content', `bw-lock-all-marker-${stamp}.txt`);
 
     try {
+      // A file only this repo's own site can serve. If it does not come back, this is somebody else's site.
+      writeFileSync(marker, String(stamp));
+      const seen = await page.request.get(`/wp-content/bw-lock-all-marker-${stamp}.txt`);
+      expect(await seen.text(), 'the site answering is not the test site this repo made: nothing was changed').toBe(String(stamp));
+
       // Pages the lock never reached. New pages are locked as they are made,
       // so the lock is taken off again to stand in for an older page: removed
       // altogether for the first, switched off for the other two.
@@ -87,6 +98,16 @@ test.describe('Lock all pages', () => {
       ids.push(classicId);
       const classicOff = await page.request.post(`/wp-json/wp/v2/pages/${classicId}`, { headers, data: { meta: { _blueworx_page_lock: false } } });
       expect(classicOff.ok(), await classicOff.text()).toBe(true);
+
+      // A page with nothing on it: no blocks for the lock to find, so it too must be left alone.
+      const emptyTitle = `Lock-all empty ${stamp}`;
+      const empty = await page.request.post('/wp-json/wp/v2/pages', { headers, data: { title: emptyTitle, status: 'publish', content: '' } });
+      expect(empty.ok(), await empty.text()).toBe(true);
+      const emptyId = (await empty.json()).id;
+      ids.push(emptyId);
+      const emptyOff = await page.request.post(`/wp-json/wp/v2/pages/${emptyId}`, { headers, data: { meta: { _blueworx_page_lock: false } } });
+      expect(emptyOff.ok(), await emptyOff.text()).toBe(true);
+      const waiting = [classicId, emptyId];
       const blockIds = ids.slice(0, 3);
 
       // A client account: an editor, which is as much as any client gets.
@@ -128,7 +149,9 @@ test.describe('Lock all pages', () => {
         await expect(list.locator(`[data-blueworx-lock-all-row="${id}"]`)).toContainText('Will lock');
       }
       await expect(list.locator(`[data-blueworx-lock-all-row="${classicId}"]`)).toContainText(classicTitle);
-      await expect(list.locator(`[data-blueworx-lock-all-row="${classicId}"]`)).toContainText("Can't lock yet");
+      for (const id of waiting) {
+        await expect(list.locator(`[data-blueworx-lock-all-row="${id}"]`)).toContainText("Can't lock yet");
+      }
       await expect(page.getByRole('button', { name: /^Lock \d+ pages?$/ })).toBeVisible();
       for (const id of ids) {
         const read = await page.request.get(`/wp-json/wp/v2/pages/${id}?context=edit`, { headers });
@@ -143,7 +166,7 @@ test.describe('Lock all pages', () => {
       runToken = await page.locator('input[name="record"]').inputValue();
       for (const id of ids) {
         const read = await page.request.get(`/wp-json/wp/v2/pages/${id}?context=edit`, { headers });
-        expect((await read.json()).meta._blueworx_page_lock).toBe(id !== classicId);
+        expect((await read.json()).meta._blueworx_page_lock).toBe(!waiting.includes(id));
       }
 
       // A client cannot move a section on any of them, but can change words.
@@ -158,12 +181,14 @@ test.describe('Lock all pages', () => {
         expect(reworded.ok(), await reworded.text()).toBe(true);
       }
 
-      // Everything that could be is locked now, so the screen lists only the classic page, still waiting.
+      // Everything that could be is locked now, so the screen lists only the two that cannot be, still waiting.
       await page.goto(SCREEN);
       for (const title of titles) {
         await expect(page.getByText(title)).toHaveCount(0);
       }
-      await expect(page.locator(`[data-blueworx-lock-all-row="${classicId}"]`)).toContainText("Can't lock yet");
+      for (const id of waiting) {
+        await expect(page.locator(`[data-blueworx-lock-all-row="${id}"]`)).toContainText("Can't lock yet");
+      }
 
       // The admin changes one page's lock by hand: unlocked, then locked again.
       // It is theirs now, so Undo must leave it locked.
@@ -190,6 +215,7 @@ test.describe('Lock all pages', () => {
       await page.goto(SCREEN);
       await expect(page.getByRole('button', { name: 'Undo these locks' })).toHaveCount(0);
     } finally {
+      rmSync(marker, { force: true });
       if (context) await context.close();
       // If the test stopped half-way, put back what the screen locked, so the site is as it was.
       if (runToken) {

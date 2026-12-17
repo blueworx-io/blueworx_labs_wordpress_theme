@@ -95,7 +95,12 @@ function blueworx_lock_all_blocker( $post_id ) {
 
 	$content = (string) $post->post_content;
 
-	if ( '' !== trim( $content ) && ! has_blocks( $content ) ) {
+	// Nothing on it yet: the lock has no blocks to find, so a client could still save the first layout.
+	if ( '' === trim( $content ) ) {
+		return __( 'Has nothing on it yet. Build it in blocks first.', 'blueworx-labs-wordpress' );
+	}
+
+	if ( ! has_blocks( $content ) ) {
 		return __( 'Written in the classic editor. Rebuild it in blocks first.', 'blueworx-labs-wordpress' );
 	}
 
@@ -390,12 +395,61 @@ function blueworx_lock_all_forget( $meta_ids, $post_id, $meta_key ) { // phpcs:i
 		return;
 	}
 
+	$id = (int) $post_id;
+
+	if ( ! isset( blueworx_lock_all_undo_record()['pages'][ $id ] ) ) {
+		return;
+	}
+
+	// A lock or an undo is running: it must not be overwritten, so leave a note that it reads when it finishes.
+	if ( ! blueworx_lock_all_acquire() ) {
+		add_option( blueworx_lock_all_hand_name( $id ), '1', '', false );
+		return;
+	}
+
+	// Read the record again now that nobody else can change it.
+	wp_cache_delete( blueworx_lock_all_option(), 'options' );
 	$record = blueworx_lock_all_undo_record();
 
-	if ( isset( $record['pages'][ (int) $post_id ] ) ) {
-		unset( $record['pages'][ (int) $post_id ] );
+	if ( isset( $record['pages'][ $id ] ) ) {
+		unset( $record['pages'][ $id ] );
 		blueworx_lock_all_save_record( $record['pages'], isset( $record['user'] ) ? $record['user'] : 0, isset( $record['time'] ) ? $record['time'] : time(), isset( $record['run'] ) ? $record['run'] : '' );
 	}
+
+	blueworx_lock_all_release();
+}
+
+/**
+ * The name of the note an administrator's hand change leaves while a run is going.
+ *
+ * One row for each page, so two changes never overwrite each other.
+ *
+ * @param int $post_id Page ID.
+ * @return string
+ */
+function blueworx_lock_all_hand_name( $post_id ) {
+	return 'blueworx_lock_all_hand_' . (int) $post_id;
+}
+
+/**
+ * Takes the hand-change notes: returns the pages they name and removes them.
+ *
+ * Call only while holding the claim.
+ *
+ * @return int[] Page IDs an administrator changed by hand during the run.
+ */
+function blueworx_lock_all_take_hand_notes() {
+	global $wpdb;
+
+	$names = $wpdb->get_col( $wpdb->prepare( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s", $wpdb->esc_like( 'blueworx_lock_all_hand_' ) . '%' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Must see another request's notes at once, past the cache.
+	$ids   = array();
+
+	foreach ( (array) $names as $name ) {
+		$ids[] = (int) substr( $name, strlen( 'blueworx_lock_all_hand_' ) );
+		delete_option( $name );
+	}
+
+	return $ids;
 }
 
 /**
@@ -408,7 +462,7 @@ function blueworx_lock_all_forget( $meta_ids, $post_id, $meta_key ) { // phpcs:i
  *
  * @param int[] $ids     Page IDs the person was shown.
  * @param int   $user_id Who ran it.
- * @return int|WP_Error How many pages were locked, or why nothing was.
+ * @return array{locked:int,failed:int}|WP_Error Pages locked and pages that would not lock, or why nothing was.
  */
 function blueworx_lock_all_run( $ids, $user_id ) {
 	if ( ! blueworx_lock_all_acquire() ) {
@@ -426,7 +480,7 @@ function blueworx_lock_all_run( $ids, $user_id ) {
  *
  * @param int[] $ids     Page IDs the person was shown.
  * @param int   $user_id Who ran it.
- * @return int|WP_Error How many pages were locked, or why nothing was.
+ * @return array{locked:int,failed:int}|WP_Error Pages locked and pages that would not lock, or why nothing was.
  */
 function blueworx_lock_all_run_locked( $ids, $user_id ) {
 	$eligible = array();
@@ -445,7 +499,10 @@ function blueworx_lock_all_run_locked( $ids, $user_id ) {
 	}
 
 	if ( ! $eligible ) {
-		return 0;
+		return array(
+			'locked' => 0,
+			'failed' => 0,
+		);
 	}
 
 	$record   = blueworx_lock_all_undo_record();
@@ -465,6 +522,9 @@ function blueworx_lock_all_run_locked( $ids, $user_id ) {
 	if ( ! blueworx_lock_all_renew() ) {
 		return new WP_Error( 'busy', __( 'Another lock or undo is running. Wait a moment, then open this screen again.', 'blueworx-labs-wordpress' ) );
 	}
+
+	// Notes left by a run that died are out of date now.
+	blueworx_lock_all_take_hand_notes();
 
 	$run = wp_generate_password( 16, false );
 	if ( ! blueworx_lock_all_save_record( $previous, $user_id, time(), $run ) ) {
@@ -493,8 +553,14 @@ function blueworx_lock_all_run_locked( $ids, $user_id ) {
 	}
 	blueworx_lock_all_busy( false );
 
-	if ( $failed ) {
+	// A page an administrator changed by hand while this ran is theirs now.
+	$hand = blueworx_lock_all_take_hand_notes();
+
+	if ( $failed || $hand ) {
 		foreach ( array_intersect( $failed, $added ) as $id ) {
+			unset( $previous[ $id ] );
+		}
+		foreach ( $hand as $id ) {
 			unset( $previous[ $id ] );
 		}
 		// Only while the claim is still ours: another run may hold the record now.
@@ -503,7 +569,10 @@ function blueworx_lock_all_run_locked( $ids, $user_id ) {
 		}
 	}
 
-	return count( $eligible ) - count( $failed );
+	return array(
+		'locked' => count( $eligible ) - count( $failed ),
+		'failed' => count( $failed ),
+	);
 }
 
 /**
@@ -580,6 +649,11 @@ function blueworx_lock_all_undo_locked( $record ) {
 		}
 	}
 	blueworx_lock_all_busy( false );
+
+	// A page an administrator changed by hand while this ran is theirs now.
+	foreach ( blueworx_lock_all_take_hand_notes() as $id ) {
+		unset( $pages[ $id ] );
+	}
 
 	// Only while the claim is still ours: another run may hold the record now.
 	if ( blueworx_lock_all_renew() ) {
@@ -848,21 +922,47 @@ function blueworx_lock_all_handle() {
 		exit;
 	}
 
-	blueworx_lock_all_set_notice(
-		array(
-			'tone'  => $locked ? 'success' : 'info',
-			'title' => $locked
-				? sprintf(
-					/* translators: %s: number of pages. */
-					_n( 'Locked %s page.', 'Locked %s pages.', $locked, 'blueworx-labs-wordpress' ),
-					number_format_i18n( $locked )
-				)
-				: __( 'No pages were locked.', 'blueworx-labs-wordpress' ),
-			'text'  => $locked
-				? __( 'You can undo this below.', 'blueworx-labs-wordpress' )
-				: __( 'The pages listed were already locked, or no longer exist.', 'blueworx-labs-wordpress' ),
-		)
-	);
+	$failed = $locked['failed'];
+	$locked = $locked['locked'];
+
+	if ( $failed ) {
+		blueworx_lock_all_set_notice(
+			array(
+				'tone'  => 'warning',
+				'title' => sprintf(
+					/* translators: 1: pages locked, 2: pages that would not lock. */
+					__( 'Locked %1$s, but %2$s would not lock.', 'blueworx-labs-wordpress' ),
+					sprintf(
+						/* translators: %s: number of pages. */
+						_n( '%s page', '%s pages', $locked, 'blueworx-labs-wordpress' ),
+						number_format_i18n( $locked )
+					),
+					sprintf(
+						/* translators: %s: number of pages. */
+						_n( '%s page', '%s pages', $failed, 'blueworx-labs-wordpress' ),
+						number_format_i18n( $failed )
+					)
+				),
+				'text'  => __( 'The pages that would not lock are still listed below. Press the button to try again.', 'blueworx-labs-wordpress' ),
+			)
+		);
+	} else {
+		blueworx_lock_all_set_notice(
+			array(
+				'tone'  => $locked ? 'success' : 'info',
+				'title' => $locked
+					? sprintf(
+						/* translators: %s: number of pages. */
+						_n( 'Locked %s page.', 'Locked %s pages.', $locked, 'blueworx-labs-wordpress' ),
+						number_format_i18n( $locked )
+					)
+					: __( 'No pages were locked.', 'blueworx-labs-wordpress' ),
+				'text'  => $locked
+					? __( 'You can undo this below.', 'blueworx-labs-wordpress' )
+					: __( 'The pages listed were already locked, or no longer exist.', 'blueworx-labs-wordpress' ),
+			)
+		);
+	}
 
 	wp_safe_redirect( blueworx_lock_all_url() );
 	exit;
