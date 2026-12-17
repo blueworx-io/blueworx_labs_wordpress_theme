@@ -76,6 +76,7 @@ function blueworx_page_tab_hidden_row_labels() {
 		__( 'Author' ), // phpcs:ignore WordPress.WP.I18n.MissingArgDomain -- WordPress's own label.
 		__( 'Slug' ), // phpcs:ignore WordPress.WP.I18n.MissingArgDomain -- WordPress's own label.
 		__( 'URL' ), // phpcs:ignore WordPress.WP.I18n.MissingArgDomain -- WordPress's own label.
+		__( 'Link' ), // phpcs:ignore WordPress.WP.I18n.MissingArgDomain -- WordPress's own label: the slug row of WordPress 6.6, and of the front page in 6.7 to 7.0.
 		__( 'Parent' ), // phpcs:ignore WordPress.WP.I18n.MissingArgDomain -- WordPress's own label.
 	);
 }
@@ -101,6 +102,18 @@ function blueworx_page_tab_hidden_menu_items() {
 	return array(
 		__( 'Order' ), // phpcs:ignore WordPress.WP.I18n.MissingArgDomain -- WordPress's own label.
 	);
+}
+
+/**
+ * The label of the item that marks a menu as the page's Actions menu.
+ *
+ * The script hides "Order" only in a menu that also has this item, so a menu
+ * of a block or another plugin that happens to have an "Order" item keeps it.
+ *
+ * @return string Menu item label.
+ */
+function blueworx_page_tab_menu_anchor() {
+	return __( 'Trash' ); // phpcs:ignore WordPress.WP.I18n.MissingArgDomain -- WordPress's own label.
 }
 
 /**
@@ -212,6 +225,7 @@ function blueworx_page_tab_enqueue() {
 			'panels' => blueworx_page_tab_hidden_panels(),
 			'rows'   => blueworx_page_tab_hidden_row_labels(),
 			'items'  => blueworx_page_tab_hidden_menu_items(),
+			'anchor' => blueworx_page_tab_menu_anchor(),
 			'header' => 'X-Blueworx-Page-Editor',
 		)
 	);

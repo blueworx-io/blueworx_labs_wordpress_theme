@@ -110,6 +110,7 @@ async function pageTabFields(page, id) {
 
   // The page's actions menu, where "Order" is, on every version that has one.
   let actions = null;
+  let scoping = null;
   const actionsButton = page.getByRole('button', { name: 'Actions', exact: true });
   if (await actionsButton.count()) {
     await actionsButton.first().click();
@@ -139,6 +140,7 @@ async function pageTabFields(page, id) {
     await page.evaluate(() => {
       const menu = document.activeElement.closest('[role="menu"]');
       const item = [...menu.querySelectorAll('[role="menuitem"]')].reverse().find((el) => el !== document.activeElement && !/^trash/i.test(el.textContent.trim()));
+      item.setAttribute('data-blueworx-hidden', '');
       item.hidden = true;
       item.style.display = 'none';
 
@@ -161,12 +163,35 @@ async function pageTabFields(page, id) {
       (document.activeElement || document.body).dispatchEvent(new KeyboardEvent('keydown', { key: 'Á', bubbles: true, cancelable: true }));
     });
     expect(await page.evaluate(() => window.__blueworxTaken), 'the theme leaves the typed keys alone').toEqual([]);
+    // "Order" goes only from the page's Actions menu (the one with Trash in it),
+    // not from any other menu that has an item of that name.
+    scoping = await page.evaluate(async () => {
+      const make = (names) => {
+        const menu = document.createElement('div');
+        menu.setAttribute('role', 'menu');
+        names.forEach((name) => {
+          const item = document.createElement('div');
+          item.setAttribute('role', 'menuitem');
+          item.textContent = name;
+          menu.appendChild(item);
+        });
+        document.body.appendChild(menu);
+        return menu;
+      };
+      const other = make(['Order…', 'Save']);
+      const actions = make(['Order…', 'Trash…']);
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      const result = { other: other.firstChild.hidden, actions: actions.firstChild.hidden };
+      other.remove();
+      actions.remove();
+      return result;
+    });
     await page.keyboard.press('Escape');
   }
 
   const text = await page.locator('.editor-sidebar').innerText();
 
-  return { layout, labels, actions, text };
+  return { layout, labels, actions, scoping, text };
 }
 
 test.describe('The Page tab in the editor', () => {
@@ -272,6 +297,7 @@ test.describe('The Page tab in the editor', () => {
       if (clientSees.actions) {
         expect(clientSees.actions.length).toBeGreaterThan(0);
         expect(clientSees.actions).not.toContain('Order');
+        expect(clientSees.scoping, 'Order is hidden in the page menu only').toEqual({ other: false, actions: true });
       }
     } finally {
       // Every step is tried, even if an earlier one fails.

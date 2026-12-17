@@ -32,6 +32,12 @@
 	// the arrow keys would stall on it: they are handled here, over the items that
 	// are still shown. No other key is touched, so WordPress's own type-to-find and
 	// the browser's keys (such as / for Quick Find) work as they always do.
+	// Only the items this script hid: a menu of a block or another plugin that
+	// hides items of its own is not touched.
+	function isHiddenByTheme( item ) {
+		return item.hasAttribute( 'data-blueworx-hidden' );
+	}
+
 	function onMenuKey( event ) {
 		var target = event.target;
 
@@ -47,11 +53,11 @@
 
 		var all = Array.prototype.slice.call( menu.querySelectorAll( '[role="menuitem"]' ) );
 
-		if ( ! all.some( function ( item ) { return item.hidden; } ) ) {
+		if ( ! all.some( isHiddenByTheme ) ) {
 			return;
 		}
 
-		var shown = all.filter( function ( item ) { return ! item.hidden; } );
+		var shown = all.filter( function ( item ) { return ! isHiddenByTheme( item ); } );
 		var index = shown.indexOf( target );
 
 		if ( index === -1 ) {
@@ -79,6 +85,7 @@
 	}
 
 	function hide( el ) {
+		el.setAttribute( 'data-blueworx-hidden', '' );
 		el.hidden = true;
 		el.style.display = 'none';
 	}
@@ -87,11 +94,25 @@
 		var labels = config.rows || [];
 		var items = config.items || [];
 
-		document.querySelectorAll( '[role="menuitem"]' ).forEach( function ( item ) {
-			// Items that open a dialog end in an ellipsis: "Order…".
-			if ( items.indexOf( item.textContent.replace( /(…|[.]{3})$/, '' ).trim() ) !== -1 ) {
-				hide( item );
+		// Items that open a dialog end in an ellipsis: "Order…".
+		function nameOf( item ) {
+			return item.textContent.replace( /(…|[.]{3})$/, '' ).trim();
+		}
+
+		// Only in the page's Actions menu, which is the menu that has Trash. A
+		// menu of a block or another plugin with an item of the same name keeps it.
+		document.querySelectorAll( '[role="menu"]' ).forEach( function ( menu ) {
+			var menuItems = Array.prototype.slice.call( menu.querySelectorAll( '[role="menuitem"]' ) );
+
+			if ( ! menuItems.some( function ( item ) { return nameOf( item ) === config.anchor; } ) ) {
+				return;
 			}
+
+			menuItems.forEach( function ( item ) {
+				if ( items.indexOf( nameOf( item ) ) !== -1 ) {
+					hide( item );
+				}
+			} );
 		} );
 
 		document.querySelectorAll( '.editor-post-panel__row' ).forEach( function ( row ) {
