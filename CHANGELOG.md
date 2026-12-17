@@ -8,10 +8,29 @@ Versions 1.x were the BlueWorx Labs | WordPress Enhancements plugin. Their
 history is in the plugin's own repository,
 [blueworx-io/blueworx_labs_wordpress](https://github.com/blueworx-io/blueworx_labs_wordpress/blob/main/CHANGELOG.md).
 
-## [2.48.0] - 2026-12-14
+## [2.51.0] - 2026-12-17
 
 ### Changed
 - Client logins no longer get the code editor or the Custom HTML block in the page and post editor, on every page and post, blog posts included. A Custom HTML block already on a page stays and shows as it looks; clients cannot add, copy or change one, but can still move or delete it. Administrators keep both.
+
+## [2.50.0] - 2026-12-15
+
+### Removed
+- Pages no longer show their title above their content, so a page opens with its own first section. Posts, the blog, search results, legal pages and the not-found page keep theirs, and the page's name still shows in the browser tab and search results.
+
+### Changed
+- The starting hero with the main heading is now called "Hero (main heading)" and is the one to start any page with, not only the home page. Claude follows the same rule when it builds a page.
+
+## [2.49.0] - 2026-12-15
+
+### Added
+- Content width on the Design screen: set the widest the content may be on desktop, tablet and phone. Pages, the standard blocks, the block editor and Spectra blocks all use it. Every size starts at 1200px, the width pages already had, so existing sites look the same until you change one.
+
+## [2.48.0] - 2026-12-14
+
+### Changed
+- Every BlueWorx screen now opens with one sub header, laid out like the one in Spectra Blocks: the screen's icon on the left, tabs with a purple line under the one you are on, and the theme version and a help icon on the right. The tabs are the BlueWorx screens next to this one in the menu, and the help icon opens the Guides. Nothing on the screens themselves moved, so the section lists, Guides topics and every saved setting work as before.
+- Plugin check, Design System, Cookie consent, Tracking codes and Email logs now run edge to edge like the other BlueWorx screens, so the sub header stays in the same place as you move between tabs.
 
 ## [2.47.0] - 2026-12-14
 

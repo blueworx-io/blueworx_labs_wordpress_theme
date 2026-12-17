@@ -47,6 +47,10 @@ echo "Hooked on the editor's settings and allowed blocks\n";
 check( 'settings filter added', isset( $GLOBALS['filters']['block_editor_settings_all'] ), true );
 check( 'blocks filter added', isset( $GLOBALS['filters']['allowed_block_types_all'] ), true );
 
+echo "\nWith block insertion switched off, the guard is still added\n";
+check( 'the list stays false', apply_test_filter( 'allowed_block_types_all', false, $page ), false );
+check( 'the guard is added by that very first call', count( $GLOBALS['inline'] ), 1 );
+
 echo "\nA client login on a page and a post\n";
 $both = array(
 	'page' => $page,
@@ -58,7 +62,6 @@ foreach ( $both as $type => $context ) {
 	check( "$type: the site's list is kept, so an existing block can be pasted back", apply_test_filter( 'allowed_block_types_all', array( 'core/html', 'acme/hero' ), $context ), array( 'core/html', 'acme/hero' ) );
 	check( "$type: a list without it is unchanged", apply_test_filter( 'allowed_block_types_all', array( 'acme/hero' ), $context ), array( 'acme/hero' ) );
 	check( "$type: no blocks allowed stays none", apply_test_filter( 'allowed_block_types_all', false, $context ), false );
-	check( "$type: the guard is still added when none are allowed", count( $GLOBALS['inline'] ) >= 1, true );
 }
 
 echo "\nWhen every block is allowed\n";
@@ -70,7 +73,9 @@ check( 'existing Custom HTML shows with nothing to edit', strpos( $guard, "'edit
 check( 'new Custom HTML is undone without a step in Undo', strpos( $guard, 'undoIgnore: true' ) !== false, true );
 check( 'a Custom HTML block is counted whatever its text', strpos( $guard, 'new Map()' ) !== false && strpos( $guard, 'tally( edits.blocks, {} )' ) === false, true );
 check( 'the preview gets the editor styles', strpos( $guard, 'transformStyles' ) !== false, true );
-check( 'the undo stands down while others edit the post', strpos( $guard, 'sharedEditing()' ) !== false, true );
+check( 'a refused change is stopped before WordPress records it', strpos( $guard, 'core.editEntityRecord = guarded' ) !== false && strpos( $guard, 'subscribe( install )' ) !== false, true );
+check( 'what other people add counts as already on the page', strpos( $guard, 'allowed.set( key, count )' ) !== false, true );
+check( 'no after-the-fact undo of what the person did', strpos( $guard, 'getPostEdits().blocks' ) !== false && strpos( $guard, 'sharedEditing' ) === false, true );
 check( 'the notice text is filled in', strpos( $guard, 'NOTICE' ) === false && strpos( $guard, 'that change was undone' ) !== false, true );
 
 echo "\nOther editors are left alone\n";

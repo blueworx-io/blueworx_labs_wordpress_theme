@@ -58,12 +58,14 @@ function blueworx_editor_clients_settings( $settings, $context = null ) {
  *
  * Three parts. The block is kept out of the inserter's lists. A Custom HTML
  * block already on the page shows as it looks, with nothing to edit. And any
- * change that leaves the page with Custom HTML it did not have when it opened
- * (Duplicate, paste, a duplicated Group, an edited block) is undone whole, so
- * nothing else on the page goes with it. Moving existing Custom HTML by cut and
- * paste, or restoring the browser's backup of the page, still works, because
- * the HTML in it is not new. While others edit the same post at the same time
- * their changes cannot be told from the client's own, so that undo is off then.
+ * change the person makes that would leave the page with more Custom HTML than
+ * it had (Duplicate, paste, a duplicated Group, an edited block) is refused
+ * before WordPress records it, so it takes no step in Undo, and the editor is put
+ * back as it was; nothing else on the page goes with it. Moving existing Custom
+ * HTML by cut and paste, or restoring the browser's backup of the page, still
+ * works, because the HTML in it is not new. Changes other people send in while
+ * editing the same page at the same time do not pass through this, and what they
+ * add counts as already on the page.
  *
  * Done in the browser so that, when every block is allowed, blocks that
  * plugins register only in JavaScript are not dropped from the list.
@@ -101,17 +103,6 @@ function blueworx_editor_clients_guard_html() {
 		return into;
 	}
 
-	// Whether other people can edit this post at the same time. Their changes
-	// arrive in the same list of blocks as the client's own and cannot be told
-	// apart from them, so the undo of a copy is left off then, rather than risk
-	// undoing an administrator's work. Custom HTML still cannot be added from the
-	// inserter or the code editor, and an existing block still shows read-only.
-	function sharedEditing() {
-		var post = wp.data.select( 'core/editor' );
-		var config = wp.data.select( 'core' ).getEntityConfig( 'postType', post.getCurrentPostType() );
-		return !! ( config && config.syncConfig );
-	}
-
 	wp.hooks.addFilter( 'blocks.registerBlockType', 'blueworx/no-new-custom-html', function ( settings, name ) {
 		if ( 'core/html' !== name ) { return settings; }
 		return Object.assign( {}, settings, { supports: Object.assign( {}, settings.supports, { inserter: false } ) } );
@@ -142,36 +133,51 @@ function blueworx_editor_clients_guard_html() {
 		};
 	} );
 
+	// Every change the person makes to the page goes through the editor's
+	// editEntityRecord, and so does nothing that other people editing the same
+	// page at the same time send in: theirs are applied directly. So a change
+	// that would leave more Custom HTML than the page had is refused here, before
+	// WordPress records it, and the editor is put back as it was (a step that is
+	// kept out of Undo). Anything another person added is part of "as it was", so
+	// it is never taken for the client's own.
 	var allowed = null;
-	var seen = null;
-	var good = null;
-	wp.data.subscribe( function () {
-		var post = wp.data.select( 'core/editor' );
-		if ( ! post || ! post.getCurrentPostId || ! post.getCurrentPostId() ) { return; }
-		if ( null === allowed ) {
-			allowed = tally( wp.blocks.parse( post.getCurrentPostAttribute( 'content' ) || '' ), new Map() );
+	function install() {
+		var core;
+		try { core = wp.data.dispatch( 'core' ); } catch ( error ) { return; }
+		if ( ! core || ! core.editEntityRecord || core.editEntityRecord.blueworxGuard ) { return; }
+		var original = core.editEntityRecord;
+		function guarded( kind, name, id, edits ) {
+			var post = wp.data.select( 'core/editor' );
+			if ( 'postType' !== kind || ! edits || ! edits.blocks || ! post || ! post.getCurrentPostId
+				|| name !== post.getCurrentPostType() || Number( id ) !== Number( post.getCurrentPostId() ) ) {
+				return original.apply( this, arguments );
+			}
+			var content = post.getCurrentPostAttribute( 'content' ) || '';
+			var before = post.getPostEdits().blocks || wp.blocks.parse( content );
+			var current = tally( before, new Map() );
+			if ( null === allowed ) { allowed = tally( wp.blocks.parse( content ), new Map() ); }
+			// What the page holds now, other people's changes included, is allowed.
+			current.forEach( function ( count, key ) {
+				if ( count > ( allowed.get( key ) || 0 ) ) { allowed.set( key, count ); }
+			} );
+			var now = tally( edits.blocks, new Map() );
+			var fine = Array.from( now.keys() ).every( function ( key ) { return now.get( key ) <= ( allowed.get( key ) || 0 ); } );
+			if ( fine ) {
+				return original.apply( this, arguments );
+			}
+			// A new list of the same blocks, so the editor cannot mistake it for the one it has.
+			wp.data.dispatch( 'core/notices' ).createNotice( 'info', NOTICE, { type: 'snackbar', id: 'blueworx-no-custom-html' } );
+			return original.call( this, kind, name, id, {
+				blocks: before.slice(),
+				content: function ( record ) { return wp.blocks.__unstableSerializeAndClean( record.blocks ); },
+			}, { undoIgnore: true } );
 		}
-		var edits = post.getPostEdits();
-		if ( ! edits.blocks || edits.blocks === seen ) { return; }
-		seen = edits.blocks;
-		var now = tally( edits.blocks, new Map() );
-		var fine = Array.from( now.keys() ).every( function ( key ) { return now.get( key ) <= ( allowed.get( key ) || 0 ); } );
-		if ( fine || sharedEditing() ) {
-			good = { blocks: edits.blocks, selection: edits.selection };
-			return;
-		}
-		// Put the page back as it was just before, without a step in Undo. A new
-		// list of the same blocks, so the editor cannot mistake it for one of its own.
-		var back = good || { blocks: wp.blocks.parse( post.getCurrentPostAttribute( 'content' ) || '' ) };
-		var change = {
-			blocks: back.blocks.slice(),
-			content: function ( record ) { return wp.blocks.__unstableSerializeAndClean( record.blocks ); },
-		};
-		if ( back.selection ) { change.selection = back.selection; }
-		seen = change.blocks;
-		wp.data.dispatch( 'core' ).editEntityRecord( 'postType', post.getCurrentPostType(), post.getCurrentPostId(), change, { undoIgnore: true } );
-		wp.data.dispatch( 'core/notices' ).createNotice( 'info', NOTICE, { type: 'snackbar', id: 'blueworx-no-custom-html' } );
-	} );
+		guarded.blueworxGuard = true;
+		core.editEntityRecord = guarded;
+	}
+	install();
+	document.addEventListener( 'DOMContentLoaded', install );
+	wp.data.subscribe( install );
 }() );
 JS;
 
