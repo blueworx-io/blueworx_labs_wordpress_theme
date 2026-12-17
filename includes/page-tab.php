@@ -107,12 +107,16 @@ function blueworx_page_tab_hidden_menu_items() {
 /**
  * Whether the signed-in person gets the tidy Page tab.
  *
- * Anyone who cannot manage the site's options. Administrators see everything.
+ * Anyone who is not BlueWorx staff, which includes a Client Admin: that role
+ * holds the right to manage options too, so that right cannot tell a client
+ * from staff. Administrators see everything.
  *
  * @return bool
  */
 function blueworx_page_tab_applies() {
-	return is_user_logged_in() && ! current_user_can( 'manage_options' );
+	$staff = function_exists( 'blueworx_staff_capability' ) ? blueworx_staff_capability() : 'manage_options';
+
+	return is_user_logged_in() && ! current_user_can( $staff );
 }
 
 /**

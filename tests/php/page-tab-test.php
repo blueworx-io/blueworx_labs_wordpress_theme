@@ -14,6 +14,7 @@
 require __DIR__ . '/stubs.php';
 
 $GLOBALS['can_manage']   = false;
+$GLOBALS['client_admin'] = false;
 $GLOBALS['signed_in']    = true;
 $GLOBALS['pagenow']      = 'admin-ajax.php';
 $GLOBALS['unregistered'] = array();
@@ -24,7 +25,14 @@ function is_user_logged_in() {
 	return $GLOBALS['signed_in'];
 }
 function current_user_can( $cap ) {
-	return 'manage_options' === $cap && $GLOBALS['can_manage'];
+	// A Client Admin holds manage_options too, but is not staff.
+	if ( 'manage_options' === $cap ) {
+		return $GLOBALS['can_manage'] || $GLOBALS['client_admin'];
+	}
+	return 'blueworx_manage_site' === $cap && $GLOBALS['can_manage'];
+}
+function blueworx_staff_capability() {
+	return 'blueworx_manage_site';
 }
 function wp_unslash( $value ) {
 	return $value;

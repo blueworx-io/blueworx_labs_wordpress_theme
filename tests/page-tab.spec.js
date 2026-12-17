@@ -254,7 +254,8 @@ test.describe('The Page tab in the editor', () => {
     const headers = { 'X-WP-Nonce': await restNonce(page) };
     const stamp = Date.now();
     let pageId = 0;
-    let userId = 0;
+    const userIds = [];
+    const contexts = [];
     let adminId = 0;
     let commentsWereOff = false;
     let excerptsWereOff = false;
@@ -308,46 +309,51 @@ test.describe('The Page tab in the editor', () => {
       }
       await page.goto('/wp-admin/edit.php?post_type=page');
 
-      const username = `pw-tab-${stamp}`;
-      const password = `pw-tab-${stamp}!Aa`;
-      const user = await page.request.post('/wp-json/wp/v2/users', {
-        headers,
-        data: { username, email: `${username}@example.test`, password, roles: ['editor'] },
-      });
-      expect(user.ok(), await user.text()).toBe(true);
-      userId = (await user.json()).id;
+      // Both kinds of client: an Editor, and the Client Admin role, which has
+      // the right to manage options but is still a client, not staff.
+      for (const role of ['editor', 'blueworx_client_admin']) {
+        const username = `pw-tab-${role}-${stamp}`;
+        const password = `pw-tab-${stamp}!Aa`;
+        const user = await page.request.post('/wp-json/wp/v2/users', {
+          headers,
+          data: { username, email: `${username}@example.test`, password, roles: [role] },
+        });
+        expect(user.ok(), await user.text()).toBe(true);
+        userIds.push((await user.json()).id);
 
-      context = await browser.newContext({ storageState: undefined });
-      const client = await context.newPage();
-      // See helpers.js: without this the first link click freezes headless
-      // Chromium's rendering and every click after it hangs.
-      await client.emulateMedia({ reducedMotion: 'reduce' });
-      await signIn(client, username, password);
+        context = await browser.newContext({ storageState: undefined });
+        contexts.push(context);
+        const client = await context.newPage();
+        // See helpers.js: without this the first link click freezes headless
+        // Chromium's rendering and every click after it hangs.
+        await client.emulateMedia({ reducedMotion: 'reduce' });
+        await signIn(client, username, password);
 
-      const clientSees = await pageTabFields(client, pageId);
-      for (const hidden of ADMIN_ALSO_SEES) {
-        expect(clientSees.labels).not.toContain(hidden);
-      }
-      if (clientSees.layout === 'fields') {
-        expect(clientSees.labels).toEqual(CLIENT_SEES);
-      } else {
-        // The Summary-panel editors name the publish settings their own way.
-        // Each thing a client keeps must still be on the tab.
-        expect(clientSees.text).toMatch(/featured image/i);
-        expect(clientSees.text).toMatch(/excerpt/i);
-        expect(clientSees.labels.some((name) => /^(status|visibility)/i.test(name))).toBe(true);
-        expect(clientSees.labels.some((name) => /^(publish|date)/i.test(name))).toBe(true);
-      }
-      // Page order is an action in the page's menu: not for a client.
-      if (clientSees.layout === 'fields') {
-        expect(clientSees.actions, 'the page editor has an Actions menu').not.toBeNull();
-      }
-      if (clientSees.actions) {
-        expect(clientSees.actions.length).toBeGreaterThan(0);
-        expect(clientSees.actions).not.toContain('Order');
-        expect(clientSees.closedElsewhere, 'Order is left alone in a menu while the Actions menu is closed').toBe(false);
-        expect(clientSees.closedSidebarMenu, 'Order is left alone in a sidebar menu while the Actions button is off screen').toBe(false);
-        expect(clientSees.scoping, 'Order is hidden in the page menu only').toEqual({ found: true, elsewhere: false, inActions: true });
+        const clientSees = await pageTabFields(client, pageId);
+        for (const hidden of ADMIN_ALSO_SEES) {
+          expect(clientSees.labels).not.toContain(hidden);
+        }
+        if (clientSees.layout === 'fields') {
+          expect(clientSees.labels).toEqual(CLIENT_SEES);
+        } else {
+          // The Summary-panel editors name the publish settings their own way.
+          // Each thing a client keeps must still be on the tab.
+          expect(clientSees.text).toMatch(/featured image/i);
+          expect(clientSees.text).toMatch(/excerpt/i);
+          expect(clientSees.labels.some((name) => /^(status|visibility)/i.test(name))).toBe(true);
+          expect(clientSees.labels.some((name) => /^(publish|date)/i.test(name))).toBe(true);
+        }
+        // Page order is an action in the page's menu: not for a client.
+        if (clientSees.layout === 'fields') {
+          expect(clientSees.actions, 'the page editor has an Actions menu').not.toBeNull();
+        }
+        if (clientSees.actions) {
+          expect(clientSees.actions.length).toBeGreaterThan(0);
+          expect(clientSees.actions).not.toContain('Order');
+          expect(clientSees.closedElsewhere, 'Order is left alone in a menu while the Actions menu is closed').toBe(false);
+          expect(clientSees.closedSidebarMenu, 'Order is left alone in a sidebar menu while the Actions button is off screen').toBe(false);
+          expect(clientSees.scoping, 'Order is hidden in the page menu only').toEqual({ found: true, elsewhere: false, inActions: true });
+        }
       }
     } finally {
       // Every step is tried, even if an earlier one fails.
@@ -367,8 +373,8 @@ test.describe('The Page tab in the editor', () => {
         [
           'client browser',
           async () => {
-            if (context) {
-              await context.close();
+            for (const open of contexts) {
+              await open.close();
             }
           },
         ],
@@ -382,11 +388,11 @@ test.describe('The Page tab in the editor', () => {
           },
         ],
         [
-          'test editor account',
+          'test accounts',
           async () => {
-            if (userId) {
-              // Give anything the temporary editor owns to the signed-in admin.
-              const removed = await page.request.delete(`/wp-json/wp/v2/users/${userId}?force=true&reassign=${adminId}`, { headers });
+            for (const id of userIds) {
+              // Give anything the temporary account owns to the signed-in admin.
+              const removed = await page.request.delete(`/wp-json/wp/v2/users/${id}?force=true&reassign=${adminId}`, { headers });
               expect(removed.ok(), await removed.text()).toBe(true);
             }
           },
