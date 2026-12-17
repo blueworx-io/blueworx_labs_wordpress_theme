@@ -111,8 +111,23 @@ async function pageTabFields(page, id) {
   // The page's actions menu, where "Order" is, on every version that has one.
   let actions = null;
   let scoping = null;
+  let closedElsewhere = null;
   const actionsButton = page.getByRole('button', { name: 'Actions', exact: true });
   if (await actionsButton.count()) {
+    // With no Actions menu open, a menu with an item called Order is left alone.
+    closedElsewhere = await page.evaluate(async () => {
+      const menu = document.createElement('div');
+      menu.setAttribute('role', 'menu');
+      const item = document.createElement('div');
+      item.setAttribute('role', 'menuitem');
+      item.textContent = 'Order…';
+      menu.appendChild(item);
+      document.body.appendChild(menu);
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      const hidden = item.hidden;
+      menu.remove();
+      return hidden;
+    });
     await actionsButton.first().click();
     // The menu fills in a moment after it opens, and "Trash" is the last item
     // WordPress adds, so wait for that before reading what else is there.
@@ -195,7 +210,7 @@ async function pageTabFields(page, id) {
 
   const text = await page.locator('.editor-sidebar').innerText();
 
-  return { layout, labels, actions, scoping, text };
+  return { layout, labels, actions, scoping, closedElsewhere, text };
 }
 
 test.describe('The Page tab in the editor', () => {
@@ -301,6 +316,7 @@ test.describe('The Page tab in the editor', () => {
       if (clientSees.actions) {
         expect(clientSees.actions.length).toBeGreaterThan(0);
         expect(clientSees.actions).not.toContain('Order');
+        expect(clientSees.closedElsewhere, 'Order is left alone in a menu while the Actions menu is closed').toBe(false);
         expect(clientSees.scoping, 'Order is hidden in the page menu only').toEqual({ found: true, elsewhere: false, inActions: true });
       }
     } finally {

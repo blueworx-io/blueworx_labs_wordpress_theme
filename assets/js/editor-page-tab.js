@@ -101,13 +101,16 @@
 	// editor's own class, not by its label or by what the menu holds, which change
 	// with the language and the page (a new page has no Trash).
 	function actionMenus() {
-		if ( ! document.querySelector( '.editor-all-actions-button' ) ) {
-			// An editor without that class: hide the item wherever it is, rather than
-			// show a client what they should not have.
-			return Array.prototype.slice.call( document.querySelectorAll( '[role="menu"]' ) );
+		var button = document.querySelector( '.editor-all-actions-button[aria-expanded="true"]' );
+
+		// The button is drawn only while the sidebar shows the page, and an editor
+		// may not have that class at all. Then the menu is taken to be one that a
+		// button in the sidebar has open: with no sidebar there is no Actions menu
+		// to open, and menus anywhere else are left alone.
+		if ( ! button && ! document.querySelector( '.editor-all-actions-button' ) ) {
+			button = document.querySelector( '.editor-sidebar [aria-haspopup="menu"][aria-expanded="true"], .interface-complementary-area [aria-haspopup="menu"][aria-expanded="true"]' );
 		}
 
-		var button = document.querySelector( '.editor-all-actions-button[aria-expanded="true"]' );
 		var controlled = button && document.getElementById( button.getAttribute( 'aria-controls' ) );
 
 		if ( ! controlled ) {
