@@ -105,18 +105,6 @@ function blueworx_page_tab_hidden_menu_items() {
 }
 
 /**
- * The label of the item that marks a menu as the page's Actions menu.
- *
- * The script hides "Order" only in a menu that also has this item, so a menu
- * of a block or another plugin that happens to have an "Order" item keeps it.
- *
- * @return string Menu item label.
- */
-function blueworx_page_tab_menu_anchor() {
-	return __( 'Trash' ); // phpcs:ignore WordPress.WP.I18n.MissingArgDomain -- WordPress's own label.
-}
-
-/**
  * Whether the signed-in person gets the tidy Page tab.
  *
  * Anyone who cannot manage the site's options. Administrators see everything.
@@ -225,7 +213,6 @@ function blueworx_page_tab_enqueue() {
 			'panels' => blueworx_page_tab_hidden_panels(),
 			'rows'   => blueworx_page_tab_hidden_row_labels(),
 			'items'  => blueworx_page_tab_hidden_menu_items(),
-			'anchor' => blueworx_page_tab_menu_anchor(),
 			'header' => 'X-Blueworx-Page-Editor',
 		)
 	);

@@ -62,7 +62,7 @@ check( 'panels', blueworx_page_tab_hidden_panels(), array( 'template', 'discussi
 check( 'featured image and excerpt are never hidden', array_intersect( array( 'featured_media', 'excerpt', 'status', 'date', 'featured-image', 'post-excerpt', 'post-status' ), array_merge( blueworx_page_tab_hidden_fields(), blueworx_page_tab_hidden_panels() ) ), array() );
 
 check( 'the slug row is found as Slug, URL and Link (the name WordPress 6.6 to 7.0 use on the front page)', array_values( array_intersect( array( 'Slug', 'URL', 'Link' ), blueworx_page_tab_hidden_row_labels() ) ), array( 'Slug', 'URL', 'Link' ) );
-check( 'Order is hidden only in a menu that also has Trash', array( blueworx_page_tab_hidden_menu_items(), blueworx_page_tab_menu_anchor() ), array( array( 'Order' ), 'Trash' ) );
+check( 'the Order menu item is hidden by its label', blueworx_page_tab_hidden_menu_items(), array( 'Order' ) );
 
 echo "\nA client\n";
 $data = new Fake_View_Config();

@@ -90,25 +90,39 @@
 		el.style.display = 'none';
 	}
 
+	// Items that open a dialog end in an ellipsis: "Order…".
+	function nameOf( item ) {
+		return item.textContent.replace( /(…|[.]{3})$/, '' ).trim();
+	}
+
+	// The menus whose items may be hidden: only the page's Actions menu, which is
+	// the menu the editor's Actions button has open. A menu of a block or another
+	// plugin with an item of the same name keeps it. The button is found by the
+	// editor's own class, not by its label or by what the menu holds, which change
+	// with the language and the page (a new page has no Trash).
+	function actionMenus() {
+		if ( ! document.querySelector( '.editor-all-actions-button' ) ) {
+			// An editor without that class: hide the item wherever it is, rather than
+			// show a client what they should not have.
+			return Array.prototype.slice.call( document.querySelectorAll( '[role="menu"]' ) );
+		}
+
+		var button = document.querySelector( '.editor-all-actions-button[aria-expanded="true"]' );
+		var controlled = button && document.getElementById( button.getAttribute( 'aria-controls' ) );
+
+		if ( ! controlled ) {
+			return [];
+		}
+
+		return controlled.matches( '[role="menu"]' ) ? [ controlled ] : Array.prototype.slice.call( controlled.querySelectorAll( '[role="menu"]' ) );
+	}
+
 	function hideRows() {
 		var labels = config.rows || [];
 		var items = config.items || [];
 
-		// Items that open a dialog end in an ellipsis: "Order…".
-		function nameOf( item ) {
-			return item.textContent.replace( /(…|[.]{3})$/, '' ).trim();
-		}
-
-		// Only in the page's Actions menu, which is the menu that has Trash. A
-		// menu of a block or another plugin with an item of the same name keeps it.
-		document.querySelectorAll( '[role="menu"]' ).forEach( function ( menu ) {
-			var menuItems = Array.prototype.slice.call( menu.querySelectorAll( '[role="menuitem"]' ) );
-
-			if ( ! menuItems.some( function ( item ) { return nameOf( item ) === config.anchor; } ) ) {
-				return;
-			}
-
-			menuItems.forEach( function ( item ) {
+		actionMenus().forEach( function ( menu ) {
+			menu.querySelectorAll( '[role="menuitem"]' ).forEach( function ( item ) {
 				if ( items.indexOf( nameOf( item ) ) !== -1 ) {
 					hide( item );
 				}
@@ -129,7 +143,7 @@
 		document.addEventListener( 'keydown', onMenuKey, true );
 
 		if ( window.MutationObserver ) {
-			new MutationObserver( hideRows ).observe( document.body, { childList: true, subtree: true } );
+			new MutationObserver( hideRows ).observe( document.body, { childList: true, subtree: true, attributes: true, attributeFilter: [ 'aria-expanded' ] } );
 		}
 		hideRows();
 	} );

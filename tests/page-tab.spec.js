@@ -163,27 +163,31 @@ async function pageTabFields(page, id) {
       (document.activeElement || document.body).dispatchEvent(new KeyboardEvent('keydown', { key: 'Á', bubbles: true, cancelable: true }));
     });
     expect(await page.evaluate(() => window.__blueworxTaken), 'the theme leaves the typed keys alone').toEqual([]);
-    // "Order" goes only from the page's Actions menu (the one with Trash in it),
-    // not from any other menu that has an item of that name.
+    // "Order" goes only from the page's Actions menu (the one the Actions button
+    // has open), not from any other menu that has an item of that name, and
+    // whatever else the menu holds (a new page has no Trash, for one).
     scoping = await page.evaluate(async () => {
-      const make = (names) => {
-        const menu = document.createElement('div');
-        menu.setAttribute('role', 'menu');
-        names.forEach((name) => {
-          const item = document.createElement('div');
-          item.setAttribute('role', 'menuitem');
-          item.textContent = name;
-          menu.appendChild(item);
-        });
-        document.body.appendChild(menu);
-        return menu;
+      const button = document.querySelector('.editor-all-actions-button[aria-expanded="true"]');
+      const controlled = button && document.getElementById(button.getAttribute('aria-controls'));
+      const menu = controlled && (controlled.matches('[role="menu"]') ? controlled : controlled.querySelector('[role="menu"]'));
+      const add = (parent, name) => {
+        const item = document.createElement('div');
+        item.setAttribute('role', 'menuitem');
+        item.textContent = name;
+        parent.appendChild(item);
+        return item;
       };
-      const other = make(['Order…', 'Save']);
-      const actions = make(['Order…', 'Trash…']);
+      const other = document.createElement('div');
+      other.setAttribute('role', 'menu');
+      document.body.appendChild(other);
+      const elsewhere = add(other, 'Order…');
+      const inActions = menu ? add(menu, 'Order…') : null;
       await new Promise((resolve) => setTimeout(resolve, 300));
-      const result = { other: other.firstChild.hidden, actions: actions.firstChild.hidden };
+      const result = { found: !!menu, elsewhere: elsewhere.hidden, inActions: inActions ? inActions.hidden : null };
       other.remove();
-      actions.remove();
+      if (inActions) {
+        inActions.remove();
+      }
       return result;
     });
     await page.keyboard.press('Escape');
@@ -297,7 +301,7 @@ test.describe('The Page tab in the editor', () => {
       if (clientSees.actions) {
         expect(clientSees.actions.length).toBeGreaterThan(0);
         expect(clientSees.actions).not.toContain('Order');
-        expect(clientSees.scoping, 'Order is hidden in the page menu only').toEqual({ other: false, actions: true });
+        expect(clientSees.scoping, 'Order is hidden in the page menu only').toEqual({ found: true, elsewhere: false, inActions: true });
       }
     } finally {
       // Every step is tried, even if an earlier one fails.
