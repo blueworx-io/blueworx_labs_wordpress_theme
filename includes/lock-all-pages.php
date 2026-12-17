@@ -503,9 +503,18 @@ function blueworx_lock_all_hand_finish() {
 	blueworx_lock_all_hand_state( false );
 
 	// Only while the claim is still ours: after two minutes another run may have taken over and saved its own record.
-	if ( empty( $state['written'] ) && blueworx_lock_all_renew() ) {
-		$record = $state['record'];
-		blueworx_lock_all_save_record( $record['pages'], isset( $record['user'] ) ? $record['user'] : 0, isset( $record['time'] ) ? $record['time'] : time(), isset( $record['run'] ) ? $record['run'] : '' );
+	if ( empty( $state['written'] ) ) {
+		$kept = false;
+
+		if ( blueworx_lock_all_renew() ) {
+			$record = $state['record'];
+			$kept   = blueworx_lock_all_save_record( $record['pages'], isset( $record['user'] ) ? $record['user'] : 0, isset( $record['time'] ) ? $record['time'] : time(), isset( $record['run'] ) ? $record['run'] : '' );
+		}
+
+		// Still locked, but no longer in the record: say so on the screen, so it is not lost quietly.
+		if ( ! $kept ) {
+			blueworx_lock_all_note_unrecorded( $state['id'] );
+		}
 	}
 
 	blueworx_lock_all_release();
@@ -519,16 +528,111 @@ function blueworx_lock_all_hand_finish() {
  * @param mixed  $check    Short-circuit value; null if nothing refused it.
  * @param int    $post_id  Page ID.
  * @param string $meta_key Meta key.
+ * @param mixed  $meta_value The value.
+ * @param mixed  $extra      The value to replace, or the delete-all flag.
  * @return mixed Unchanged.
  */
-function blueworx_lock_all_guard_late( $check, $post_id, $meta_key ) {
+function blueworx_lock_all_guard_late( $check, $post_id, $meta_key, $meta_value = null, $extra = null ) {
 	$state = blueworx_lock_all_hand_state();
 
-	if ( null !== $check && $state && (int) $post_id === $state['id'] && class_exists( '\Blueworx\PageLock\v1\Lock' ) && \Blueworx\PageLock\v1\Lock::META === $meta_key ) {
+	if ( ! $state || (int) $post_id !== $state['id'] || ! class_exists( '\Blueworx\PageLock\v1\Lock' ) || \Blueworx\PageLock\v1\Lock::META !== $meta_key ) {
+		return $check;
+	}
+
+	if ( null !== $check || blueworx_lock_all_change_is_nothing( current_filter(), (int) $post_id, $meta_key, $meta_value, $extra ) ) {
 		blueworx_lock_all_hand_finish();
 	}
 
 	return $check;
+}
+
+/**
+ * Whether WordPress is about to do nothing with a lock change, so no write will follow.
+ *
+ * Saving the value already stored, or deleting a value that is not there, ends
+ * without a hook, so this asks the same question WordPress asks.
+ *
+ * @param string $hook     update_post_metadata, add_post_metadata or delete_post_metadata.
+ * @param int    $post_id  Page ID.
+ * @param string $meta_key Meta key.
+ * @param mixed  $value    The value, as WordPress hands it to the filter.
+ * @param mixed  $extra    The value to replace (update) or the delete-all flag (delete).
+ * @return bool
+ */
+function blueworx_lock_all_change_is_nothing( $hook, $post_id, $meta_key, $value, $extra ) {
+	global $wpdb;
+
+	if ( 'update_post_metadata' === $hook ) {
+		if ( ! empty( $extra ) ) {
+			return false;
+		}
+
+		$old = get_metadata_raw( 'post', $post_id, $meta_key );
+
+		return is_array( $old ) && 1 === count( $old ) && $old[0] === $value;
+	}
+
+	if ( 'delete_post_metadata' === $hook ) {
+		$sql  = "SELECT meta_id FROM {$wpdb->postmeta} WHERE meta_key = %s AND post_id = %d";
+		$args = array( $meta_key, $post_id );
+
+		if ( '' !== $value && null !== $value && false !== $value ) {
+			$sql   .= ' AND meta_value = %s';
+			$args[] = $value;
+		}
+
+		return ! $wpdb->get_col( $wpdb->prepare( $sql, $args ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- Asks what WordPress's own delete asks; the query is built from fixed text and prepared.
+	}
+
+	return false;
+}
+
+/**
+ * Remembers a page that is locked but could not be kept in the undo record.
+ *
+ * @param int $post_id Page ID.
+ * @return void
+ */
+function blueworx_lock_all_note_unrecorded( $post_id ) {
+	$ids   = get_option( 'blueworx_lock_all_unrecorded', array() );
+	$ids   = is_array( $ids ) ? $ids : array();
+	$ids[] = (int) $post_id;
+
+	update_option( 'blueworx_lock_all_unrecorded', array_values( array_unique( array_map( 'intval', $ids ) ) ), false );
+}
+
+/**
+ * The pages that are locked but not in the undo record, for the screen to name.
+ *
+ * Forgets a page once it is no longer locked or is back in the record.
+ *
+ * @return int[]
+ */
+function blueworx_lock_all_unrecorded_pages() {
+	$ids = get_option( 'blueworx_lock_all_unrecorded', array() );
+
+	if ( ! is_array( $ids ) || ! $ids ) {
+		return array();
+	}
+
+	$record = blueworx_lock_all_undo_record();
+	$keep   = array();
+
+	foreach ( array_map( 'intval', $ids ) as $id ) {
+		if ( get_post( $id ) && 'on' === blueworx_lock_all_state( $id ) && ! isset( $record['pages'][ $id ] ) ) {
+			$keep[] = $id;
+		}
+	}
+
+	if ( $keep !== $ids ) {
+		if ( $keep ) {
+			update_option( 'blueworx_lock_all_unrecorded', $keep, false );
+		} else {
+			delete_option( 'blueworx_lock_all_unrecorded' );
+		}
+	}
+
+	return $keep;
 }
 
 /**
@@ -828,6 +932,27 @@ function blueworx_lock_all_render_page() {
 	$notice = blueworx_lock_all_take_notice();
 	if ( $notice ) {
 		echo wp_kses( blueworx_ds_notice( $notice ), blueworx_ds_allowed_html() );
+	}
+
+	$unrecorded = blueworx_lock_all_unrecorded_pages();
+	if ( $unrecorded ) {
+		$titles = array_map(
+			function ( $id ) {
+				return get_the_title( $id );
+			},
+			$unrecorded
+		);
+		echo wp_kses(
+			blueworx_ds_notice(
+				array(
+					'tone'  => 'warning',
+					'title' => __( 'Some locked pages cannot be undone from here.', 'blueworx-labs-wordpress' ),
+					/* translators: %s: page titles. */
+					'text'  => sprintf( __( 'These pages are locked, but the way to undo them could not be kept: %s. Unlock them by hand if you need to.', 'blueworx-labs-wordpress' ), implode( ', ', $titles ) ),
+				)
+			),
+			blueworx_ds_allowed_html()
+		);
 	}
 
 	blueworx_lock_all_render_preview();
@@ -1138,9 +1263,9 @@ if ( blueworx_feature_enabled( 'page_lock' ) ) {
 	add_filter( 'add_post_metadata', 'blueworx_lock_all_guard', 5, 3 );
 	add_filter( 'delete_post_metadata', 'blueworx_lock_all_guard', 5, 3 );
 	// After every other filter: if one of them refused the change, the claim is let go of straight away.
-	add_filter( 'update_post_metadata', 'blueworx_lock_all_guard_late', PHP_INT_MAX, 3 );
-	add_filter( 'add_post_metadata', 'blueworx_lock_all_guard_late', PHP_INT_MAX, 3 );
-	add_filter( 'delete_post_metadata', 'blueworx_lock_all_guard_late', PHP_INT_MAX, 3 );
+	add_filter( 'update_post_metadata', 'blueworx_lock_all_guard_late', PHP_INT_MAX, 5 );
+	add_filter( 'add_post_metadata', 'blueworx_lock_all_guard_late', PHP_INT_MAX, 5 );
+	add_filter( 'delete_post_metadata', 'blueworx_lock_all_guard_late', PHP_INT_MAX, 5 );
 	add_action( 'updated_post_meta', 'blueworx_lock_all_hand_written', 10, 3 );
 	add_action( 'added_post_meta', 'blueworx_lock_all_hand_written', 10, 3 );
 	add_action( 'deleted_post_meta', 'blueworx_lock_all_hand_written', 10, 3 );

@@ -90,7 +90,8 @@ add_action( 'init', function () {
 	} else {
 		delete_post_meta( $id, $key, 'no-such-value' );
 	}
-	echo 'probe done';
+	// The one-at-a-time claim must already be let go of, not held until the request ends.
+	echo 'probe done' . ( blueworx_lock_all_flag() ? ' still holding the claim' : '' );
 	exit;
 }, 99 );
 `

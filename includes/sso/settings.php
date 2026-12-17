@@ -648,7 +648,7 @@ function blueworx_sso_render_log() {
 function blueworx_sso_handle_settings_save() {
 	blueworx_require_post_request();
 
-	if ( ! current_user_can( 'manage_options' ) ) {
+	if ( ! current_user_can( blueworx_staff_capability() ) ) {
 		wp_die( esc_html__( 'You do not have sufficient permissions to perform this action.', 'blueworx-labs-wordpress' ) );
 	}
 
