@@ -82,15 +82,18 @@ blueworx_page_tab_filter_actions();
 check( 'the Order action is unregistered', $GLOBALS['unregistered'], array( array( 'postType', 'page', array( 'order-pages' ) ) ) );
 
 echo "\nThe preloaded answers\n";
-$paths = array( '/wp/v2/types', '/wp/v2/view-config?kind=postType&name=page&_fields=form', array( '/wp/v2/pages', 'OPTIONS' ), '/wp/v2/entity-actions?kind=postType&name=page' );
+$paths   = array( '/wp/v2/types', '/wp/v2/view-config?kind=postType&name=page&_fields=form', array( '/wp/v2/pages', 'OPTIONS' ), '/wp/v2/entity-actions?kind=postType&name=page' );
+$context = (object) array( 'post' => (object) array( 'post_type' => 'page' ) );
 check(
-	'a client gets a marked copy of the form and actions paths',
-	blueworx_page_tab_preload_paths( $paths ),
-	array_merge( $paths, array( '/wp/v2/view-config?kind=postType&name=page&_fields=form&blueworx_page_editor=1', '/wp/v2/entity-actions?kind=postType&name=page&blueworx_page_editor=1' ) )
+	'a client gets the form and actions paths marked, once each',
+	blueworx_page_tab_preload_paths( $paths, $context ),
+	array( '/wp/v2/types', '/wp/v2/view-config?kind=postType&name=page&_fields=form&blueworx_page_editor=1', array( '/wp/v2/pages', 'OPTIONS' ), '/wp/v2/entity-actions?kind=postType&name=page&blueworx_page_editor=1' )
 );
-check( 'a path with no query gets the marker started', blueworx_page_tab_preload_paths( array( '/wp/v2/entity-actions' ) ), array( '/wp/v2/entity-actions', '/wp/v2/entity-actions?blueworx_page_editor=1' ) );
+check( 'a path with no query gets the marker started', blueworx_page_tab_preload_paths( array( '/wp/v2/entity-actions' ), $context ), array( '/wp/v2/entity-actions?blueworx_page_editor=1' ) );
+check( 'a post is left alone', blueworx_page_tab_preload_paths( $paths, (object) array( 'post' => (object) array( 'post_type' => 'post' ) ) ), $paths );
+check( 'no post, no change', blueworx_page_tab_preload_paths( $paths, null ), $paths );
 $GLOBALS['can_manage'] = true;
-check( 'an administrator gets the paths as they are', blueworx_page_tab_preload_paths( $paths ), $paths );
+check( 'an administrator gets the paths as they are', blueworx_page_tab_preload_paths( $paths, $context ), $paths );
 $GLOBALS['can_manage'] = false;
 
 echo "\nA client in the Site Editor\n";

@@ -389,8 +389,18 @@ test.describe('The Page tab in the editor', () => {
         if (clientSees.layout === 'fields') {
           // WordPress 6.5 to 7.0 build the tab without these two requests, so
           // only the newer editors are expected to send them.
-          // The page's own form and actions are preloaded with the marker (no
-          // request goes out for them). A request made now is marked.
+          // The page's own form and actions are preloaded with the marker, so
+          // the editor takes them from the page and sends no request for them.
+          const html = await client.content();
+          expect(html, 'the form is preloaded with the marker').toMatch(/view-config[^"']*blueworx_page_editor=1/);
+          const fetchedForm = seen.filter((r) => /view-config/.test(r.url));
+          expect(fetchedForm.map((r) => r.url), 'the preloaded form is not fetched again').toEqual([]);
+          if (/entity-actions/.test(html)) {
+            expect(html, 'the actions are preloaded with the marker').toMatch(/entity-actions[^"']*blueworx_page_editor=1/);
+            const fetchedActions = seen.filter((r) => /entity-actions/.test(r.url));
+            expect(fetchedActions.map((r) => r.url), 'the preloaded actions are not fetched again').toEqual([]);
+          }
+          // A request made now is marked.
           const asked = client.waitForRequest((request) => /view-config/.test(request.url()));
           await client.evaluate(() => window.wp.apiFetch({ path: '/wp/v2/view-config?kind=postType&name=page&_fields=form&_blueworx_check=1' }));
           expect((await asked).url(), 'a form request made by the editor is marked').toMatch(/blueworx_page_editor=1/);
