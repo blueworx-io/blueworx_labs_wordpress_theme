@@ -152,7 +152,7 @@ $quick_product = blueworx_disable_comments_close_on_save(
 	),
 	array( 'ID' => 45 )
 );
-check( 'and so does a product', array( $quick_product['comment_status'], $quick_product['ping_status'] ), array( 'open', 'closed' ) );
+check( 'but a product keeps the review setting chosen in Quick Edit, where its checkbox is shown', array( $quick_product['comment_status'], $quick_product['ping_status'] ), array( 'closed', 'closed' ) );
 $quick_space = blueworx_disable_comments_close_on_save(
 	array(
 		'post_type'      => 'portal',

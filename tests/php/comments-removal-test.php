@@ -225,6 +225,9 @@ class Fake_Wpdb {
 		}
 		return isset( $this->rows[ $q[1][0] ] ) ? $this->rows[ $q[1][0] ] : null;
 	}
+	public function suppress_errors( $suppress = true ) {
+		return false;
+	}
 	public function esc_like( $text ) {
 		return addcslashes( $text, '_%' . chr( 92 ) );
 	}
@@ -236,6 +239,10 @@ class Fake_Wpdb {
 			return 0;
 		}
 		if ( 'COMMIT' === $q ) {
+			// A check sets this to show a commit that did not go through.
+			if ( ! empty( $GLOBALS['fail_commit'] ) ) {
+				return false;
+			}
 			$this->snapshot = null;
 			return 0;
 		}
@@ -246,15 +253,7 @@ class Fake_Wpdb {
 			}
 			return 0;
 		}
-		if ( is_array( $q ) && 0 === strpos( $q[0], 'DELETE FROM wp_commentmeta' ) ) {
-			if ( ! empty( $GLOBALS['fail_meta_delete'] ) ) {
-				return false;
-			}
-			foreach ( $q[1] as $id ) {
-				unset( $this->meta[ $id ] );
-			}
-			return 1;
-		}
+
 		// The options table, which holds the lock: each statement is one atomic step.
 		if ( is_array( $q ) && 0 === strpos( $q[0], 'INSERT IGNORE INTO wp_options' ) ) {
 			if ( array_key_exists( $q[1][0], $GLOBALS['options'] ) ) {
@@ -285,19 +284,24 @@ class Fake_Wpdb {
 			}
 			return 0;
 		}
-		if ( ! empty( $GLOBALS['on_delete'] ) && is_array( $q ) && 0 === strpos( $q[0], 'DELETE FROM wp_comments' ) ) {
+		if ( ! empty( $GLOBALS['on_delete'] ) && is_array( $q ) && 0 === strpos( $q[0], 'DELETE c, m FROM wp_comments' ) ) {
 			( $GLOBALS['on_delete'] )();
 		}
-		if ( ! empty( $GLOBALS['die_on_delete'] ) && is_array( $q ) && 0 === strpos( $q[0], 'DELETE FROM wp_comments' ) ) {
+		if ( ! empty( $GLOBALS['die_on_delete'] ) && is_array( $q ) && 0 === strpos( $q[0], 'DELETE c, m FROM wp_comments' ) ) {
 			$GLOBALS['die_on_delete'] = false;
 			throw new RuntimeException( 'the request died' );
 		}
-		if ( ! empty( $GLOBALS['fail_delete'] ) && is_array( $q ) && 0 === strpos( $q[0], 'DELETE FROM wp_comments' ) ) {
+		if ( ! empty( $GLOBALS['fail_delete'] ) && is_array( $q ) && 0 === strpos( $q[0], 'DELETE c, m FROM wp_comments' ) ) {
 			return false;
 		}
-		if ( is_array( $q ) && 0 === strpos( $q[0], 'DELETE FROM wp_comments' ) ) {
+		if ( is_array( $q ) && 0 === strpos( $q[0], 'DELETE c, m FROM wp_comments' ) ) {
+			// One statement takes the comments and their meta together.
 			foreach ( $q[1] as $id ) {
-				unset( $this->rows[ $id ] );
+				unset( $this->rows[ $id ], $this->meta[ $id ] );
+			}
+			// A statement that did its work and then failed, as one cut off by a lost connection does.
+			if ( ! empty( $GLOBALS['fail_after_delete'] ) ) {
+				return false;
 			}
 		}
 		return 0;
@@ -828,7 +832,7 @@ $sql = array_map(
 	},
 	$wpdb->log
 );
-check( 'it is begun, then the comments are deleted, then it is made final', array_values( array_filter( $sql, static fn( $q ) => in_array( $q, array( 'START TRANSACTION', 'COMMIT', 'ROLLBACK' ), true ) || 0 === strpos( $q, 'DELETE FROM wp_comments' ) ) ), array( 'START TRANSACTION', 'DELETE FROM wp_comments WHERE comment_ID IN (%d,%d,%d)', 'COMMIT' ) );
+check( 'it is begun, then the comments are deleted, then it is made final', array_values( array_filter( $sql, static fn( $q ) => in_array( $q, array( 'START TRANSACTION', 'COMMIT', 'ROLLBACK' ), true ) || 0 === strpos( $q, 'DELETE c, m FROM wp_comments' ) ) ), array( 'START TRANSACTION', 'DELETE c, m FROM wp_comments c LEFT JOIN wp_commentmeta m ON m.comment_id = c.comment_ID WHERE c.comment_ID IN (%d,%d,%d)', 'COMMIT' ) );
 fresh_removal( $wpdb );
 $wpdb->log              = array();
 $GLOBALS['fail_delete'] = true;
@@ -900,14 +904,43 @@ $wpdb->meta[31] = array(
 	),
 );
 // phpcs:enable WordPress.DB.SlowDBQuery
-$GLOBALS['fail_meta_delete'] = true;
-$answer                      = blueworx_comments_removal_run();
-unset( $GLOBALS['fail_meta_delete'] );
+// The delete did its work, comments and meta, and then failed: both are put back.
+$GLOBALS['fail_after_delete'] = true;
+$answer                       = blueworx_comments_removal_run();
+unset( $GLOBALS['fail_after_delete'] );
 check( 'the batch stops with a reason', stopped_with( $answer ), 'not_deleted' );
-check( 'the comments that were deleted before the meta failed are back', array_keys( $wpdb->rows ), array( 31, 32, 33 ) );
-check( 'and so is their meta', isset( $wpdb->meta[31] ), true );
+check( 'the comments that were deleted before the failure are back', array_keys( $wpdb->rows ), array( 31, 32, 33 ) );
+check( 'and so is their meta, after it had been deleted', isset( $wpdb->meta[31] ), true );
 $answer = blueworx_comments_removal_run();
 check( 'the next visit finishes it, meta and all', array( stopped_with( $answer ), $wpdb->rows, isset( $wpdb->meta[31] ) ), array( 'ok', array(), false ) );
+
+// The commit itself fails after the delete.
+fresh_removal( $wpdb );
+// phpcs:disable WordPress.DB.SlowDBQuery -- Rows of a stand-in comment meta table, not a query.
+$wpdb->meta[32] = array(
+	array(
+		'meta_key'   => 'rating',
+		'meta_value' => '2',
+	),
+);
+// phpcs:enable WordPress.DB.SlowDBQuery
+$GLOBALS['fail_commit'] = true;
+$answer                 = blueworx_comments_removal_run();
+unset( $GLOBALS['fail_commit'] );
+check( 'a commit that fails stops it', stopped_with( $answer ), 'not_deleted' );
+check( 'and the comments and their meta are back', array( array_keys( $wpdb->rows ), isset( $wpdb->meta[32] ) ), array( array( 31, 32, 33 ), true ) );
+check( 'the comments were not taken out of the cache as if they were gone', $GLOBALS['cleaned'], array() );
+
+// The commit goes through, and the connection is found replaced just after.
+fresh_removal( $wpdb );
+$GLOBALS['connection_calls'] = 0;
+$GLOBALS['reconnect_after']  = 2;
+$answer                      = blueworx_comments_removal_run();
+unset( $GLOBALS['reconnect_after'] );
+check( 'it stops, to look at the batch again at the next visit', stopped_with( $answer ), 'not_deleted' );
+check( 'the comments were still taken out of the cache, in case the commit held', $GLOBALS['cleaned'], array( 31, 32, 33 ) );
+$answer = blueworx_comments_removal_run();
+check( 'the next visit finishes, passing over any that are already gone', array( stopped_with( $answer ), $wpdb->rows ), array( 'ok', array() ) );
 
 echo "\nThe delete is final before the cache is cleared\n";
 fresh_removal( $wpdb );
@@ -933,6 +966,15 @@ $GLOBALS['engines'] = array( 'MyISAM', 'InnoDB' );
 $answer             = blueworx_comments_removal_run();
 check( 'it stops with a reason', stopped_with( $answer ), 'not_safe' );
 check( 'nothing is deleted, and the copy is kept', array( array_keys( $wpdb->rows ), count( saved_files() ) ), array( array( 31, 32, 33 ), 1 ) );
+// A check that does not name both tables is not a yes.
+foreach ( array(
+	'only one table named' => array( 'InnoDB' ),
+	'no table named'       => array(),
+) as $what => $engines ) {
+	$GLOBALS['engines'] = $engines;
+	$answer             = blueworx_comments_removal_run();
+	check( "it stops when the check finds $what", array( stopped_with( $answer ), array_keys( $wpdb->rows ) ), array( 'not_safe', array( 31, 32, 33 ) ) );
+}
 unset( $GLOBALS['engines'] );
 $answer = blueworx_comments_removal_run();
 check( 'on InnoDB tables it finishes', array( stopped_with( $answer ), $wpdb->rows ), array( 'ok', array() ) );

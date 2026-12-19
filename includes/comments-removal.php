@@ -238,13 +238,14 @@ function blueworx_comments_removal_store( $record ) {
 /**
  * Deletes comments, and their meta.
  *
- * The comments go first. If something stops the second delete on a database that
- * cannot take it back, what is left is meta with no comment, which does no harm,
- * and never a comment with its meta gone. The comment cache is cleared by the
- * caller, once the delete is final.
+ * One statement does both. WordPress can run a statement again on a new
+ * connection when the first one drops, outside the transaction, and two
+ * statements could then be split: the meta gone for good and the comments back.
+ * One statement runs whole or not at all, however often it is run. The comment
+ * cache is cleared by the caller, once the delete is final.
  *
  * @param int[] $ids Comment ids.
- * @return true|WP_Error True when both deletes ran.
+ * @return true|WP_Error True when the delete ran.
  */
 function blueworx_comments_removal_delete( $ids ) {
 	global $wpdb;
@@ -252,7 +253,7 @@ function blueworx_comments_removal_delete( $ids ) {
 	$ids   = array_values( array_map( 'intval', $ids ) );
 	$marks = implode( ',', array_fill( 0, count( $ids ), '%d' ) );
 
-	if ( false === $wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->comments} WHERE comment_ID IN ({$marks})", $ids ) ) || false === $wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->commentmeta} WHERE comment_id IN ({$marks})", $ids ) ) ) {
+	if ( false === $wpdb->query( $wpdb->prepare( "DELETE c, m FROM {$wpdb->comments} c LEFT JOIN {$wpdb->commentmeta} m ON m.comment_id = c.comment_ID WHERE c.comment_ID IN ({$marks})", $ids ) ) ) {
 		return new WP_Error( 'not_deleted', __( 'The saved comments could not be removed from the database yet.', 'blueworx-labs-wordpress' ) );
 	}
 
@@ -264,17 +265,26 @@ function blueworx_comments_removal_delete( $ids ) {
  *
  * Checking and deleting a batch as one step needs it. A table that cannot (the
  * old MyISAM kind) holds no lock and rolls nothing back, so nothing is deleted
- * from it. A database that does not say (SQLite) is taken as it comes.
+ * from it. Both tables must be shown to be InnoDB: a check that fails, or that
+ * misses a table, is not a yes. SQLite, which has no engines, is transactional
+ * throughout and needs no check.
  *
  * @return bool
  */
 function blueworx_comments_removal_tables_safe() {
 	global $wpdb;
 
-	$engines = (array) $wpdb->get_col( $wpdb->prepare( 'SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN (%s, %s)', $wpdb->comments, $wpdb->commentmeta ) );
-
-	if ( '' !== $wpdb->last_error ) {
+	if ( defined( 'SQLITE_DB_DROPIN_VERSION' ) ) {
 		return true;
+	}
+
+	$suppressed = $wpdb->suppress_errors( true );
+	$engines    = (array) $wpdb->get_col( $wpdb->prepare( 'SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN (%s, %s)', $wpdb->comments, $wpdb->commentmeta ) );
+	$failed     = '' !== $wpdb->last_error;
+	$wpdb->suppress_errors( $suppressed );
+
+	if ( $failed || 2 !== count( $engines ) ) {
+		return false;
 	}
 
 	foreach ( $engines as $engine ) {
@@ -298,9 +308,12 @@ function blueworx_comments_removal_tables_safe() {
 function blueworx_comments_removal_connection() {
 	global $wpdb;
 
-	$id = $wpdb->get_var( 'SELECT CONNECTION_ID()' );
+	$suppressed = $wpdb->suppress_errors( true );
+	$id         = $wpdb->get_var( 'SELECT CONNECTION_ID()' );
+	$failed     = '' !== $wpdb->last_error;
+	$wpdb->suppress_errors( $suppressed );
 
-	return ( '' !== $wpdb->last_error || null === $id ) ? '' : (string) $id;
+	return ( $failed || null === $id ) ? '' : (string) $id;
 }
 
 /**
@@ -1037,13 +1050,19 @@ function blueworx_comments_removal_delete_batch( $rows ) {
 		}
 	}
 
-	if ( false === $wpdb->query( 'COMMIT' ) || blueworx_comments_removal_connection() !== $connection ) {
+	if ( false === $wpdb->query( 'COMMIT' ) ) {
 		$wpdb->query( 'ROLLBACK' );
 		return new WP_Error( 'not_deleted', __( 'The saved comments could not be removed from the database yet.', 'blueworx-labs-wordpress' ) );
 	}
 
-	// Only now is the delete final, so only now can nothing put a comment back in the cache.
+	// The commit went through, so the comments may be gone: out of the cache, whatever else happens next.
 	clean_comment_cache( $delete );
+
+	// A connection replaced by now may have lost the delete. The batch is looked at again next time,
+	// and a comment that is gone is passed over, so nothing is lost or counted twice.
+	if ( blueworx_comments_removal_connection() !== $connection ) {
+		return new WP_Error( 'not_deleted', __( 'The database connection changed part way, so the removal is checked again at the next visit.', 'blueworx-labs-wordpress' ) );
+	}
 
 	return $kept;
 }
