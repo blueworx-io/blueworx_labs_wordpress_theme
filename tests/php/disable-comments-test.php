@@ -114,6 +114,7 @@ echo "\nNew posts start with comments closed\n";
 check( 'a new post: closed', blueworx_disable_comments_default_status( 'open', 'post' ), 'closed' );
 check( 'a new page: closed', blueworx_disable_comments_default_status( 'open', 'page' ), 'closed' );
 check( 'a new SureDash space keeps its default', blueworx_disable_comments_default_status( 'open', 'portal' ), 'open' );
+check( 'a new product keeps its default, so its reviews are not closed before it is saved', blueworx_disable_comments_default_status( 'open', 'product' ), 'open' );
 $saved = blueworx_disable_comments_close_on_save(
 	array(
 		'post_type'      => 'post',
@@ -174,7 +175,7 @@ check( 'and so does a post type a plugin named as left alone', array( $quick_eve
 unset( $GLOBALS['filters']['blueworx_comments_allowed_post_types'] );
 unset( $_REQUEST['action'] );
 $_REQUEST['action'] = 'editpost';
-$plain_save           = blueworx_disable_comments_close_on_save(
+$plain_save         = blueworx_disable_comments_close_on_save(
 	array(
 		'post_type'      => 'page',
 		'comment_status' => 'open',
@@ -228,15 +229,83 @@ check( 'posting on a post is refused, even in capitals', is_wp_error( $posted ) 
 echo "
 The block editor's private notes keep working
 ";
-check( 'a note can be written on a post', blueworx_disable_comments_rest_guard( null, null, new WP_REST_Request( 'POST', '/wp/v2/comments', array( 'post' => 1, 'type' => 'note' ) ) ), null );
-check( 'a reaction to a note too', blueworx_disable_comments_rest_guard( null, null, new WP_REST_Request( 'POST', '/wp/v2/comments', array( 'post' => 1, 'type' => 'reaction' ) ) ), null );
-check( 'the notes on a post can be listed', blueworx_disable_comments_rest_guard( null, null, new WP_REST_Request( 'GET', '/wp/v2/comments', array( 'post' => 1, 'type' => 'note' ) ) ), null );
+check(
+	'a note can be written on a post',
+	blueworx_disable_comments_rest_guard(
+		null,
+		null,
+		new WP_REST_Request(
+			'POST',
+			'/wp/v2/comments',
+			array(
+				'post' => 1,
+				'type' => 'note',
+			)
+		)
+	),
+	null
+);
+check(
+	'a reaction to a note too',
+	blueworx_disable_comments_rest_guard(
+		null,
+		null,
+		new WP_REST_Request(
+			'POST',
+			'/wp/v2/comments',
+			array(
+				'post' => 1,
+				'type' => 'reaction',
+			)
+		)
+	),
+	null
+);
+check(
+	'the notes on a post can be listed',
+	blueworx_disable_comments_rest_guard(
+		null,
+		null,
+		new WP_REST_Request(
+			'GET',
+			'/wp/v2/comments',
+			array(
+				'post' => 1,
+				'type' => 'note',
+			)
+		)
+	),
+	null
+);
 check( 'one note can be read, changed or removed', blueworx_disable_comments_rest_guard( null, null, new WP_REST_Request( 'GET', '/wp/v2/comments/9' ) ), null );
-check( 'a list of notes is not narrowed to the left-alone post types', blueworx_disable_comments_rest_query( array( 'type' => 'note', 'post' => array( 1 ) ) ), array( 'type' => 'note', 'post' => array( 1 ) ) );
+check(
+	'a list of notes is not narrowed to the left-alone post types',
+	blueworx_disable_comments_rest_query(
+		array(
+			'type' => 'note',
+			'post' => array( 1 ),
+		)
+	),
+	array(
+		'type' => 'note',
+		'post' => array( 1 ),
+	)
+);
 check( 'a list of notes and reactions is not either', blueworx_disable_comments_rest_query( array( 'type' => array( 'note', 'reaction' ) ) ), array( 'type' => array( 'note', 'reaction' ) ) );
 $mixed = blueworx_disable_comments_rest_query( array( 'type' => array( 'note', 'comment' ) ) );
 check( 'a list that also asks for comments is', $mixed['post_type'], array( 'portal', 'community-post', 'community-content' ) );
-$wrong_type = blueworx_disable_comments_rest_guard( null, null, new WP_REST_Request( 'POST', '/wp/v2/comments', array( 'post' => 1, 'type' => 'comment' ) ) );
+$wrong_type = blueworx_disable_comments_rest_guard(
+	null,
+	null,
+	new WP_REST_Request(
+		'POST',
+		'/wp/v2/comments',
+		array(
+			'post' => 1,
+			'type' => 'comment',
+		)
+	)
+);
 check( 'but a comment of type comment is still refused', is_wp_error( $wrong_type ) ? $wrong_type->get_error_code() : null, 'rest_comment_closed' );
 check( 'other routes are left alone', blueworx_disable_comments_rest_guard( null, null, new WP_REST_Request( 'GET', '/wp/v2/posts/1' ) ), null );
 

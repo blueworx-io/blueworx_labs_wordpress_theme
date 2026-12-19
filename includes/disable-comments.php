@@ -218,7 +218,9 @@ if ( blueworx_feature_enabled( 'comments' ) ) {
  * @return string
  */
 function blueworx_disable_comments_default_status( $status, $post_type = '' ) {
-	return in_array( $post_type, blueworx_comments_allowed_post_types(), true ) ? $status : 'closed';
+	// The post types left alone, and the shop's, keep the default they would have had: a product made
+	// without a setting by an importer must still have its reviews on when this switch is turned off.
+	return in_array( $post_type, blueworx_comments_removal_keep_post_types(), true ) ? $status : 'closed';
 }
 if ( blueworx_feature_enabled( 'comments' ) ) {
 	add_filter( 'default_comment_status', 'blueworx_disable_comments_default_status', 20, 2 );

@@ -9,8 +9,8 @@
  * Usage: php comments-state.php /absolute/path/to/wp-load.php <command> [post id]
  *
  * Commands:
- *   seed         switches "Comments disabled" on, sets the site's own saved backup
- *                and removal record aside (clean puts them back), forgets the
+ *   seed         switches "Comments disabled" on, sets the site's own saved backup,
+ *                removal record and "Comments disabled" setting aside (clean puts them back), forgets the
  *                one-time removal, clears the fixture's own saved file, sets aside any comments the site already
  *                has (so the start is a known one) and gives the first post two
  *   add          adds one more comment to the first post
@@ -197,6 +197,7 @@ function bw_fixture_keep_backup( $dir ) {
 		'bw_fixture_orig_backup',
 		array(
 			'record'  => get_option( 'blueworx_comments_removed', null ),
+			'switch'  => get_option( 'blueworx_feature_comments', null ),
 			'had_dir' => $had_dir,
 		),
 		false
@@ -234,6 +235,13 @@ function bw_fixture_restore_backup( $dir ) {
 		delete_option( 'blueworx_comments_removed' );
 	} else {
 		update_option( 'blueworx_comments_removed', $orig['record'], false );
+	}
+
+	// The "Comments disabled" switch goes back as the site had it, including not being set at all.
+	if ( null === $orig['switch'] ) {
+		delete_option( 'blueworx_feature_comments' );
+	} else {
+		update_option( 'blueworx_feature_comments', $orig['switch'] );
 	}
 
 	delete_option( 'bw_fixture_orig_backup' );
@@ -297,8 +305,8 @@ switch ( $command ) {
 		);
 		clean_post_cache( $id );
 		update_option( 'bw_fixture_posts', array_merge( (array) get_option( 'bw_fixture_posts', array() ), array( (int) $id ) ), false );
-		echo $id, "
-";
+		echo $id, '
+';
 		break;
 
 	case 'rename-post':
@@ -311,8 +319,8 @@ switch ( $command ) {
 		// Falls through to print the setting.
 	case 'post-status':
 		$saved = get_post( (int) ( isset( $argv[3] ) ? $argv[3] : 0 ) );
-		echo $saved ? $saved->comment_status . '|' . $saved->ping_status : 'none', "
-";
+		echo $saved ? $saved->comment_status . '|' . $saved->ping_status : 'none', '
+';
 		break;
 
 	case 'new-page':
@@ -334,8 +342,7 @@ switch ( $command ) {
 		}
 		delete_option( 'bw_fixture_posts' );
 		delete_transient( 'blueworx_comments_removal_error' );
-		// The fixture's own backup and record go, and the site's own come back.
-		delete_option( 'blueworx_comments_removed' );
+		// Only when seed set the site's own aside: the fixture's own backup and record go, and the site's own come back.
 		bw_fixture_restore_backup( $dir );
 
 		// Put back what the site had before the test set it aside: the same comments, as they were.
