@@ -36,6 +36,7 @@ function esc_url_raw( $url ) {
 
 // phpcs:enable Squiz.Commenting.FunctionComment.Missing
 
+require dirname( __DIR__, 2 ) . '/includes/client-admin-core.php';
 require dirname( __DIR__, 2 ) . '/includes/design/color.php';
 require dirname( __DIR__, 2 ) . '/includes/design/settings.php';
 
@@ -183,6 +184,6 @@ blueworx_design_apply_preset( 'court' );
 check( 'preset keeps the content widths', array( blueworx_design_settings()['width_desktop'], blueworx_design_settings()['width_phone'] ), array( 1000, 400 ) );
 check( 'unknown preset refused', blueworx_design_apply_preset( 'nope' ), false );
 check( 'refused preset changes nothing', blueworx_design_settings()['primary'], '#c6f24e' );
-check( 'admins set the design', blueworx_design_capability(), 'manage_options' );
+check( 'BlueWorx staff set the design, not a Client Admin', blueworx_design_capability(), 'blueworx_manage_site' );
 
 finish();

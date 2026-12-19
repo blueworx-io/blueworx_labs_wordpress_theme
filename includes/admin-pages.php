@@ -137,7 +137,7 @@ function blueworx_close_admin_page( $footer = '' ) {
 function blueworx_handle_support_feature_toggle() {
 	blueworx_require_post_request();
 
-	if ( ! current_user_can( 'manage_options' ) ) {
+	if ( ! current_user_can( blueworx_staff_capability() ) ) {
 		wp_die( esc_html__( 'You do not have sufficient permissions to perform this action.', 'blueworx-labs-wordpress' ) );
 	}
 
@@ -253,7 +253,7 @@ function blueworx_render_support_page() {
 function blueworx_handle_external_feature_toggle() {
 	blueworx_require_post_request();
 
-	if ( ! current_user_can( 'manage_options' ) ) {
+	if ( ! current_user_can( blueworx_staff_capability() ) ) {
 		wp_die( esc_html__( 'You do not have sufficient permissions to perform this action.', 'blueworx-labs-wordpress' ) );
 	}
 

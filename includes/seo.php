@@ -357,7 +357,7 @@ add_action( 'update_option_blueworx_feature_seo', 'blueworx_seo_refresh_cache' )
 function blueworx_seo_handle_save() {
 	blueworx_require_post_request();
 
-	if ( ! current_user_can( 'manage_options' ) ) {
+	if ( ! current_user_can( blueworx_staff_capability() ) ) {
 		wp_die( esc_html__( 'You do not have sufficient permissions to perform this action.', 'blueworx-labs-wordpress' ) );
 	}
 

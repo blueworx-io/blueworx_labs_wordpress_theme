@@ -8,7 +8,7 @@ Versions 1.x were the BlueWorx Labs | WordPress Enhancements plugin. Their
 history is in the plugin's own repository,
 [blueworx-io/blueworx_labs_wordpress](https://github.com/blueworx-io/blueworx_labs_wordpress/blob/main/CHANGELOG.md).
 
-## [2.56.0] - 2026-12-19
+## [2.52.0] - 2026-12-19
 
 ### Changed
 - Comments are now off for good on every site with "Comments disabled" switched on. New posts and pages start with comments and pings closed, the Discussion settings screen is gone from Settings, and the comment feeds, the public comments list and posting through the API or XML-RPC no longer work. SureDash's community content keeps its own comment setting.
@@ -16,6 +16,22 @@ history is in the plugin's own repository,
 - The clean-up is simpler and safer. The whole copy is written first, then read back from the disk and checked to hold every comment, and only then is anything deleted. If the check fails, nothing is deleted and the notice says so; the next visit starts again. One request does the work at a time, and a request that stalled cannot take the work back once another has it. Only ordinary comments, pings and trackbacks are removed: shop order notes and product reviews, and SureDash's own comments, are never touched. Later updates never delete comments again.
 - Saving or Quick Editing a post does not change its comment setting, so turning "Comments disabled" off brings every post back as it was. Post types left alone (SureDash's community content) keep whatever is chosen on them.
 - The page editing screen has no "Meta Box" panel to hide. The theme adds no box of that name, and WordPress only shows its box area when something registers one. The one box the theme can add, "Link to another site", is only there when the external links tool is switched on, and that tool uses it. A test now checks that a page shows no stray box.
+
+## [2.51.0] - 2026-12-17
+
+### Added
+- A "Client Admin" role for clients. BlueWorx staff keep the normal Administrator role, unchanged. A Client Admin can edit pages (the page lock still holds), posts and media, add and edit users with the roles below Administrator (not Editor, who can post raw HTML, and not BlueWorx's support and external-viewer roles), change menus, change the site title, tagline, reading and discussion settings (the same limit holds for the REST API, and the admin email stays with BlueWorx), use SureRank, SureCart, SureForms and Spectra popups, use Tracking codes, Translation, Email logs and the Google speed check, and connect Claude. A Client Admin cannot install, switch on, update or delete plugins and themes, edit their files, use the code view, the Custom HTML block or unfiltered HTML, change Spectra's global settings or the theme's own settings (Design, SEO, Cache and the rest), see Support access or Plugin check, use Tools, or change permalinks.
+- Claude works with the rights of the Client Admin who connected it, so it is refused everything above too. Deleting through Claude stays with Administrators, and every change is still in the Claude changelog.
+- Staff switch a user between Administrator and Client Admin from the Users list ("Make Client Admin" and "Make Administrator" under the name), or with `wp blueworx-client-admin set <user> <administrator|client-admin>`. Nobody is changed automatically.
+
+### Changed
+- The theme's own screens, other than the four above and Connect Claude, now ask for BlueWorx staff instead of "can manage options". For an Administrator nothing changes.
+- Merging two accounts now needs the right to edit both and delete the one that goes.
+
+## [2.50.1] - 2026-12-17
+
+### Added
+- A plan for automatic SEO on every page with SureRank (docs/superpowers/plans/2026-12-14-automatic-seo-surerank.md): what SureRank does by itself, what the theme sets by default, what the Claude connection needs to write a page's SEO title and description, how it is tested, ten build cards with hours, and the questions for Luke. Plan only: nothing on the site changes.
 
 ## [2.50.0] - 2026-12-15
 

@@ -692,6 +692,13 @@ function blueworx_merge_users_check( $kept_id, $spare_id, $actor_id, &$sc_plan =
 		return new WP_Error( 'merge_users_self', __( 'You cannot delete the account you are signed in as. Keep that one instead.', 'blueworx-labs-wordpress' ) );
 	}
 
+	// Both accounts are changed and one is deleted, so the person merging needs
+	// the same rights over each as WordPress asks for editing and deleting them.
+	// A Client Admin has none over an Administrator or another Client Admin.
+	if ( ! user_can( (int) $actor_id, 'edit_user', $kept->ID ) || ! user_can( (int) $actor_id, 'edit_user', $spare->ID ) || ! user_can( (int) $actor_id, 'delete_user', $spare->ID ) ) {
+		return new WP_Error( 'merge_users_rights', __( 'This account is not allowed to change or delete one of those accounts.', 'blueworx-labs-wordpress' ) );
+	}
+
 	// A merge hands the kept account the spare's roles, which is the same as
 	// assigning them, so it needs the same permission WordPress asks for that.
 	if ( array_diff( (array) $spare->roles, (array) $kept->roles ) && ! user_can( (int) $actor_id, 'promote_users' ) ) {

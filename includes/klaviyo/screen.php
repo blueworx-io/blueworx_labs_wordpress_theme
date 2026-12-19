@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 function blueworx_klaviyo_handle_save() {
 	blueworx_require_post_request();
 
-	if ( ! current_user_can( 'manage_options' ) ) {
+	if ( ! current_user_can( blueworx_staff_capability() ) ) {
 		wp_die( esc_html__( 'You do not have sufficient permissions to perform this action.', 'blueworx-labs-wordpress' ) );
 	}
 
@@ -84,7 +84,7 @@ add_action( 'admin_post_blueworx_save_klaviyo', 'blueworx_klaviyo_handle_save' )
 function blueworx_klaviyo_handle_clear_log() {
 	blueworx_require_post_request();
 
-	if ( ! current_user_can( 'manage_options' ) ) {
+	if ( ! current_user_can( blueworx_staff_capability() ) ) {
 		wp_die( esc_html__( 'You do not have sufficient permissions to perform this action.', 'blueworx-labs-wordpress' ) );
 	}
 
