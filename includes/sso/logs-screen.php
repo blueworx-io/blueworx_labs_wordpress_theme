@@ -243,7 +243,7 @@ function blueworx_sso_render_events_card() {
 		return;
 	}
 
-	echo '<div style="overflow-x:auto"><table class="bw-table" data-testid="bw-sso-log-table"><thead><tr>';
+	echo '<div class="bw-tablescroll"><table class="bw-table" data-testid="bw-sso-log-table"><thead><tr>';
 	echo '<th scope="col">' . esc_html__( 'When', 'blueworx-labs-wordpress' ) . '</th>';
 	echo '<th scope="col">' . esc_html__( 'Step', 'blueworx-labs-wordpress' ) . '</th>';
 	echo '<th scope="col">' . esc_html__( 'Outcome', 'blueworx-labs-wordpress' ) . '</th>';

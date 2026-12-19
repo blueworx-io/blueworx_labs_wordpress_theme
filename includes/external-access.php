@@ -1293,7 +1293,7 @@ function blueworx_external_render_invitations() {
 		return;
 	}
 
-	echo '<table class="bw-table"><thead><tr>';
+	echo '<div class="bw-tablescroll"><table class="bw-table"><thead><tr>';
 	echo '<th scope="col">' . esc_html__( 'Who', 'blueworx-labs-wordpress' ) . '</th>';
 	echo '<th scope="col">' . esc_html__( 'Last seen', 'blueworx-labs-wordpress' ) . '</th>';
 	echo '<th scope="col">' . esc_html__( 'Access ends', 'blueworx-labs-wordpress' ) . '</th>';
@@ -1391,7 +1391,7 @@ function blueworx_external_render_invitations() {
 		echo '</span></td></tr>';
 	}
 
-	echo '</tbody></table>';
+	echo '</tbody></table></div>';
 
 	echo '</div></section>';
 }

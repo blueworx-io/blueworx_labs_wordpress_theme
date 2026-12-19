@@ -861,7 +861,7 @@ function blueworx_render_plugin_check_page() {
 	}
 
 	$table = sprintf(
-		'<div style="overflow-x:auto"><table class="bw-table"><thead><tr><th scope="col">%1$s</th><th scope="col">%2$s</th><th scope="col">%3$s</th><th scope="col">%4$s</th></tr></thead><tbody>%5$s</tbody></table></div>',
+		'<div class="bw-tablescroll"><table class="bw-table"><thead><tr><th scope="col">%1$s</th><th scope="col">%2$s</th><th scope="col">%3$s</th><th scope="col">%4$s</th></tr></thead><tbody>%5$s</tbody></table></div>',
 		esc_html__( 'Plugin', 'blueworx-labs-wordpress' ),
 		esc_html__( 'Version', 'blueworx-labs-wordpress' ),
 		esc_html__( 'Status', 'blueworx-labs-wordpress' ),

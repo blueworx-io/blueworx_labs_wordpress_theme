@@ -229,7 +229,7 @@ function blueworx_render_mcp_page() {
 			blueworx_ds_allowed_html()
 		);
 	} else {
-		echo '<div style="overflow-x:auto"><table class="bw-table" data-testid="bw-mcp-grants"><thead><tr>';
+		echo '<div class="bw-tablescroll"><table class="bw-table" data-testid="bw-mcp-grants"><thead><tr>';
 		echo '<th scope="col">' . esc_html__( 'App', 'blueworx-labs-wordpress' ) . '</th>';
 		echo '<th scope="col">' . esc_html__( 'Approved by', 'blueworx-labs-wordpress' ) . '</th>';
 		echo '<th scope="col">' . esc_html__( 'Last used', 'blueworx-labs-wordpress' ) . '</th>';
@@ -283,7 +283,7 @@ function blueworx_render_mcp_page() {
 	if ( empty( $log ) ) {
 		echo '<p>' . esc_html__( 'Nothing yet.', 'blueworx-labs-wordpress' ) . '</p>';
 	} else {
-		echo '<div style="overflow-x:auto"><table class="bw-table" data-testid="bw-mcp-log"><thead><tr>';
+		echo '<div class="bw-tablescroll"><table class="bw-table" data-testid="bw-mcp-log"><thead><tr>';
 		echo '<th scope="col">' . esc_html__( 'When', 'blueworx-labs-wordpress' ) . '</th>';
 		echo '<th scope="col">' . esc_html__( 'What', 'blueworx-labs-wordpress' ) . '</th>';
 		echo '<th scope="col">' . esc_html__( 'Connection', 'blueworx-labs-wordpress' ) . '</th>';

@@ -2408,3 +2408,33 @@ body.bw-fullbleed .bw-page > div.error {
 		--bwt-shell-top: var(--bwt-topbar-h);
 	}
 }
+
+/* ─── BlueWorx screens on a phone ───
+   The shared design stacks the page header and the settings panels on a narrow
+   screen, but the header's parts keep a width that turns into height once
+   stacked, and the panels are free to grow past the window. */
+@media only screen and (max-width: 782px) {
+	.bw-pagehead > * {
+		flex: 0 0 auto;
+		max-width: 100%;
+	}
+
+	.bw-panels-row {
+		align-items: stretch;
+	}
+
+	.bw-panels-row > .bw-panels {
+		width: 100%;
+	}
+
+	/* WordPress's own filters above a list, such as "Change role to" on Users. */
+	.tablenav,
+	.tablenav .actions {
+		flex-wrap: wrap;
+	}
+
+	.tablenav .actions,
+	.tablenav .actions select {
+		max-width: 100%;
+	}
+}

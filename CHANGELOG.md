@@ -8,6 +8,14 @@ Versions 1.x were the BlueWorx Labs | WordPress Enhancements plugin. Their
 history is in the plugin's own repository,
 [blueworx-io/blueworx_labs_wordpress](https://github.com/blueworx-io/blueworx_labs_wordpress/blob/main/CHANGELOG.md).
 
+## [2.59.0] - 2026-12-19
+
+### Changed
+- The BlueWorx admin screens use the updated shared look, which matches Spectra and SureForms: larger text, taller buttons and boxes, and neutral greys.
+
+### Fixed
+- On a phone, the BlueWorx admin screens no longer have a large empty gap under the title, and settings, wide tables and the filters above a list no longer run off the edge of the screen.
+
 ## [2.52.0] - 2026-12-17
 
 ### Changed
