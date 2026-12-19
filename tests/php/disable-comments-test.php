@@ -72,7 +72,7 @@ function get_comment( $id ) {
 	);
 }
 function get_post_types() {
-	return array( 'post', 'page', 'portal', 'community-post', 'community-content' );
+	return array( 'post', 'page', 'portal', 'community-post', 'community-content', 'product' );
 }
 function post_type_supports( $post_type, $feature ) {
 	return true;
@@ -108,13 +108,15 @@ unset( $GLOBALS['filters']['blueworx_comments_allowed_post_types'] );
 
 echo "\nPost type support\n";
 blueworx_disable_comments_post_types_support();
-check( 'removed from ordinary types only', $GLOBALS['supports'], array( 'post:comments', 'post:trackbacks', 'page:comments', 'page:trackbacks' ) );
+check( 'removed from ordinary types only, never from SureDash or the shop', $GLOBALS['supports'], array( 'post:comments', 'post:trackbacks', 'page:comments', 'page:trackbacks' ) );
 
 echo "\nNew posts start with comments closed\n";
 check( 'a new post: closed', blueworx_disable_comments_default_status( 'open', 'post' ), 'closed' );
 check( 'a new page: closed', blueworx_disable_comments_default_status( 'open', 'page' ), 'closed' );
 check( 'a new SureDash space keeps its default', blueworx_disable_comments_default_status( 'open', 'portal' ), 'open' );
 check( 'a new product keeps its default, so its reviews are not closed before it is saved', blueworx_disable_comments_default_status( 'open', 'product' ), 'open' );
+check( 'the default is set on the filter WordPress asks, with the post type and the kind of comment', $GLOBALS['hooks']['get_default_comment_status'], 2 );
+check( 'and not on a name WordPress never uses', isset( $GLOBALS['hooks']['default_comment_status'] ), false );
 $saved = blueworx_disable_comments_close_on_save(
 	array(
 		'post_type'      => 'post',

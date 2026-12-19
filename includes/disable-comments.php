@@ -191,12 +191,14 @@ if ( blueworx_feature_enabled( 'comments' ) ) {
 }
 
 /**
- * Removes comment support from every post type except those left alone.
+ * Removes comment support from every post type except those left alone and the shop's.
  *
  * @return void
  */
 function blueworx_disable_comments_post_types_support() {
-	$post_types = array_diff( get_post_types(), blueworx_comments_allowed_post_types() );
+	// The shop's types keep their support too: their review settings are shop data, and a product made
+	// without one by an importer must still get the default it would have had.
+	$post_types = array_diff( get_post_types(), blueworx_comments_removal_keep_post_types() );
 	foreach ( $post_types as $post_type ) {
 		if ( post_type_supports( $post_type, 'comments' ) ) {
 			remove_post_type_support( $post_type, 'comments' );
@@ -223,7 +225,7 @@ function blueworx_disable_comments_default_status( $status, $post_type = '' ) {
 	return in_array( $post_type, blueworx_comments_removal_keep_post_types(), true ) ? $status : 'closed';
 }
 if ( blueworx_feature_enabled( 'comments' ) ) {
-	add_filter( 'default_comment_status', 'blueworx_disable_comments_default_status', 20, 2 );
+	add_filter( 'get_default_comment_status', 'blueworx_disable_comments_default_status', 20, 2 );
 }
 
 /**

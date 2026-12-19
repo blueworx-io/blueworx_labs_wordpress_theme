@@ -238,6 +238,11 @@ function blueworx_comments_removal_store( $record ) {
 /**
  * Deletes comments, and their meta.
  *
+ * The comments go first. If something stops the second delete on a database that
+ * cannot take it back, what is left is meta with no comment, which does no harm,
+ * and never a comment with its meta gone. The comment cache is cleared by the
+ * caller, once the delete is final.
+ *
  * @param int[] $ids Comment ids.
  * @return true|WP_Error True when both deletes ran.
  */
@@ -247,13 +252,55 @@ function blueworx_comments_removal_delete( $ids ) {
 	$ids   = array_values( array_map( 'intval', $ids ) );
 	$marks = implode( ',', array_fill( 0, count( $ids ), '%d' ) );
 
-	if ( false === $wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->commentmeta} WHERE comment_id IN ({$marks})", $ids ) ) || false === $wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->comments} WHERE comment_ID IN ({$marks})", $ids ) ) ) {
+	if ( false === $wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->comments} WHERE comment_ID IN ({$marks})", $ids ) ) || false === $wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->commentmeta} WHERE comment_id IN ({$marks})", $ids ) ) ) {
 		return new WP_Error( 'not_deleted', __( 'The saved comments could not be removed from the database yet.', 'blueworx-labs-wordpress' ) );
 	}
 
-	clean_comment_cache( $ids );
+	return true;
+}
+
+/**
+ * Whether the comment tables can take a transaction back.
+ *
+ * Checking and deleting a batch as one step needs it. A table that cannot (the
+ * old MyISAM kind) holds no lock and rolls nothing back, so nothing is deleted
+ * from it. A database that does not say (SQLite) is taken as it comes.
+ *
+ * @return bool
+ */
+function blueworx_comments_removal_tables_safe() {
+	global $wpdb;
+
+	$engines = (array) $wpdb->get_col( $wpdb->prepare( 'SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN (%s, %s)', $wpdb->comments, $wpdb->commentmeta ) );
+
+	if ( '' !== $wpdb->last_error ) {
+		return true;
+	}
+
+	foreach ( $engines as $engine ) {
+		if ( 'innodb' !== strtolower( (string) $engine ) ) {
+			return false;
+		}
+	}
 
 	return true;
+}
+
+/**
+ * The database connection this request is on, or an empty string when the database does not say.
+ *
+ * A transaction belongs to one connection. If WordPress reconnects, after a
+ * connection that dropped, the locks and the half-done work are gone, and this
+ * changes.
+ *
+ * @return string
+ */
+function blueworx_comments_removal_connection() {
+	global $wpdb;
+
+	$id = $wpdb->get_var( 'SELECT CONNECTION_ID()' );
+
+	return ( '' !== $wpdb->last_error || null === $id ) ? '' : (string) $id;
 }
 
 /**
@@ -454,6 +501,41 @@ function blueworx_comments_removal_head_ok( $path ) {
 	fclose( $handle );
 
 	return $ok;
+}
+
+/**
+ * Reads the ids of the next comments from the saved file, holding one row at a time.
+ *
+ * @param resource $handle Handle from blueworx_comments_removal_open().
+ * @param int      $max    The most to read.
+ * @return int[]|false The ids; false when a row is not the shape this code writes.
+ */
+function blueworx_comments_removal_read_ids( $handle, $max ) {
+	$ids   = array();
+	$width = count( blueworx_comments_removal_columns() );
+	$taken = 0;
+
+	while ( $taken < $max ) {
+		$cells = fgetcsv( $handle, 0, ',', '"', '' );
+
+		if ( false === $cells ) {
+			break;
+		}
+
+		if ( array( null ) === $cells ) {
+			continue;
+		}
+
+		if ( count( $cells ) !== $width ) {
+			return false;
+		}
+
+		$ids[] = (int) $cells[0];
+		++$taken;
+		unset( $cells );
+	}
+
+	return $ids;
 }
 
 /**
@@ -799,24 +881,24 @@ function blueworx_comments_removal_verify_step( $record, $token, $deadline ) {
 			return new WP_Error( 'lock_lost', __( 'Another request took over the removal.', 'blueworx-labs-wordpress' ) );
 		}
 
-		$rows   = blueworx_comments_removal_read_rows( $handle, 1000 );
+		$read   = blueworx_comments_removal_read_ids( $handle, 1000 );
 		$offset = ftell( $handle );
 		$from   = (int) $record['verify_after'];
 		$ids    = array();
 		$prev   = $from;
 
 		// Each comment once, and in the order they were written.
-		foreach ( (array) $rows as $cells ) {
-			if ( (int) $cells[0] <= $prev ) {
-				$rows = false;
+		foreach ( (array) $read as $id ) {
+			if ( $id <= $prev ) {
+				$read = false;
 				break;
 			}
 
-			$prev  = (int) $cells[0];
-			$ids[] = $prev;
+			$prev  = $id;
+			$ids[] = $id;
 		}
 
-		if ( false === $rows ) {
+		if ( false === $read ) {
 			fclose( $handle );
 			return blueworx_comments_removal_not_verified( $record );
 		}
@@ -907,7 +989,8 @@ function blueworx_comments_removal_delete_batch( $rows ) {
 		return new WP_Error( 'not_deleted', __( 'The saved comments could not be removed from the database yet.', 'blueworx-labs-wordpress' ) );
 	}
 
-	$in_scope = blueworx_comments_removal_in_scope( $ids, true );
+	$connection = blueworx_comments_removal_connection();
+	$in_scope   = blueworx_comments_removal_in_scope( $ids, true );
 
 	// Locks the comments' meta too, so nothing is added to a comment that is about to go.
 	$wpdb->get_col( $wpdb->prepare( "SELECT meta_id FROM {$wpdb->commentmeta} WHERE comment_id IN ({$marks}) FOR UPDATE", $ids ) );
@@ -940,6 +1023,11 @@ function blueworx_comments_removal_delete_batch( $rows ) {
 		}
 	}
 
+	// A connection that was replaced since the comments were locked has lost the locks: nothing is deleted on it.
+	if ( blueworx_comments_removal_connection() !== $connection ) {
+		return new WP_Error( 'not_deleted', __( 'The database connection changed part way, so nothing was deleted yet.', 'blueworx-labs-wordpress' ) );
+	}
+
 	if ( $delete ) {
 		$deleted = blueworx_comments_removal_delete( $delete );
 
@@ -949,10 +1037,13 @@ function blueworx_comments_removal_delete_batch( $rows ) {
 		}
 	}
 
-	if ( false === $wpdb->query( 'COMMIT' ) ) {
+	if ( false === $wpdb->query( 'COMMIT' ) || blueworx_comments_removal_connection() !== $connection ) {
 		$wpdb->query( 'ROLLBACK' );
 		return new WP_Error( 'not_deleted', __( 'The saved comments could not be removed from the database yet.', 'blueworx-labs-wordpress' ) );
 	}
+
+	// Only now is the delete final, so only now can nothing put a comment back in the cache.
+	clean_comment_cache( $delete );
 
 	return $kept;
 }
@@ -978,6 +1069,11 @@ function blueworx_comments_removal_delete_step( $record, $token, $deadline ) {
 
 	if ( ! $handle ) {
 		return $short;
+	}
+
+	if ( ! blueworx_comments_removal_tables_safe() ) {
+		fclose( $handle );
+		return new WP_Error( 'not_safe', __( 'The comment tables of this database cannot take a change back, so no comments were deleted. Comments stay hidden.', 'blueworx-labs-wordpress' ) );
 	}
 
 	while ( true ) {
@@ -1099,6 +1195,13 @@ function blueworx_comments_removal_recount_step( $record, $token, $deadline ) {
 	}
 
 	wp_cache_delete( 'comments-0', 'counts' );
+
+	// The copy is what the notice and the download offer: it must still be the one that was checked.
+	$path = blueworx_comments_removal_path( isset( $record['file'] ) ? $record['file'] : '' );
+
+	if ( '' === $path || blueworx_comments_removal_size( $path ) !== (int) $record['bytes'] ) {
+		return new WP_Error( 'not_verified', __( 'The saved copy of the comments cannot be found, or is not whole, so the removal was not marked as finished.', 'blueworx-labs-wordpress' ) );
+	}
 
 	$record['count']    = max( 0, (int) $record['written'] - (int) $record['kept'] );
 	$record['time']     = time();
