@@ -207,3 +207,73 @@ test.describe('Locked pages', () => {
     }
   });
 });
+
+test.describe('Locked pages with Spectra blocks', () => {
+  test.skip(isPlaceholder || !ADMIN_USER || !ADMIN_PASS, 'No site credentials are set.');
+
+  const SPECTRA = (attrs) => `<!-- wp:spectra/content ${JSON.stringify(attrs)} /-->`;
+
+  test('a client can change the words of a Spectra block on a locked page, but not its colour', async ({ page, browser }) => {
+    test.setTimeout(240_000);
+    await login(page);
+    const headers = { 'X-WP-Nonce': await restNonce(page) };
+    const stamp = Date.now();
+    let pageId = 0;
+    let userId = 0;
+
+    try {
+      const created = await page.request.post('/wp-json/wp/v2/pages', {
+        headers,
+        data: {
+          title: `Locked Spectra page ${stamp}`,
+          status: 'publish',
+          content: SPECTRA({ text: 'Original words', textColor: '#111111' }),
+          meta: { _blueworx_page_lock: true },
+        },
+      });
+      expect(created.ok(), await created.text()).toBe(true);
+      pageId = (await created.json()).id;
+
+      const login = `pw-spectra-${stamp}`;
+      const password = `pw-spectra-${stamp}!Aa`;
+      const user = await page.request.post('/wp-json/wp/v2/users', {
+        headers,
+        data: { username: login, email: `${login}@example.test`, password, roles: ['editor'] },
+      });
+      expect(user.ok(), await user.text()).toBe(true);
+      userId = (await user.json()).id;
+
+      const context = await browser.newContext({ storageState: undefined });
+      const client = await context.newPage();
+      await client.emulateMedia({ reducedMotion: 'reduce' });
+      await signIn(client, login, password);
+      const clientHeaders = { 'X-WP-Nonce': await restNonce(client) };
+
+      // The words change.
+      const reworded = await client.request.post(`/wp-json/wp/v2/pages/${pageId}`, {
+        headers: clientHeaders,
+        data: { content: SPECTRA({ text: 'New words', textColor: '#111111' }) },
+      });
+      expect(reworded.ok(), await reworded.text()).toBe(true);
+
+      // The colour does not.
+      const recoloured = await client.request.post(`/wp-json/wp/v2/pages/${pageId}`, {
+        headers: clientHeaders,
+        data: { content: SPECTRA({ text: 'New words', textColor: '#ff0000' }) },
+      });
+      expect(recoloured.status()).toBe(403);
+      expect((await recoloured.json()).message).toContain('locked');
+
+      // And a second block still cannot be added.
+      const added = await client.request.post(`/wp-json/wp/v2/pages/${pageId}`, {
+        headers: clientHeaders,
+        data: { content: SPECTRA({ text: 'New words', textColor: '#111111' }) + SPECTRA({ text: 'Extra' }) },
+      });
+      expect(added.status()).toBe(403);
+      await context.close();
+    } finally {
+      if (pageId) await page.request.delete(`/wp-json/wp/v2/pages/${pageId}?force=true`, { headers });
+      if (userId) await page.request.delete(`/wp-json/wp/v2/users/${userId}?force=true&reassign=1`, { headers });
+    }
+  });
+});

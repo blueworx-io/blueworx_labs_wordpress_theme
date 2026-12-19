@@ -8,6 +8,23 @@ Versions 1.x were the BlueWorx Labs | WordPress Enhancements plugin. Their
 history is in the plugin's own repository,
 [blueworx-io/blueworx_labs_wordpress](https://github.com/blueworx-io/blueworx_labs_wordpress/blob/main/CHANGELOG.md).
 
+## [2.57.0] - 2026-12-19
+
+### Changed
+- Clients now have one way to hide a section on a locked page: WordPress's own "Hide", which says in plain words that the section stays in the editor but is not on the live page. Spectra's "Hide on desktop, tablet and mobile" options are for BlueWorx staff only; any already set stay as they are.
+
+## [2.52.0] - 2026-12-17
+
+### Changed
+- Locked pages now work with Spectra blocks. A client can change a Spectra block's words, links, images, alt text and screen-reader labels, show or hide it on desktop, tablet and phone, and add, remove or reorder the items of a plain list. They cannot change its colours, spacing, fonts or layout, and controls that would be refused are hidden.
+- On a locked page, the editor offers clients only standard WordPress blocks (not raw HTML or shortcodes), Spectra, SureForms and the site's own blocks.
+- Editing the words of a narrow Spectra section no longer makes it full width.
+- The page lock is now the shared version 1.2.2, copied exactly from the Foundation.
+- Checks now run against Foundation 1.32.1. The admin design check warns instead of blocking until the theme's own screens move to the new look (Backend styling 2).
+
+### Fixed
+- A Client Admin's change of words on a locked page is no longer lost, or allowed to strip a highlight, drawing, map or script that BlueWorx built. The same goes for Claude working as a Client Admin. Code they add themselves is still taken out.
+
 ## [2.51.0] - 2026-12-17
 
 ### Added

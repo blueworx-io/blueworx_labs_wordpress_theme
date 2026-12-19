@@ -18,6 +18,7 @@ import {
   isPlaceholder,
   ADMIN_USER,
   ADMIN_PASS,
+  LOGIN_PATH,
   login,
   cacheBust,
   setFeature,
@@ -335,5 +336,128 @@ test.describe('Spectra Blocks and the site design', () => {
 
     const after = await (await page.request.get('/wp-json/spectra-blocks/v1/global-styles/custom-vars', { headers })).json();
     expect(Object.keys(after.variables || {})).toEqual([]);
+  });
+
+  test("a client hides a section with WordPress's own switch, and an admin shows it again", async ({ page, browser }) => {
+    test.setTimeout(300_000);
+    const stamp = Date.now();
+    const SECTION = (words, settings = {}) =>
+      `<!-- wp:spectra/container ${JSON.stringify({ variationSelected: true, ...settings })} -->` +
+      `<!-- wp:spectra/content ${JSON.stringify({ text: words })} /-->` +
+      '<!-- /wp:spectra/container -->';
+    const container = (who) => who.frameLocator('iframe[name="editor-canvas"]').locator('.wp-block-spectra-container');
+    /** Switches off the welcome tour and "someone else is editing", which can appear late and cover the editor. */
+    const clearPopUps = async (who) => {
+      await who.evaluate(() => {
+        window.wp.data.dispatch('core/preferences').set('core/edit-post', 'welcomeGuide', false);
+        window.wp.data.dispatch('core/editor').updatePostLock({ isLocked: false });
+      });
+      await expect(who.getByRole('dialog')).toHaveCount(0);
+    };
+    /** Opens WordPress's "Hide" window ("Show" when it is hidden) for the first section. */
+    const openHide = async (who, hide) => {
+      await who.evaluate(() => {
+        const editor = window.wp.data.select('core/block-editor');
+        return window.wp.data.dispatch('core/block-editor').selectBlock(editor.getBlockOrder()[0]);
+      });
+      // A hidden section has no toolbar of its own on the page, so the list of sections is used for both.
+      const list = who.getByRole('treegrid', { name: /block navigation structure/i });
+      if (!(await list.count())) await who.getByRole('button', { name: 'Document Overview' }).click();
+      await list.getByRole('button', { name: /^Options/ }).first().click();
+      await who.getByRole('menuitem', { name: hide ? /^Hide/ : /^Show/ }).click();
+      return who.getByRole('dialog', { name: 'Hide block' });
+    };
+    const save = async (who) => {
+      await who.getByRole('button', { name: 'Save', exact: true }).click();
+      await expect.poll(() => who.evaluate(() => {
+        const editor = window.wp.data.select('core/editor');
+        return [editor.isSavingPost(), editor.isEditedPostDirty(), editor.didPostSaveRequestFail()].join();
+      }), { timeout: 60_000 }).toBe('false,false,false');
+    };
+
+    await login(page);
+    const headers = { 'X-WP-Nonce': await restNonce(page) };
+    let id = 0;
+    let userId = 0;
+    let context;
+    try {
+      const created = await page.request.post('/wp-json/wp/v2/pages', {
+        headers,
+        data: {
+          title: `Show and hide ${stamp}`,
+          status: 'publish',
+          content: SECTION('Summer offer words') + SECTION('Words that stay', { responsiveConditions: { hideOnMobile: true } }),
+          meta: { _blueworx_page_lock: true },
+        },
+      });
+      expect(created.ok(), await created.text()).toBe(true);
+      const post = await created.json();
+      id = post.id;
+      const raw = async () => (await (await page.request.get(`/wp-json/wp/v2/pages/${id}?context=edit`, { headers })).json()).content.raw;
+
+      const name = `pw-hide-${stamp}`;
+      const password = `${name}!Aa`;
+      const user = await page.request.post('/wp-json/wp/v2/users', {
+        headers,
+        data: { username: name, email: `${name}@example.test`, password, roles: ['editor'] },
+      });
+      expect(user.ok(), await user.text()).toBe(true);
+      userId = (await user.json()).id;
+
+      context = await browser.newContext({ storageState: undefined });
+      const client = await context.newPage();
+      await client.emulateMedia({ reducedMotion: 'reduce' });
+      await client.goto(cacheBust(LOGIN_PATH));
+      await client.fill('#user_login', name);
+      await client.fill('#user_pass', password);
+      await client.click('#wp-submit');
+      await client.waitForURL(/wp-admin/);
+
+      await client.goto(`/wp-admin/post.php?post=${id}&action=edit`);
+      await expect(container(client).first()).toBeVisible({ timeout: 60_000 });
+      await clearPopUps(client);
+
+      // Spectra's device options are not offered; WordPress's own switch is, in plain words.
+      const dialog = await openHide(client, true);
+      await expect(client.locator('.blueworx-page-lock-visibility').filter({ visible: true })).toHaveCount(0);
+      await expect(dialog).toContainText('stays here in the editor, but visitors do not see it on the live page');
+      await dialog.getByLabel('Hide on the live page').check();
+      await dialog.getByRole('button', { name: 'Apply' }).click();
+      await save(client);
+
+      // Off the live page, still in the editor's copy, and the other section untouched.
+      await page.goto(cacheBust(post.link));
+      await expect(page.locator('body')).toContainText('Words that stay');
+      await expect(page.locator('body')).not.toContainText('Summer offer words');
+      expect(await raw()).toContain('Summer offer words');
+      expect(await raw()).toContain('"hideOnMobile":true');
+
+      // A device option set any other way is refused too.
+      const clientHeaders = { 'X-WP-Nonce': await restNonce(client) };
+      const device = await client.request.post(`/wp-json/wp/v2/pages/${id}`, {
+        headers: clientHeaders,
+        data: { content: (await raw()).replace('"hideOnMobile":true', '"hideOnMobile":false') },
+      });
+      expect(device.status()).toBe(403);
+      // Out of the editor first, so the admin is not told somebody else is editing.
+      await client.goto('/wp-admin/index.php');
+      await context.close();
+      context = null;
+
+      // The admin keeps WordPress's own wording, and shows the section again.
+      await page.goto(`/wp-admin/post.php?post=${id}&action=edit`);
+      await expect(container(page).last()).toBeVisible({ timeout: 60_000 });
+      await clearPopUps(page);
+      const own = await openHide(page, false);
+      await own.getByLabel('Omit from published content').uncheck();
+      await own.getByRole('button', { name: 'Apply' }).click();
+      await save(page);
+      await page.goto(cacheBust(post.link));
+      await expect(page.locator('body')).toContainText('Summer offer words');
+    } finally {
+      if (context) await context.close();
+      if (id) await page.request.delete(`/wp-json/wp/v2/pages/${id}?force=true`, { headers });
+      if (userId) await page.request.delete(`/wp-json/wp/v2/users/${userId}?force=true&reassign=1`, { headers });
+    }
   });
 });
