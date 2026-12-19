@@ -455,9 +455,10 @@ function blueworx_lock_all_release() {
  * it, or the value is the same), the record is put back as it was when the
  * request ends, so the page can still be undone.
  *
- * @param mixed  $check    Short-circuit value; null to carry on.
- * @param int    $post_id  Page ID.
- * @param string $meta_key Meta key.
+ * @param mixed  $check      Short-circuit value; null to carry on.
+ * @param int    $post_id    Page ID.
+ * @param string $meta_key   Meta key.
+ * @param mixed  $meta_value The value being saved.
  * @return mixed Null to let the change through, false to refuse it.
  */
 function blueworx_lock_all_guard( $check, $post_id, $meta_key, $meta_value = null ) {
@@ -478,9 +479,11 @@ function blueworx_lock_all_guard( $check, $post_id, $meta_key, $meta_value = nul
 
 	// Every lock change holds the claim until it is written, so it cannot land in the middle of a run.
 	// A change made while a run is going waits a few seconds for it, so a page made meanwhile is still locked.
-	if ( ! blueworx_lock_all_acquire_waiting() ) {
-		// A page made a moment ago takes its automatic lock even while a long run goes on: no run has it on its list.
-		return blueworx_lock_all_is_new_page_lock( $id, $meta_value ) ? $check : false;
+	// A page being made takes its automatic lock even while a long run goes on, without waiting: no run has it on its list.
+	$new = blueworx_lock_all_is_new_page_lock( $id, $meta_value );
+
+	if ( ! ( $new ? blueworx_lock_all_acquire() : blueworx_lock_all_acquire_waiting() ) ) {
+		return $new ? $check : false;
 	}
 
 	// Read the record now that nobody else can change it.
@@ -517,21 +520,19 @@ function blueworx_lock_all_guard( $check, $post_id, $meta_key, $meta_value = nul
 }
 
 /**
- * Whether this is the automatic lock on a page made in the last minute: no lock setting yet and nothing in the undo record.
+ * Whether this is the page lock's own automatic lock on a page being made right now: no lock setting yet and nothing in the undo record.
  *
  * @param int   $post_id    Page ID.
  * @param mixed $meta_value The value being saved.
  * @return bool
  */
 function blueworx_lock_all_is_new_page_lock( $post_id, $meta_value ) {
-	$post = get_post( $post_id );
-
-	return $post
+	// Only while WordPress is inserting the page (where the page lock locks a new one); no run has a page that is still being made on its list.
+	return doing_action( 'wp_insert_post' )
 		&& 'delete_post_metadata' !== current_filter()
 		&& ! empty( $meta_value )
 		&& ! metadata_exists( 'post', $post_id, \Blueworx\PageLock\v1\Lock::META )
-		&& ! isset( blueworx_lock_all_undo_record()['pages'][ (int) $post_id ] )
-		&& time() - (int) strtotime( $post->post_date_gmt . ' UTC' ) < MINUTE_IN_SECONDS;
+		&& ! isset( blueworx_lock_all_undo_record()['pages'][ (int) $post_id ] );
 }
 
 /**
@@ -1250,7 +1251,9 @@ function blueworx_lock_all_handle() {
 						number_format_i18n( $failed )
 					)
 				),
-				'text'  => __( 'The pages that would not lock are still listed below. Press the button to try again.', 'blueworx-labs-wordpress' ),
+				'text'  => $skipped
+					? __( 'The pages that would not lock are still listed below, and so are any that changed while this ran and were left as they were. Press the button to try again.', 'blueworx-labs-wordpress' )
+					: __( 'The pages that would not lock are still listed below. Press the button to try again.', 'blueworx-labs-wordpress' ),
 			)
 		);
 	} else {

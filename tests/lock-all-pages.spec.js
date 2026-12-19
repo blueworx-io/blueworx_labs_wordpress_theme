@@ -308,6 +308,8 @@ add_action( 'init', function () {
       await page.goto(SCREEN);
       await page.getByRole('button', { name: 'Undo these locks' }).click();
       await expect(page.locator('.bw-notice').first()).toContainText(/back as/);
+      // The test's own run is undone: whatever fails after this, cleanup must not go looking for an Undo to press.
+      lockPressed = false;
       for (const id of blockIds) {
         const handLocked = id === ids[1];
         const read = await page.request.get(`/wp-json/wp/v2/pages/${id}?context=edit`, { headers });
@@ -320,8 +322,6 @@ add_action( 'init', function () {
       }
       await page.goto(SCREEN);
       await expect(page.getByRole('button', { name: 'Undo these locks' })).toHaveCount(0);
-      // Everything the test locked is undone: nothing is left for cleanup, which must never touch somebody else's run.
-      lockPressed = false;
     } finally {
       // Never leave a pretend run holding the claim.
       if (ids.length) await page.request.get(`/?bw_lock_probe=${stamp}&id=${ids[0]}&mode=drop`).catch(() => {});
