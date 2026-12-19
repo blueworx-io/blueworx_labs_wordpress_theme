@@ -82,7 +82,7 @@ check( 'HTML deleted and saved is no longer allowed', strpos( $guard, 'content !
 check( 'putting the editor back adds no content edit', strpos( $guard, '{ blocks: before.slice() }, { undoIgnore: true }' ) !== false, true );
 check( 'the preview runs no scripts or embedded pages', strpos( $guard, 'wp.dom.safeHTML' ) !== false && strpos( $guard, 'iframe, frame' ) !== false, true );
 check( 'Undo and Redo are watched', strpos( $guard, 'core[ pair[ 0 ] ] = function' ) !== false && strpos( $guard, 'inHistory' ) !== false, true );
-check( 'blocks the server draws still show in the preview', strpos( $guard, 'wp.blockEditor.BlockPreview' ) !== false, true );
+check( 'blocks the server draws get a plain note, not a second preview', strpos( $guard, 'blueworx-custom-html-read-only__note' ) !== false && strpos( $guard, 'wp.blockEditor.BlockPreview' ) === false && strpos( $guard, 'NOTE_TEXT' ) === false, true );
 check( 'what other people add counts as already on the page', strpos( $guard, 'allowed.set( key, count )' ) !== false, true );
 check( 'no after-the-fact undo of what the person did', strpos( $guard, 'getPostEdits().blocks' ) !== false && strpos( $guard, 'sharedEditing' ) === false, true );
 check( 'the notice text is filled in', strpos( $guard, 'NOTICE' ) === false && strpos( $guard, 'that change was undone' ) !== false, true );

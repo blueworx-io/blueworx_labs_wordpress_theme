@@ -83,6 +83,8 @@ function blueworx_editor_clients_guard_html() {
 
 	$notice = wp_json_encode( __( "Custom HTML can't be added or changed here, so that change was undone.", 'blueworx-labs-wordpress' ) );
 
+	$note = wp_json_encode( __( 'This HTML also holds blocks the site draws itself. They are not shown here.', 'blueworx-labs-wordpress' ) );
+
 	$script = <<<'JS'
 ( function () {
 	// The HTML a Custom HTML block holds: an attribute before WordPress 7.1,
@@ -128,7 +130,7 @@ function blueworx_editor_clients_guard_html() {
 				return wp.dom.safeHTML( doc.body.innerHTML );
 			}, [ block ] );
 			// Blocks inside it that are drawn by the server (Latest Posts, say) have
-			// no HTML of their own to put in the frame, so they are shown below it.
+			// no HTML of their own to show, so a plain note says they are there.
 			var dynamic = wp.element.useMemo( function () {
 				var found = [];
 				( function look( blocks ) {
@@ -153,7 +155,7 @@ function blueworx_editor_clients_guard_html() {
 			}, [ editorStyles ] );
 			return el( 'div', wp.blockEditor.useBlockProps( { className: 'blueworx-custom-html-read-only' } ),
 				el( wp.components.SandBox, { html: html, styles: styles, title: 'Custom HTML' } ),
-				dynamic.length ? el( wp.blockEditor.BlockPreview, { blocks: dynamic, viewportWidth: 1200 } ) : null );
+				dynamic.length ? el( 'p', { className: 'blueworx-custom-html-read-only__note' }, NOTE_TEXT ) : null );
 		}
 		return function ( props ) {
 			return wp.element.createElement( 'core/html' === props.name ? ReadOnlyHtml : BlockEdit, props );
@@ -280,7 +282,7 @@ function blueworx_editor_clients_guard_html() {
 }() );
 JS;
 
-	wp_add_inline_script( 'wp-blocks', str_replace( 'NOTICE', $notice, $script ) );
+	wp_add_inline_script( 'wp-blocks', str_replace( array( 'NOTICE', 'NOTE_TEXT' ), array( $notice, $note ), $script ) );
 }
 
 /**
