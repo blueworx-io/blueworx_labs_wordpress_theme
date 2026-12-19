@@ -28,6 +28,10 @@ import {
   saveEnhancements,
 } from './helpers.js';
 
+// The settings sidebar is .editor-sidebar, and .edit-post-sidebar in WordPress 6.5.
+const SIDEBAR = '.editor-sidebar, .edit-post-sidebar';
+const inSidebar = (selector) => `.editor-sidebar ${selector}, .edit-post-sidebar ${selector}`;
+
 const SETTINGS_PATH = '/wp-admin/admin.php?page=blueworx-labs-wordpress';
 
 // What the Page tab lists, in order, for a page on the test site.
@@ -88,17 +92,50 @@ async function pageTabFields(page, id) {
   // taken for the field list when opening it shows fields.
   // The sidebar is opened on the Page tab first: WordPress remembers a closed
   // sidebar, or the Block tab, from the last time the account used the editor.
-  if (!(await page.locator('.editor-sidebar').count())) {
+  if (!(await page.locator(SIDEBAR).count())) {
     await page.getByRole('button', { name: /^settings$/i }).first().click();
   }
   const pageTab = page.getByRole('tab', { name: /^(page|post)$/i });
   if (await pageTab.count()) {
     await pageTab.first().click();
   }
-  await expect(page.locator('.editor-sidebar')).toBeVisible();
+  await expect(page.locator(SIDEBAR).first()).toBeVisible();
+  // The Actions button is not always on screen (the Block tab, a plugin's
+  // sidebar, or before the Page tab has been drawn). Without it, a menu that a
+  // sidebar button has open is not taken for the Actions menu. This is checked
+  // with the Page card still closed, with the button's class taken off if it is
+  // there, and a sidebar menu opened by hand.
+  const closedSidebarMenu = await page.evaluate(async () => {
+    const button = document.querySelector('.editor-all-actions-button');
+    if (button) {
+      button.classList.remove('editor-all-actions-button');
+    }
+    const sidebar = document.querySelector('.editor-sidebar, .edit-post-sidebar') || document.querySelector('.interface-complementary-area');
+    const trigger = document.createElement('button');
+    trigger.setAttribute('aria-haspopup', 'menu');
+    trigger.setAttribute('aria-expanded', 'true');
+    trigger.setAttribute('aria-controls', 'blueworx-fake-sidebar-menu');
+    const menu = document.createElement('div');
+    menu.id = 'blueworx-fake-sidebar-menu';
+    menu.setAttribute('role', 'menu');
+    const item = document.createElement('div');
+    item.setAttribute('role', 'menuitem');
+    item.textContent = 'Order…';
+    menu.appendChild(item);
+    sidebar.appendChild(trigger);
+    sidebar.appendChild(menu);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const hidden = item.hidden;
+    trigger.remove();
+    menu.remove();
+    if (button) {
+      button.classList.add('editor-all-actions-button');
+    }
+    return hidden;
+  });
   const card = page.locator('.editor-post-card-panel').first();
-  const fieldLabel = page.locator('.editor-sidebar .dataforms-layouts-panel__field-label');
-  const rowLabel = page.locator('.editor-sidebar .editor-post-panel__row-label');
+  const fieldLabel = page.locator(inSidebar('.dataforms-layouts-panel__field-label'));
+  const rowLabel = page.locator(inSidebar('.editor-post-panel__row-label'));
   await expect(card.or(rowLabel.first()).first()).toBeVisible();
   let layout = 'rows';
   if (await card.count()) {
@@ -111,7 +148,7 @@ async function pageTabFields(page, id) {
   const labels = await page.evaluate(() =>
     [
       ...document.querySelectorAll(
-        '.editor-sidebar .dataforms-layouts-panel__field-label, .editor-sidebar legend, .editor-sidebar .editor-post-panel__row-label'
+        '.editor-sidebar .dataforms-layouts-panel__field-label, .editor-sidebar legend, .editor-sidebar .editor-post-panel__row-label, .edit-post-sidebar .dataforms-layouts-panel__field-label, .edit-post-sidebar legend, .edit-post-sidebar .editor-post-panel__row-label'
       ),
     ]
       .filter((el) => el.offsetParent !== null || el.tagName === 'LEGEND')
@@ -122,7 +159,6 @@ async function pageTabFields(page, id) {
   let actions = null;
   let scoping = null;
   let closedElsewhere = null;
-  let closedSidebarMenu = null;
   const actionsButton = page.getByRole('button', { name: 'Actions', exact: true });
   if (await actionsButton.count()) {
     // With no Actions menu open, a menu with an item called Order is left alone.
@@ -137,38 +173,6 @@ async function pageTabFields(page, id) {
       await new Promise((resolve) => setTimeout(resolve, 300));
       const hidden = item.hidden;
       menu.remove();
-      return hidden;
-    });
-    // The Actions button is not always on screen (the Block tab, a plugin's
-    // sidebar, or before the Page tab has ever been drawn). Without it, a menu
-    // that a sidebar button has open is not taken for the Actions menu. The
-    // button's class is taken off for a moment, as if it were off screen, and a
-    // sidebar menu is opened by hand.
-    closedSidebarMenu = await page.evaluate(async () => {
-      const button = document.querySelector('.editor-all-actions-button');
-      if (!button) {
-        return null;
-      }
-      button.classList.remove('editor-all-actions-button');
-      const sidebar = document.querySelector('.editor-sidebar') || document.querySelector('.interface-complementary-area');
-      const trigger = document.createElement('button');
-      trigger.setAttribute('aria-haspopup', 'menu');
-      trigger.setAttribute('aria-expanded', 'true');
-      trigger.setAttribute('aria-controls', 'blueworx-fake-sidebar-menu');
-      const menu = document.createElement('div');
-      menu.id = 'blueworx-fake-sidebar-menu';
-      menu.setAttribute('role', 'menu');
-      const item = document.createElement('div');
-      item.setAttribute('role', 'menuitem');
-      item.textContent = 'Order…';
-      menu.appendChild(item);
-      sidebar.appendChild(trigger);
-      sidebar.appendChild(menu);
-      await new Promise((resolve) => setTimeout(resolve, 300));
-      const hidden = item.hidden;
-      trigger.remove();
-      menu.remove();
-      button.classList.add('editor-all-actions-button');
       return hidden;
     });
     await actionsButton.first().click();
@@ -254,7 +258,7 @@ async function pageTabFields(page, id) {
   // WordPress 6.5 draws the Author row with no label of its own. The row is
   // put on the screen by hand, and must be hidden for a client only.
   const unlabelledAuthorRow = await page.evaluate(async () => {
-    const sidebar = document.querySelector('.editor-sidebar');
+    const sidebar = document.querySelector('.editor-sidebar, .edit-post-sidebar');
     const row = document.createElement('div');
     row.className = 'editor-post-author__panel';
     row.textContent = 'Author control';
@@ -265,9 +269,13 @@ async function pageTabFields(page, id) {
     return hidden;
   });
 
-  const text = await page.locator('.editor-sidebar').innerText();
+  // The editor's real Author control (WordPress 6.5 has no label on it), as it
+  // is on screen now, not a stand-in.
+  const authorControls = await page.locator(inSidebar('.editor-post-author__panel, .editor-post-author')).count();
 
-  return { layout, labels, actions, scoping, closedElsewhere, closedSidebarMenu, unlabelledAuthorRow, text };
+  const text = await page.locator(SIDEBAR).first().innerText();
+
+  return { layout, labels, actions, scoping, closedElsewhere, closedSidebarMenu, unlabelledAuthorRow, authorControls, text };
 }
 
 test.describe('The Page tab in the editor', () => {
@@ -368,8 +376,17 @@ test.describe('The Page tab in the editor', () => {
         const clientSees = await pageTabFields(client, pageId);
         expect(seen.filter((r) => Object.keys(r.headers).some((name) => /blueworx/i.test(name))), 'no custom header is sent').toEqual([]);
         const marked = seen.filter((r) => /blueworx_page_editor=1/.test(r.url));
-        expect(marked.length, 'the form and actions requests are marked').toBeGreaterThan(0);
         expect(marked.filter((r) => !/(view-config|entity-actions)/.test(decodeURIComponent(r.url))), 'only those two are marked').toEqual([]);
+        if (clientSees.layout === 'fields') {
+          // WordPress 6.5 to 7.0 build the tab without these two requests, so
+          // only the newer editors are expected to send them.
+          expect(marked.length, 'the form and actions requests are marked').toBeGreaterThan(0);
+          // The form WordPress sends with the page (preloaded) is spared the
+          // marker, so it is not fetched again: every form or actions request
+          // that does go out carries the marker.
+          const unmarked = seen.filter((r) => /(view-config|entity-actions)/.test(decodeURIComponent(r.url)) && !/blueworx_page_editor=1/.test(r.url));
+          expect(unmarked.map((r) => r.url), 'the preloaded form is used, and nothing else goes out unmarked').toEqual([]);
+        }
         for (const hidden of ADMIN_ALSO_SEES) {
           expect(clientSees.labels).not.toContain(hidden);
         }
@@ -397,6 +414,7 @@ test.describe('The Page tab in the editor', () => {
           }
         }
         expect(clientSees.unlabelledAuthorRow, 'the Author row with no label is hidden for a client').toBe(true);
+        expect(clientSees.authorControls, 'the real Author control is not on screen for a client').toBe(0);
       }
     } finally {
       // Every step is tried, even if an earlier one fails.
