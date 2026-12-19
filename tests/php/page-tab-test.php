@@ -81,6 +81,18 @@ check( 'the hidden fields are removed, at schema version 1', $data->removed, arr
 blueworx_page_tab_filter_actions();
 check( 'the Order action is unregistered', $GLOBALS['unregistered'], array( array( 'postType', 'page', array( 'order-pages' ) ) ) );
 
+echo "\nThe preloaded answers\n";
+$paths = array( '/wp/v2/types', '/wp/v2/view-config?kind=postType&name=page&_fields=form', array( '/wp/v2/pages', 'OPTIONS' ), '/wp/v2/entity-actions?kind=postType&name=page' );
+check(
+	'a client gets a marked copy of the form and actions paths',
+	blueworx_page_tab_preload_paths( $paths ),
+	array_merge( $paths, array( '/wp/v2/view-config?kind=postType&name=page&_fields=form&blueworx_page_editor=1', '/wp/v2/entity-actions?kind=postType&name=page&blueworx_page_editor=1' ) )
+);
+check( 'a path with no query gets the marker started', blueworx_page_tab_preload_paths( array( '/wp/v2/entity-actions' ) ), array( '/wp/v2/entity-actions', '/wp/v2/entity-actions?blueworx_page_editor=1' ) );
+$GLOBALS['can_manage'] = true;
+check( 'an administrator gets the paths as they are', blueworx_page_tab_preload_paths( $paths ), $paths );
+$GLOBALS['can_manage'] = false;
+
 echo "\nA client in the Site Editor\n";
 // The Site Editor's script never adds the header, and a referrer is not used.
 unset( $_GET['blueworx_page_editor'] );

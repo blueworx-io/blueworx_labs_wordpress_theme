@@ -95,18 +95,19 @@ async function pageTabFields(page, id) {
   if (!(await page.locator(SIDEBAR).count())) {
     await page.getByRole('button', { name: /^settings$/i }).first().click();
   }
-  const pageTab = page.getByRole('tab', { name: /^(page|post)$/i });
-  if (await pageTab.count()) {
-    await pageTab.first().click();
-  }
   await expect(page.locator(SIDEBAR).first()).toBeVisible();
   // The Actions button is not always on screen (the Block tab, a plugin's
-  // sidebar, or before the Page tab has been drawn). Without it, a menu that a
-  // sidebar button has open is not taken for the Actions menu. This is checked
-  // with the Page card still closed, with the button's class taken off if it is
-  // there, and a sidebar menu opened by hand.
+  // sidebar). Without it, a menu that a sidebar button has open is not taken
+  // for the Actions menu. This is checked on the Block tab, before the Page tab
+  // has drawn the button for the first time, with a sidebar menu opened by hand.
+  const blockTab = page.getByRole('tab', { name: /^block$/i });
+  const onBlockTab = (await blockTab.count()) > 0;
+  if (onBlockTab) {
+    await blockTab.first().click();
+  }
   const closedSidebarMenu = await page.evaluate(async () => {
     const button = document.querySelector('.editor-all-actions-button');
+    const buttonPresent = !!button;
     if (button) {
       button.classList.remove('editor-all-actions-button');
     }
@@ -131,8 +132,13 @@ async function pageTabFields(page, id) {
     if (button) {
       button.classList.add('editor-all-actions-button');
     }
-    return hidden;
+    return { hidden, buttonPresent };
   });
+  const pageTab = page.getByRole('tab', { name: /^(page|post)$/i });
+  if (await pageTab.count()) {
+    await pageTab.first().click();
+  }
+  await expect(page.locator(SIDEBAR).first()).toBeVisible();
   const card = page.locator('.editor-post-card-panel').first();
   const fieldLabel = page.locator(inSidebar('.dataforms-layouts-panel__field-label'));
   const rowLabel = page.locator(inSidebar('.editor-post-panel__row-label'));
@@ -271,11 +277,14 @@ async function pageTabFields(page, id) {
 
   // The editor's real Author control (WordPress 6.5 has no label on it), as it
   // is on screen now, not a stand-in.
-  const authorControls = await page.locator(inSidebar('.editor-post-author__panel, .editor-post-author')).count();
+  // Only controls that can be seen count: a control the theme hides is not one.
+  const authorControls = await page.evaluate(
+    () => [...document.querySelectorAll('.editor-sidebar .editor-post-author__panel, .editor-sidebar .editor-post-author, .edit-post-sidebar .editor-post-author__panel, .edit-post-sidebar .editor-post-author')].filter((el) => el.offsetParent !== null).length
+  );
 
   const text = await page.locator(SIDEBAR).first().innerText();
 
-  return { layout, labels, actions, scoping, closedElsewhere, closedSidebarMenu, unlabelledAuthorRow, authorControls, text };
+  return { layout, labels, actions, scoping, closedElsewhere, closedSidebarMenu, onBlockTab, unlabelledAuthorRow, authorControls, text };
 }
 
 test.describe('The Page tab in the editor', () => {
@@ -380,12 +389,14 @@ test.describe('The Page tab in the editor', () => {
         if (clientSees.layout === 'fields') {
           // WordPress 6.5 to 7.0 build the tab without these two requests, so
           // only the newer editors are expected to send them.
-          expect(marked.length, 'the form and actions requests are marked').toBeGreaterThan(0);
-          // The form WordPress sends with the page (preloaded) is spared the
-          // marker, so it is not fetched again: every form or actions request
-          // that does go out carries the marker.
+          // The page's own form and actions are preloaded with the marker (no
+          // request goes out for them). A request made now is marked.
+          const asked = client.waitForRequest((request) => /view-config/.test(request.url()));
+          await client.evaluate(() => window.wp.apiFetch({ path: '/wp/v2/view-config?kind=postType&name=page&_fields=form&_blueworx_check=1' }));
+          expect((await asked).url(), 'a form request made by the editor is marked').toMatch(/blueworx_page_editor=1/);
+          // Every form or actions request that does go out carries the marker.
           const unmarked = seen.filter((r) => /(view-config|entity-actions)/.test(decodeURIComponent(r.url)) && !/blueworx_page_editor=1/.test(r.url));
-          expect(unmarked.map((r) => r.url), 'the preloaded form is used, and nothing else goes out unmarked').toEqual([]);
+          expect(unmarked.map((r) => r.url), 'nothing goes out unmarked').toEqual([]);
         }
         for (const hidden of ADMIN_ALSO_SEES) {
           expect(clientSees.labels).not.toContain(hidden);
@@ -408,10 +419,13 @@ test.describe('The Page tab in the editor', () => {
           expect(clientSees.actions.length).toBeGreaterThan(0);
           expect(clientSees.actions).not.toContain('Order');
           expect(clientSees.closedElsewhere, 'Order is left alone in a menu while the Actions menu is closed').toBe(false);
-          expect(clientSees.closedSidebarMenu, 'Order is left alone in a sidebar menu while the Actions button is off screen').not.toBe(true);
           if (clientSees.layout === 'fields') {
             expect(clientSees.scoping, 'Order is hidden in the page menu only').toEqual({ found: true, elsewhere: false, inActions: true });
           }
+        }
+        expect(clientSees.closedSidebarMenu.hidden, 'Order is left alone in a sidebar menu while the Actions button is off screen').toBe(false);
+        if (clientSees.onBlockTab) {
+          expect(clientSees.closedSidebarMenu.buttonPresent, 'the Actions button had not been drawn yet').toBe(false);
         }
         expect(clientSees.unlabelledAuthorRow, 'the Author row with no label is hidden for a client').toBe(true);
         expect(clientSees.authorControls, 'the real Author control is not on screen for a client').toBe(0);

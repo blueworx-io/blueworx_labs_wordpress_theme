@@ -21,26 +21,12 @@
 	// on the two endpoints that build the tab (the form and the actions): a
 	// custom header would be refused by WordPress when the admin and the REST
 	// API are on different domains, and would break loading and saving pages.
-	// The one request WordPress sends with the page itself (the preloaded form) is
-	// not marked the first time: a different address would miss the preloaded
-	// answer, which the server has already tidied for this person, and fetch it
-	// again. Every later request is marked.
+	// Every request for the form or the actions is marked. The answers WordPress
+	// sends with the page are preloaded under the marked address too (see
+	// blueworx_page_tab_preload_paths), so they are not fetched again.
 	if ( wp.apiFetch && wp.apiFetch.use && config.arg ) {
-		var preloadSpared = false;
-
-		var isPreloadedForm = function ( path ) {
-			var parts = path.split( '?' );
-
-			return parts[ 0 ] === '/wp/v2/view-config' && parts.length === 2 && parts[ 1 ].split( '&' ).sort().join( '&' ) === '_fields=form&kind=postType&name=page';
-		};
-
 		wp.apiFetch.use( function ( options, next ) {
 			var path = options.path;
-
-			if ( typeof path === 'string' && ! preloadSpared && ( ! options.method || options.method === 'GET' ) && isPreloadedForm( path ) ) {
-				preloadSpared = true;
-				return next( options );
-			}
 
 			if ( typeof path === 'string' && /^\/wp\/v2\/(view-config|entity-actions)(\?|$)/.test( path ) && path.indexOf( config.arg + '=' ) === -1 ) {
 				path += ( path.indexOf( '?' ) === -1 ? '?' : '&' ) + encodeURIComponent( config.arg ) + '=1';

@@ -204,6 +204,32 @@ function blueworx_page_tab_filter_actions() {
 add_action( 'wp_entity_actions_api_init', 'blueworx_page_tab_filter_actions', 20 );
 
 /**
+ * Preloads the page form and the page actions under the marked address too.
+ *
+ * WordPress sends the answers with the page (a preload) under the plain
+ * address. The script marks its requests, which is a different address, so
+ * without this the editor would fetch the answers again. Only for the people
+ * who get the tidy tab, and only in the page editor.
+ *
+ * @param array $paths The paths WordPress preloads.
+ * @return array The paths, with a marked copy of the form and actions ones.
+ */
+function blueworx_page_tab_preload_paths( $paths ) {
+	if ( ! is_array( $paths ) || ! blueworx_page_tab_applies() || ! blueworx_page_tab_in_page_editor() ) {
+		return $paths;
+	}
+
+	foreach ( $paths as $path ) {
+		if ( is_string( $path ) && preg_match( '#^/wp/v2/(view-config|entity-actions)(\?|$)#', $path ) ) {
+			$paths[] = $path . ( false === strpos( $path, '?' ) ? '?' : '&' ) . blueworx_page_tab_request_arg() . '=1';
+		}
+	}
+
+	return $paths;
+}
+add_filter( 'block_editor_rest_api_preload_paths', 'blueworx_page_tab_preload_paths', 20 );
+
+/**
  * Loads the script that removes the hidden panels, on the page editor only.
  *
  * @return void
