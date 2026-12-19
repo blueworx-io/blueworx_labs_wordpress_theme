@@ -6,7 +6,7 @@
  * that still has comments and has never had them removed, and a way to read
  * back what the removal did.
  *
- * Usage: php comments-state.php /absolute/path/to/wp-load.php <command>
+ * Usage: php comments-state.php /absolute/path/to/wp-load.php <command> [post id]
  *
  * Commands:
  *   seed         switches "Comments disabled" on, forgets the one-time removal,
@@ -16,9 +16,14 @@
  *   state        prints "<comments on posts>|<count recorded>|<saved files>"
  *   post-id      prints the id of the first post (seed makes one if there is none)
  *   file         prints the saved file's name, or nothing
+ *   make-post    makes a published post whose own setting is comments open and
+ *                pings closed, and prints its id
+ *   rename-post  <id> saves the post under a new title, the way any save does, and
+ *                prints its comment and ping setting afterwards
+ *   post-status  <id> prints the post's comment and ping setting
  *   new-page     makes a page with no comment setting and prints its status
- *   clean        puts the site back: no record, no saved file, the comments set
- *                aside by seed returned
+ *   clean        puts the site back: no record, no saved file, the posts made by
+ *                make-post gone, the comments set aside by seed returned
  *
  * @package BlueWorxLabsTests
  */
@@ -195,6 +200,42 @@ switch ( $command ) {
 		echo is_array( $record ) ? $record['file'] : '', "\n";
 		break;
 
+	case 'make-post':
+		$id = wp_insert_post(
+			array(
+				'post_title'  => 'Comment setting fixture',
+				'post_status' => 'publish',
+			)
+		);
+		// Written straight in: a post that was made before comments went off has its own setting, and a new one is made closed.
+		$wpdb->update(
+			$wpdb->posts,
+			array(
+				'comment_status' => 'open',
+				'ping_status'    => 'closed',
+			),
+			array( 'ID' => $id )
+		);
+		clean_post_cache( $id );
+		update_option( 'bw_fixture_posts', array_merge( (array) get_option( 'bw_fixture_posts', array() ), array( (int) $id ) ), false );
+		echo $id, "
+";
+		break;
+
+	case 'rename-post':
+		wp_update_post(
+			array(
+				'ID'         => (int) ( isset( $argv[3] ) ? $argv[3] : 0 ),
+				'post_title' => 'Renamed by a save',
+			)
+		);
+		// Falls through to print the setting.
+	case 'post-status':
+		$saved = get_post( (int) ( isset( $argv[3] ) ? $argv[3] : 0 ) );
+		echo $saved ? $saved->comment_status . '|' . $saved->ping_status : 'none', "
+";
+		break;
+
 	case 'new-page':
 		$id = wp_insert_post(
 			array(
@@ -209,6 +250,10 @@ switch ( $command ) {
 
 	case 'clean':
 		bw_fixture_delete_own();
+		foreach ( (array) get_option( 'bw_fixture_posts', array() ) as $post_id ) {
+			wp_delete_post( (int) $post_id, true );
+		}
+		delete_option( 'bw_fixture_posts' );
 		delete_option( 'blueworx_comments_removed' );
 		delete_transient( 'blueworx_comments_removal_error' );
 		bw_fixture_remove_dir( $dir );

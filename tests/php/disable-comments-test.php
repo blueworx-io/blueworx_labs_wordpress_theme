@@ -141,6 +141,39 @@ $quick_product = blueworx_disable_comments_close_on_save(
 	array( 'ID' => 45 )
 );
 check( 'and so does a product', array( $quick_product['comment_status'], $quick_product['ping_status'] ), array( 'open', 'closed' ) );
+$quick_space = blueworx_disable_comments_close_on_save(
+	array(
+		'post_type'      => 'portal',
+		'comment_status' => 'closed',
+		'ping_status'    => 'closed',
+	),
+	array( 'ID' => 46 )
+);
+check( 'Quick Edit on a SureDash space saves what was chosen there', array( $quick_space['comment_status'], $quick_space['ping_status'] ), array( 'closed', 'closed' ) );
+$GLOBALS['filters']['blueworx_comments_allowed_post_types'] = static function ( $types ) {
+	return array_merge( $types, array( 'event' ) );
+};
+$quick_event = blueworx_disable_comments_close_on_save(
+	array(
+		'post_type'      => 'event',
+		'comment_status' => 'closed',
+		'ping_status'    => 'closed',
+	),
+	array( 'ID' => 47 )
+);
+check( 'and so does a post type a plugin named as left alone', array( $quick_event['comment_status'], $quick_event['ping_status'] ), array( 'closed', 'closed' ) );
+unset( $GLOBALS['filters']['blueworx_comments_allowed_post_types'] );
+unset( $_REQUEST['action'] );
+$_REQUEST['action'] = 'editpost';
+$plain_save           = blueworx_disable_comments_close_on_save(
+	array(
+		'post_type'      => 'page',
+		'comment_status' => 'open',
+		'ping_status'    => 'open',
+	),
+	array( 'ID' => 48 )
+);
+check( 'saving a page in the editor does not rewrite its setting', array( $plain_save['comment_status'], $plain_save['ping_status'] ), array( 'open', 'open' ) );
 unset( $_REQUEST['action'] );
 $kept = blueworx_disable_comments_close_on_save(
 	array(
@@ -150,14 +183,6 @@ $kept = blueworx_disable_comments_close_on_save(
 	)
 );
 check( 'a SureDash post keeps its own setting', array( $kept['comment_status'], $kept['ping_status'] ), array( 'open', 'closed' ) );
-$product = blueworx_disable_comments_close_on_save(
-	array(
-		'post_type'      => 'product',
-		'comment_status' => 'open',
-		'ping_status'    => 'closed',
-	)
-);
-check( 'a shop product keeps its own review setting', array( $product['comment_status'], $product['ping_status'] ), array( 'open', 'closed' ) );
 $product = blueworx_disable_comments_close_on_save(
 	array(
 		'post_type'      => 'product',

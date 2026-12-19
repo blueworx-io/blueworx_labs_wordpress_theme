@@ -221,7 +221,8 @@ if ( blueworx_feature_enabled( 'comments' ) ) {
  * exists is left as it is, so a deliberate change made to it by a plugin or the
  * REST API stands. The one exception is Quick Edit, which has no comment fields
  * to send while this is on and would save every post it touches as closed: it
- * gets the post's stored setting back.
+ * gets the post's stored setting back. The post types left alone are not touched
+ * at all: they keep their comment fields, and what is chosen there is saved.
  *
  * @param array $data    Post data about to be saved.
  * @param array $postarr The post as it was given, with its ID when it already exists.
@@ -231,6 +232,11 @@ function blueworx_disable_comments_close_on_save( $data, $postarr = array() ) {
 	$type = isset( $data['post_type'] ) ? (string) $data['post_type'] : '';
 
 	if ( ! empty( $postarr['ID'] ) ) {
+		// The post types left alone keep their Discussion fields in Quick Edit, so what was chosen there is theirs to keep.
+		if ( in_array( $type, blueworx_comments_allowed_post_types(), true ) ) {
+			return $data;
+		}
+
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only reads which screen is saving; the save itself is checked by WordPress.
 		$quick_edit = isset( $_REQUEST['action'] ) && 'inline-save' === $_REQUEST['action'];
 		$stored     = $quick_edit ? get_post( (int) $postarr['ID'] ) : null;

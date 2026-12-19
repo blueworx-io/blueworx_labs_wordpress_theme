@@ -18,12 +18,13 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
  * Runs tests/fixtures/comments-state.php against the local harness.
  *
  * @param {string} command Fixture command.
+ * @param {...(string|number)} args Extra values for the command, such as a post id.
  * @return {string} Fixture stdout.
  */
-function commentsState(command) {
+function commentsState(command, ...args) {
   const fixture = path.join(__dirname, 'fixtures', 'comments-state.php');
   const wpLoad = path.join(__dirname, '..', '.wp-test', 'wp', 'wp-load.php');
-  return execFileSync('php', [fixture, wpLoad, command], { encoding: 'utf8' }).trim();
+  return execFileSync('php', [fixture, wpLoad, command, ...args.map(String)], { encoding: 'utf8' }).trim();
 }
 
 test.describe('Comments are off, and old ones are removed once', () => {
@@ -111,6 +112,34 @@ test.describe('Comments are off, and old ones are removed once', () => {
     expect(post.status()).toBe(403);
     expect((await post.json()).code).toBe('rest_comment_closed');
     expect(commentsState('state')).toBe('2|none|0');
+  });
+
+  test('saving a post does not change its own comment setting', async () => {
+    const id = commentsState('make-post');
+    expect(commentsState('post-status', id)).toBe('open|closed');
+    // A save that only changes the title goes through WordPress's own save.
+    expect(commentsState('rename-post', id)).toBe('open|closed');
+  });
+
+  test('Quick Edit does not change a post\'s own comment setting', async ({ page }) => {
+    const id = commentsState('make-post');
+    expect(commentsState('post-status', id)).toBe('open|closed');
+
+    await login(page);
+    await page.goto('/wp-admin/edit.php');
+    const row = page.locator('#post-' + id);
+    await row.hover();
+    await row.getByRole('button', { name: /Quick\s*Edit/i }).click();
+    const editor = page.locator('#edit-' + id);
+    await editor.locator('input[name="post_title"]').fill('Quick Edited');
+    // The saved row comes back through the same request that saves it.
+    await Promise.all([
+      page.waitForResponse((r) => r.url().includes('admin-ajax.php') && r.request().postData()?.includes('inline-save')),
+      editor.getByRole('button', { name: 'Update' }).click(),
+    ]);
+    await expect(page.locator('#post-' + id + ' .row-title')).toContainText('Quick Edited');
+
+    expect(commentsState('post-status', id)).toBe('open|closed');
   });
 
   test('comments are gone from the menu, Settings and new pages', async ({ page }) => {
