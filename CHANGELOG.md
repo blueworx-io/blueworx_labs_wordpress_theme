@@ -8,10 +8,26 @@ Versions 1.x were the BlueWorx Labs | WordPress Enhancements plugin. Their
 history is in the plugin's own repository,
 [blueworx-io/blueworx_labs_wordpress](https://github.com/blueworx-io/blueworx_labs_wordpress/blob/main/CHANGELOG.md).
 
-## [2.54.0] - 2026-12-19
+## [2.52.0] - 2026-12-19
 
 ### Changed
-- Client logins no longer get the code editor or the Custom HTML block in the page and post editor, on every page and post, blog posts included. A Custom HTML block already on a page stays and shows as it looks (with a plain note where it holds blocks the site draws itself); clients cannot add, copy or change one, but can still move or delete it. Administrators keep both.
+- Client logins no longer get the code editor or the Custom HTML block in the page and post editor, on every page and post, blog posts included. A Custom HTML block already on a page stays and shows as it looks (with a plain note where it holds blocks the site draws itself); clients cannot add, copy or change one, but can still move or delete it. Administrators keep both. A Client Admin is covered too, because the rule goes by BlueWorx staff rather than by "can manage options".
+
+## [2.51.0] - 2026-12-17
+
+### Added
+- A "Client Admin" role for clients. BlueWorx staff keep the normal Administrator role, unchanged. A Client Admin can edit pages (the page lock still holds), posts and media, add and edit users with the roles below Administrator (not Editor, who can post raw HTML, and not BlueWorx's support and external-viewer roles), change menus, change the site title, tagline, reading and discussion settings (the same limit holds for the REST API, and the admin email stays with BlueWorx), use SureRank, SureCart, SureForms and Spectra popups, use Tracking codes, Translation, Email logs and the Google speed check, and connect Claude. A Client Admin cannot install, switch on, update or delete plugins and themes, edit their files, use the code view, the Custom HTML block or unfiltered HTML, change Spectra's global settings or the theme's own settings (Design, SEO, Cache and the rest), see Support access or Plugin check, use Tools, or change permalinks.
+- Claude works with the rights of the Client Admin who connected it, so it is refused everything above too. Deleting through Claude stays with Administrators, and every change is still in the Claude changelog.
+- Staff switch a user between Administrator and Client Admin from the Users list ("Make Client Admin" and "Make Administrator" under the name), or with `wp blueworx-client-admin set <user> <administrator|client-admin>`. Nobody is changed automatically.
+
+### Changed
+- The theme's own screens, other than the four above and Connect Claude, now ask for BlueWorx staff instead of "can manage options". For an Administrator nothing changes.
+- Merging two accounts now needs the right to edit both and delete the one that goes.
+
+## [2.50.1] - 2026-12-17
+
+### Added
+- A plan for automatic SEO on every page with SureRank (docs/superpowers/plans/2026-12-14-automatic-seo-surerank.md): what SureRank does by itself, what the theme sets by default, what the Claude connection needs to write a page's SEO title and description, how it is tested, ten build cards with hours, and the questions for Luke. Plan only: nothing on the site changes.
 
 ## [2.50.0] - 2026-12-15
 

@@ -1022,6 +1022,12 @@ function blueworx_mcp_tool_update_content( $args ) {
  * @return array|WP_Error Result.
  */
 function blueworx_mcp_tool_trash_content( $args ) {
+	$refused = blueworx_mcp_delete_refusal();
+
+	if ( $refused ) {
+		return $refused;
+	}
+
 	$type = blueworx_mcp_resolve_type( $args );
 
 	if ( is_wp_error( $type ) ) {

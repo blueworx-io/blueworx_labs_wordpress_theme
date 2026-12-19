@@ -19,7 +19,7 @@ function blueworx_register_settings_page() {
 	add_menu_page(
 		esc_html__( 'Enhancements', 'blueworx-labs-wordpress' ),
 		esc_html__( 'BlueWorx', 'blueworx-labs-wordpress' ),
-		'manage_options',
+		blueworx_staff_capability(),
 		'blueworx-labs-wordpress',
 		'blueworx_render_enhancements_page',
 		'dashicons-schedule',
@@ -30,7 +30,7 @@ function blueworx_register_settings_page() {
 		'blueworx-labs-wordpress',
 		esc_html__( 'Enhancements', 'blueworx-labs-wordpress' ),
 		esc_html__( 'Enhancements', 'blueworx-labs-wordpress' ),
-		'manage_options',
+		blueworx_staff_capability(),
 		'blueworx-labs-wordpress',
 		'blueworx_render_enhancements_page'
 	);
@@ -42,7 +42,7 @@ function blueworx_register_settings_page() {
 			'blueworx-labs-wordpress',
 			esc_html__( 'Edit Menu', 'blueworx-labs-wordpress' ),
 			esc_html__( 'Edit Menu', 'blueworx-labs-wordpress' ),
-			'manage_options',
+			blueworx_staff_capability(),
 			'blueworx-edit-menu',
 			'blueworx_render_edit_menu_page'
 		);
@@ -55,7 +55,7 @@ function blueworx_register_settings_page() {
 		blueworx_feature_enabled( 'cookie_consent' ) ? 'blueworx-labs-wordpress' : null,
 		esc_html__( 'Cookie consent', 'blueworx-labs-wordpress' ),
 		esc_html__( 'Cookie consent', 'blueworx-labs-wordpress' ),
-		'manage_options',
+		blueworx_staff_capability(),
 		'blueworx-consent',
 		'blueworx_render_consent_page'
 	);
@@ -66,7 +66,7 @@ function blueworx_register_settings_page() {
 		blueworx_feature_enabled( 'klaviyo' ) ? 'blueworx-labs-wordpress' : null,
 		esc_html__( 'Klaviyo', 'blueworx-labs-wordpress' ),
 		esc_html__( 'Klaviyo', 'blueworx-labs-wordpress' ),
-		'manage_options',
+		blueworx_staff_capability(),
 		'blueworx-klaviyo',
 		'blueworx_render_klaviyo_page'
 	);
@@ -76,7 +76,7 @@ function blueworx_register_settings_page() {
 		blueworx_feature_enabled( 'klaviyo' ) ? 'blueworx-labs-wordpress' : null,
 		esc_html__( 'Klaviyo log', 'blueworx-labs-wordpress' ),
 		esc_html__( 'Klaviyo log', 'blueworx-labs-wordpress' ),
-		'manage_options',
+		blueworx_staff_capability(),
 		'blueworx-klaviyo-log',
 		'blueworx_render_klaviyo_log_page'
 	);
@@ -85,7 +85,7 @@ function blueworx_register_settings_page() {
 		'blueworx-labs-wordpress',
 		esc_html__( 'Plugin check', 'blueworx-labs-wordpress' ),
 		esc_html__( 'Plugin check', 'blueworx-labs-wordpress' ),
-		'manage_options',
+		blueworx_staff_capability(),
 		'blueworx-plugin-check',
 		'blueworx_render_plugin_check_page'
 	);
@@ -122,7 +122,7 @@ function blueworx_register_settings_page() {
 		blueworx_feature_enabled( 'sso' ) ? 'blueworx-labs-wordpress' : null,
 		esc_html__( 'Single sign-on', 'blueworx-labs-wordpress' ),
 		esc_html__( 'Single sign-on', 'blueworx-labs-wordpress' ),
-		'manage_options',
+		blueworx_staff_capability(),
 		'blueworx-sso',
 		'blueworx_render_sso_page'
 	);
@@ -135,7 +135,7 @@ function blueworx_register_settings_page() {
 		blueworx_feature_enabled( 'sso' ) ? 'blueworx-labs-wordpress' : null,
 		esc_html__( 'SSO Logs', 'blueworx-labs-wordpress' ),
 		esc_html__( 'SSO Logs', 'blueworx-labs-wordpress' ),
-		'manage_options',
+		blueworx_staff_capability(),
 		'blueworx-sso-logs',
 		'blueworx_render_sso_logs_page'
 	);
@@ -144,7 +144,7 @@ function blueworx_register_settings_page() {
 		'blueworx-labs-wordpress',
 		esc_html__( 'Embedded controls', 'blueworx-labs-wordpress' ),
 		esc_html__( 'Embedded controls', 'blueworx-labs-wordpress' ),
-		'manage_options',
+		blueworx_staff_capability(),
 		'blueworx-embedded',
 		'blueworx_render_embedded_page'
 	);
@@ -153,7 +153,7 @@ function blueworx_register_settings_page() {
 		'blueworx-labs-wordpress',
 		esc_html__( 'System additions', 'blueworx-labs-wordpress' ),
 		esc_html__( 'System additions', 'blueworx-labs-wordpress' ),
-		'manage_options',
+		blueworx_staff_capability(),
 		'blueworx-additions',
 		'blueworx_render_additions_page'
 	);
@@ -168,7 +168,7 @@ add_action( 'admin_menu', 'blueworx_register_settings_page' );
 function blueworx_save_edit_menu_page() {
 	blueworx_require_post_request();
 
-	if ( ! current_user_can( 'manage_options' ) ) {
+	if ( ! current_user_can( blueworx_staff_capability() ) ) {
 		wp_die( esc_html__( 'You do not have sufficient permissions to perform this action.', 'blueworx-labs-wordpress' ) );
 	}
 
@@ -224,7 +224,7 @@ if ( blueworx_feature_enabled( 'menu_editor' ) ) {
  * @return void
  */
 function blueworx_reset_edit_menu_page() {
-	if ( ! current_user_can( 'manage_options' ) ) {
+	if ( ! current_user_can( blueworx_staff_capability() ) ) {
 		wp_die( esc_html__( 'You do not have sufficient permissions to perform this action.', 'blueworx-labs-wordpress' ) );
 	}
 
@@ -310,7 +310,7 @@ function blueworx_feature_settings_refresh_cache() {
 function blueworx_save_feature_settings() {
 	blueworx_require_post_request();
 
-	if ( ! current_user_can( 'manage_options' ) ) {
+	if ( ! current_user_can( blueworx_staff_capability() ) ) {
 		wp_die( esc_html__( 'You do not have sufficient permissions to perform this action.', 'blueworx-labs-wordpress' ) );
 	}
 
@@ -544,7 +544,7 @@ function blueworx_save_revisions_settings() {
  * @return void
  */
 function blueworx_render_enhancements_page() {
-	if ( ! current_user_can( 'manage_options' ) ) {
+	if ( ! current_user_can( blueworx_staff_capability() ) ) {
 		wp_die( esc_html__( 'You do not have sufficient permissions to access this page.', 'blueworx-labs-wordpress' ) );
 	}
 
@@ -600,7 +600,7 @@ function blueworx_render_enhancements_page() {
 						count( $features )
 					),
 					'actions'    => $header_actions,
-					'capability' => 'manage_options',
+					'capability' => blueworx_staff_capability(),
 				)
 			)
 		),
@@ -1474,7 +1474,7 @@ function blueworx_get_feature_detail_html( $key ) {
  * @return void
  */
 function blueworx_render_cache_page() {
-	if ( ! current_user_can( 'manage_options' ) ) {
+	if ( ! current_user_can( blueworx_staff_capability() ) ) {
 		wp_die( esc_html__( 'You do not have sufficient permissions to access this page.', 'blueworx-labs-wordpress' ) );
 	}
 
@@ -1491,7 +1491,7 @@ function blueworx_render_cache_page() {
 				array(
 					'title'      => __( 'Cache', 'blueworx-labs-wordpress' ),
 					'lede'       => __( 'Refresh the cache by hand when something looks stale on the front of the site.', 'blueworx-labs-wordpress' ),
-					'capability' => 'manage_options',
+					'capability' => blueworx_staff_capability(),
 				)
 			)
 		)
@@ -1599,7 +1599,7 @@ function blueworx_render_cache_page() {
  * @return void
  */
 function blueworx_render_edit_menu_page() {
-	if ( ! current_user_can( 'manage_options' ) ) {
+	if ( ! current_user_can( blueworx_staff_capability() ) ) {
 		wp_die( esc_html__( 'You do not have sufficient permissions to access this page.', 'blueworx-labs-wordpress' ) );
 	}
 
@@ -1657,7 +1657,7 @@ function blueworx_render_edit_menu_page() {
 				array(
 					'title'      => __( 'Edit Menu', 'blueworx-labs-wordpress' ),
 					'lede'       => __( 'Drag an item into another group to move it, or use the arrows. Anything left in Hidden stays out of the sidebar.', 'blueworx-labs-wordpress' ),
-					'capability' => 'manage_options',
+					'capability' => blueworx_staff_capability(),
 					'actions'    => blueworx_ds_button(
 						array(
 							'label' => __( 'Reset to WordPress order', 'blueworx-labs-wordpress' ),

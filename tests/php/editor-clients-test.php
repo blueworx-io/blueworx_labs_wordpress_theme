@@ -18,8 +18,22 @@ $GLOBALS['admin']   = false;
 $GLOBALS['filters'] = array();
 $GLOBALS['inline']  = array();
 
+function blueworx_staff_capability() {
+	return 'blueworx_manage_site';
+}
 function current_user_can( $cap ) {
-	return $GLOBALS['admin'] && 'manage_options' === $cap;
+	if ( ! empty( $GLOBALS['client_admin'] ) ) {
+		return 'manage_options' === $cap;
+	}
+	return $GLOBALS['admin'] && blueworx_staff_capability() === $cap;
+}
+// A stand-in for core's: the block's name, its attributes, its HTML and its inner blocks.
+function serialize_block( $block ) {
+	$out = '<!-- ' . $block['blockName'] . ' ' . wp_json_encode( $block['attrs'] ?? array() ) . ' -->' . $block['innerHTML'];
+	foreach ( $block['innerBlocks'] ?? array() as $inner ) {
+		$out .= serialize_block( $inner );
+	}
+	return $out;
 }
 function wp_add_inline_script( $handle, $script ) {
 	$GLOBALS['inline'][] = array( $handle, $script );
@@ -72,9 +86,12 @@ check( 'the list is left alone, so browser-only blocks stay', apply_test_filter(
 check( 'the browser guard is added once, to the blocks script', count( $GLOBALS['inline'] ), 1 );
 $guard = $GLOBALS['inline'][0][1];
 check( 'it hides only Custom HTML', strpos( $guard, "'core/html' !== name" ) !== false && 'wp-blocks' === $GLOBALS['inline'][0][0], true );
-check( 'existing Custom HTML shows with nothing to edit', strpos( $guard, "'editor.BlockEdit'" ) !== false && strpos( $guard, 'SandBox' ) !== false, true );
+check( 'existing Custom HTML shows with nothing to edit', strpos( $guard, "'editor.BlockEdit'" ) !== false && strpos( $guard, "el( 'iframe'" ) !== false, true );
 check( 'new Custom HTML is undone without a step in Undo', strpos( $guard, 'undoIgnore: true' ) !== false, true );
 check( 'a Custom HTML block is counted whatever its text', strpos( $guard, 'new Map()' ) !== false && strpos( $guard, 'tally( edits.blocks, {} )' ) === false, true );
+check( 'the preview frame is allowed no scripts', strpos( $guard, "sandbox: 'allow-same-origin'" ) !== false && strpos( $guard, 'allow-scripts' ) === false && strpos( $guard, 'wp.components.SandBox' ) === false, true );
+check( 'Undo checks a revision that arrived as text', strpos( $guard, 'function editedBlocks( post )' ) !== false && strpos( $guard, 'var now = editedBlocks( post );' ) !== false, true );
+check( 'the browser backup is checked before the title and excerpt go in', strpos( $guard, 'backupAddsHtml( post )' ) !== false && strpos( $guard, "'title' in edits && 'excerpt' in edits" ) !== false, true );
 check( 'the preview gets the editor styles', strpos( $guard, 'transformStyles' ) !== false, true );
 check( 'a refused change is stopped before WordPress records it', strpos( $guard, 'core.editEntityRecord = guarded' ) !== false && strpos( $guard, 'wp.data.subscribe( function () {' ) !== false, true );
 check( 'a restored older version is checked as text', strpos( $guard, "'string' === typeof edits.content" ) !== false && strpos( $guard, 'throw new Error( ' ) !== false, true );
@@ -108,6 +125,21 @@ check( 'Custom HTML is counted inside a Group', array_sum( blueworx_editor_clien
 check( 'an older version with the same HTML is fine', blueworx_editor_clients_restore_adds_html( blueworx_editor_clients_html_counts( array( $group ) ), $now ), false );
 check( 'an older version with more is refused', blueworx_editor_clients_restore_adds_html( blueworx_editor_clients_html_counts( array( $group, $html_block( '<p>A</p>' ) ) ), $now ), true );
 check( 'an older version with HTML that was deleted is refused', blueworx_editor_clients_restore_adds_html( blueworx_editor_clients_html_counts( array( $html_block( '<p>B</p>' ) ) ), $now ), true );
+$with_nested = static function ( $category ) use ( $html_block ) {
+	$block                = $html_block( '<p>A</p>' );
+	$block['innerBlocks'] = array(
+		array(
+			'blockName'    => 'core/latest-posts',
+			'attrs'        => array( 'categories' => $category ),
+			'innerHTML'    => '',
+			'innerContent' => array(),
+			'innerBlocks'  => array(),
+		),
+	);
+	return $block;
+};
+check( 'a block nested in the Custom HTML counts: a changed one is refused', blueworx_editor_clients_restore_adds_html( blueworx_editor_clients_html_counts( array( $with_nested( 2 ) ) ), blueworx_editor_clients_html_counts( array( $with_nested( 1 ) ) ) ), true );
+check( 'a block nested in the Custom HTML counts: the same one is fine', blueworx_editor_clients_restore_adds_html( blueworx_editor_clients_html_counts( array( $with_nested( 1 ) ) ), blueworx_editor_clients_html_counts( array( $with_nested( 1 ) ) ) ), false );
 check( 'an older version with none is fine', blueworx_editor_clients_restore_adds_html( array(), $now ), false );
 
 echo "\nOther editors are left alone\n";
@@ -115,6 +147,12 @@ $pattern = editor_for( 'wp_block' );
 check( 'synced pattern: code editor kept', apply_test_filter( 'block_editor_settings_all', array( 'codeEditingEnabled' => true ), $pattern )['codeEditingEnabled'], true );
 check( 'synced pattern: list kept', apply_test_filter( 'allowed_block_types_all', array( 'core/html' ), $pattern ), array( 'core/html' ) );
 check( 'no post (site editor): code editor kept', apply_test_filter( 'block_editor_settings_all', array( 'codeEditingEnabled' => true ), (object) array( 'post' => null ) )['codeEditingEnabled'], true );
+
+echo "\nA Client Admin holds manage_options but is not staff, so it is covered\n";
+$GLOBALS['client_admin'] = true;
+check( 'page: no code editor', apply_test_filter( 'block_editor_settings_all', array( 'codeEditingEnabled' => true ), $page )['codeEditingEnabled'], false );
+check( 'post: the rules apply', blueworx_editor_clients_apply( $post ), true );
+$GLOBALS['client_admin'] = false;
 
 echo "\nAn administrator\n";
 $GLOBALS['admin']  = true;

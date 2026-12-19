@@ -512,7 +512,7 @@ function blueworx_cache_repair_after_breeze_save() {
  * @return void
  */
 function blueworx_cache_repair_now() {
-	if ( is_multisite() || ! current_user_can( 'manage_options' ) ) {
+	if ( is_multisite() || ! current_user_can( blueworx_staff_capability() ) ) {
 		return;
 	}
 
@@ -545,7 +545,7 @@ function blueworx_cache_repair_now() {
  * @return void
  */
 function blueworx_apply_cache_setup() {
-	if ( is_multisite() || wp_doing_ajax() || ! current_user_can( 'manage_options' ) ) {
+	if ( is_multisite() || wp_doing_ajax() || ! current_user_can( blueworx_staff_capability() ) ) {
 		return;
 	}
 

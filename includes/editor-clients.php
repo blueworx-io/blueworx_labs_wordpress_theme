@@ -2,7 +2,7 @@
 /**
  * No code view and no Custom HTML block for client logins.
  *
- * In the page and post editor, anyone who is not an administrator loses the
+ * In the page and post editor, anyone who is not BlueWorx staff (Client Admins included) loses the
  * code editor (the "Code editor" choice in the editor's menu) and cannot add a
  * Custom HTML block. This covers every page and post, blog posts included. A
  * Custom HTML block already on a page stays and still shows; clients just
@@ -22,14 +22,14 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Whether the editor being opened is one this rule covers for this person.
  *
- * It covers the page and post editor, for everyone but administrators.
- * Administrators are the same people who can lock and unlock pages.
+ * It covers the page and post editor, for everyone but BlueWorx staff.
+ * Staff are the same people who can lock and unlock pages.
  *
  * @param object|null $context Block editor context.
  * @return bool
  */
 function blueworx_editor_clients_apply( $context ) {
-	if ( empty( $context->post->post_type ) || current_user_can( 'manage_options' ) ) {
+	if ( empty( $context->post->post_type ) || current_user_can( blueworx_staff_capability() ) ) {
 		return false;
 	}
 
@@ -123,8 +123,7 @@ function blueworx_editor_clients_guard_html() {
 			// HTML is not touched.
 			var html = wp.element.useMemo( function () {
 				if ( ! block ) { return ''; }
-				// Embedded pages, plug-ins and scripts are left out too: the preview
-				// frame lets scripts run, and an embedded page would run its own.
+				// Embedded pages, plug-ins and scripts are left out as well.
 				var doc = new DOMParser().parseFromString( htmlOf( block ), 'text/html' );
 				doc.querySelectorAll( 'script, iframe, frame, frameset, object, embed, applet, base, meta[http-equiv]' ).forEach( function ( node ) { node.remove(); } );
 				return wp.dom.safeHTML( doc.body.innerHTML );
@@ -153,8 +152,17 @@ function blueworx_editor_clients_guard_html() {
 					'html,body,:root{margin:0!important;padding:0!important;overflow:visible!important;min-height:auto!important}',
 				].concat( wp.blockEditor.transformStyles( ( editorStyles || [] ).filter( function ( style ) { return style.css; } ) ) );
 			}, [ editorStyles ] );
+			// A frame that is allowed no scripts at all, so nothing in the saved HTML
+			// can run, whatever it holds (script links and event handlers included).
+			// The editor can still read it to set its height, because the frame keeps
+			// its own origin and has no way to run code of its own.
+			var srcDoc = '<!doctype html><html><head><meta charset="utf-8"><style>' + styles.join( ' ' ) +'</style></head><body>' + html + '</body></html>';
+			function fit( event ) {
+				var frame = event.target;
+				try { frame.style.height = frame.contentDocument.documentElement.scrollHeight + 'px'; } catch ( error ) { return; }
+			}
 			return el( 'div', wp.blockEditor.useBlockProps( { className: 'blueworx-custom-html-read-only' } ),
-				el( wp.components.SandBox, { html: html, styles: styles, title: 'Custom HTML' } ),
+				el( 'iframe', { sandbox: 'allow-same-origin', srcDoc: srcDoc, title: 'Custom HTML', onLoad: fit, style: { width: '100%', border: 0, display: 'block' } } ),
 				dynamic.length ? el( 'p', { className: 'blueworx-custom-html-read-only__note' }, NOTE_TEXT ) : null );
 		}
 		return function ( props ) {
@@ -175,6 +183,14 @@ function blueworx_editor_clients_guard_html() {
 	var seen = null;
 	var inHistory = false;
 
+	// The blocks in the page's unsaved changes: the list the editor keeps, or, when
+	// a change arrived as raw content (a restored revision), that content read as blocks.
+	function editedBlocks( post ) {
+		var edits = post.getPostEdits();
+		if ( edits.blocks ) { return edits.blocks; }
+		return 'string' === typeof edits.content ? wp.blocks.parse( edits.content ) : null;
+	}
+
 	function within( now ) {
 		return Array.from( now.keys() ).every( function ( key ) { return now.get( key ) <= ( allowed.get( key ) || 0 ); } );
 	}
@@ -189,14 +205,29 @@ function blueworx_editor_clients_guard_html() {
 			allowed = tally( wp.blocks.parse( content ), new Map() );
 			seen = null;
 		}
-		var blocks = post.getPostEdits().blocks;
-		if ( blocks && blocks !== seen ) {
-			seen = blocks;
+		var edits = post.getPostEdits();
+		var changed = edits.blocks || ( 'string' === typeof edits.content ? edits.content : null );
+		if ( changed && changed !== seen ) {
+			seen = changed;
 			if ( ! inHistory ) {
-				tally( blocks, new Map() ).forEach( function ( count, key ) {
+				tally( editedBlocks( post ), new Map() ).forEach( function ( count, key ) {
 					if ( count > ( allowed.get( key ) || 0 ) ) { allowed.set( key, count ); }
 				} );
 			}
+		}
+	}
+
+	// Whether the browser's backup of this page (kept in the session by the editor)
+	// holds Custom HTML the page may not have.
+	function backupAddsHtml( post ) {
+		try {
+			var raw = window.sessionStorage.getItem( 'wp-autosave-block-editor-post-' + post.getCurrentPostId() );
+			var backup = raw ? JSON.parse( raw ) : null;
+			if ( ! backup || 'string' !== typeof backup.content ) { return false; }
+			sync( post );
+			return ! within( tally( wp.blocks.parse( backup.content ), new Map() ) );
+		} catch ( error ) {
+			return false;
 		}
 	}
 
@@ -221,6 +252,12 @@ function blueworx_editor_clients_guard_html() {
 			if ( 'postType' !== kind || ! edits || ! post
 				|| name !== post.getCurrentPostType() || Number( id ) !== Number( post.getCurrentPostId() ) ) {
 				return original.apply( this, arguments );
+			}
+			// Restoring the browser's backup sends the title and excerpt first and the
+			// body after. When the body would be refused, none of it goes in.
+			if ( ! edits.blocks && 'string' !== typeof edits.content && 'title' in edits && 'excerpt' in edits && backupAddsHtml( post ) ) {
+				tell();
+				throw new Error( NOTICE );
 			}
 			// The page's blocks as they would be after this change: the list the
 			// editor sends, or, for a restored revision, the content it sends as text.
@@ -260,7 +297,8 @@ function blueworx_editor_clients_guard_html() {
 				try {
 					result = run.apply( this, arguments );
 					sync( post );
-					if ( post.getPostEdits().blocks && ! within( tally( post.getPostEdits().blocks, new Map() ) ) ) {
+					var now = editedBlocks( post );
+					if ( now && ! within( tally( now, new Map() ) ) ) {
 						tell();
 						back.call( this );
 						sync( post );
@@ -320,7 +358,9 @@ add_filter( 'allowed_block_types_all', 'blueworx_editor_clients_blocks', 20, 2 )
 function blueworx_editor_clients_html_counts( $blocks, $counts = array() ) {
 	foreach ( (array) $blocks as $block ) {
 		if ( 'core/html' === ( $block['blockName'] ?? '' ) ) {
-			$key            = md5( (string) ( $block['innerHTML'] ?? '' ) . '|' . implode( '', array_filter( (array) ( $block['innerContent'] ?? array() ), 'is_string' ) ) );
+			// The whole block as it is saved, blocks inside it included, so a change to
+			// a block nested in the Custom HTML counts as a change.
+			$key            = md5( serialize_block( $block ) );
 			$counts[ $key ] = ( $counts[ $key ] ?? 0 ) + 1;
 		}
 		$counts = blueworx_editor_clients_html_counts( $block['innerBlocks'] ?? array(), $counts );

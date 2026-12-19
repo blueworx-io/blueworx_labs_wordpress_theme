@@ -23,52 +23,59 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * The functions that have a screen of their own.
  *
- * @return array[] Each keyed by feature key, with slug, title, callback, icon and
- *                 always (listed even while the function is off).
+ * @return array[] Each keyed by feature key, with slug, capability, title, callback, icon
+ *                 and always (listed even while the function is off). Support
+ *                 access is staff's; the rest are for a Client Admin too.
  */
 function blueworx_feature_pages() {
 	return array(
 		'support_access' => array(
-			'slug'     => 'blueworx-support',
-			'title'    => __( 'Support access', 'blueworx-labs-wordpress' ),
-			'callback' => 'blueworx_render_support_page',
-			'icon'     => 'dashicons-sos',
-			'always'   => true,
+			'slug'       => 'blueworx-support',
+			'capability' => blueworx_staff_capability(),
+			'title'      => __( 'Support access', 'blueworx-labs-wordpress' ),
+			'callback'   => 'blueworx_render_support_page',
+			'icon'       => 'dashicons-sos',
+			'always'     => true,
 		),
 		'mcp'            => array(
-			'slug'     => 'blueworx-mcp',
-			'title'    => __( 'Connect Claude', 'blueworx-labs-wordpress' ),
-			'callback' => 'blueworx_render_mcp_page',
-			'icon'     => 'dashicons-share',
-			'always'   => false,
+			'slug'       => 'blueworx-mcp',
+			'capability' => 'manage_options',
+			'title'      => __( 'Connect Claude', 'blueworx-labs-wordpress' ),
+			'callback'   => 'blueworx_render_mcp_page',
+			'icon'       => 'dashicons-share',
+			'always'     => false,
 		),
 		'tracking_codes' => array(
-			'slug'     => 'blueworx-tracking',
-			'title'    => __( 'Tracking codes', 'blueworx-labs-wordpress' ),
-			'callback' => 'blueworx_render_tracking_page',
-			'icon'     => 'dashicons-chart-line',
-			'always'   => false,
+			'slug'       => 'blueworx-tracking',
+			'capability' => 'manage_options',
+			'title'      => __( 'Tracking codes', 'blueworx-labs-wordpress' ),
+			'callback'   => 'blueworx_render_tracking_page',
+			'icon'       => 'dashicons-chart-line',
+			'always'     => false,
 		),
 		'translate'      => array(
-			'slug'     => 'blueworx-translation',
-			'title'    => __( 'Translation', 'blueworx-labs-wordpress' ),
-			'callback' => 'blueworx_render_translation_page',
-			'icon'     => 'dashicons-translation',
-			'always'   => false,
+			'slug'       => 'blueworx-translation',
+			'capability' => 'manage_options',
+			'title'      => __( 'Translation', 'blueworx-labs-wordpress' ),
+			'callback'   => 'blueworx_render_translation_page',
+			'icon'       => 'dashicons-translation',
+			'always'     => false,
 		),
 		'email_log'      => array(
-			'slug'     => 'blueworx-email-log',
-			'title'    => __( 'Email logs', 'blueworx-labs-wordpress' ),
-			'callback' => 'blueworx_render_email_log_page',
-			'icon'     => 'dashicons-email-alt',
-			'always'   => false,
+			'slug'       => 'blueworx-email-log',
+			'capability' => 'manage_options',
+			'title'      => __( 'Email logs', 'blueworx-labs-wordpress' ),
+			'callback'   => 'blueworx_render_email_log_page',
+			'icon'       => 'dashicons-email-alt',
+			'always'     => false,
 		),
 		'pagespeed'      => array(
-			'slug'     => 'blueworx-speed-check',
-			'title'    => __( 'Google speed check', 'blueworx-labs-wordpress' ),
-			'callback' => 'blueworx_render_speed_check_page',
-			'icon'     => 'dashicons-performance',
-			'always'   => false,
+			'slug'       => 'blueworx-speed-check',
+			'capability' => 'manage_options',
+			'title'      => __( 'Google speed check', 'blueworx-labs-wordpress' ),
+			'callback'   => 'blueworx_render_speed_check_page',
+			'icon'       => 'dashicons-performance',
+			'always'     => false,
 		),
 	);
 }
@@ -88,7 +95,7 @@ function blueworx_register_feature_pages() {
 			add_menu_page(
 				esc_html( $page['title'] ),
 				esc_html( $page['title'] ),
-				'manage_options',
+				$page['capability'],
 				$page['slug'],
 				$page['callback'],
 				$page['icon'],
@@ -102,7 +109,7 @@ function blueworx_register_feature_pages() {
 			null,
 			esc_html( $page['title'] ),
 			esc_html( $page['title'] ),
-			'manage_options',
+			$page['capability'],
 			$page['slug'],
 			$page['callback']
 		);

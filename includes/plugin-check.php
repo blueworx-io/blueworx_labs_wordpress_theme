@@ -475,7 +475,7 @@ add_action( 'admin_notices', 'blueworx_plugin_check_render_notice' );
 function blueworx_plugin_check_handle_refresh() {
 	blueworx_require_post_request();
 
-	if ( ! current_user_can( 'manage_options' ) ) {
+	if ( ! current_user_can( blueworx_staff_capability() ) ) {
 		wp_die( esc_html__( 'You do not have sufficient permissions to perform this action.', 'blueworx-labs-wordpress' ) );
 	}
 
