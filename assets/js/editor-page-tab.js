@@ -21,6 +21,9 @@
 	// on the two endpoints that build the tab (the form and the actions): a
 	// custom header would be refused by WordPress when the admin and the REST
 	// API are on different domains, and would break loading and saving pages.
+	// Every request for the form or the actions is marked. The answers WordPress
+	// sends with the page are preloaded under the marked address too (see
+	// blueworx_page_tab_preload_paths), so they are not fetched again.
 	if ( wp.apiFetch && wp.apiFetch.use && config.arg ) {
 		wp.apiFetch.use( function ( options, next ) {
 			var path = options.path;
