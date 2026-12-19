@@ -8,6 +8,16 @@ Versions 1.x were the BlueWorx Labs | WordPress Enhancements plugin. Their
 history is in the plugin's own repository,
 [blueworx-io/blueworx_labs_wordpress](https://github.com/blueworx-io/blueworx_labs_wordpress/blob/main/CHANGELOG.md).
 
+## [2.52.0] - 2026-12-19
+
+### Changed
+- Comments are now off for good on every site with "Comments disabled" switched on. New posts and pages start with comments and pings closed, the Discussion settings screen is gone from Settings, and the comment feeds, the public comments list and posting through the API or XML-RPC no longer work. SureDash's community content keeps its own comment setting, and the block editor's private notes on a page keep working.
+- The first time an administrator opens the admin, the site's existing comments are saved to a file and then deleted, once per site. The copy is a spreadsheet (CSV) in the uploads folder (`uploads/blueworx-comments-backup/`). It gives nothing away when opened by its web address, on any server, because its first line stops the server sending it. A notice on the dashboard says how many comments were removed and where the copy is, and has a Download button.
+- The copy stays on offer after the notice is dismissed: a "Comments backup" screen under Tools gives administrators a fresh, permission-checked download link, whether or not "Comments disabled" is still on.
+- The clean-up is safe and short. It works a few seconds at a time, at admin visits and from WordPress's scheduled tasks in between, so a site with a great many comments never has one long request. The whole copy is written first, then read back from the disk and checked to hold every comment, and only then is anything deleted. If the check fails, nothing is deleted and the notice says so. A comment that was edited after the copy was made, or no longer qualifies, is left alone. One request does the work at a time, and a request that stalled cannot take the work back once another has it. Only ordinary comments, pings and trackbacks are removed: shop order notes and product reviews, SureDash's own comments and the editor's private notes are never touched. Later updates never delete comments again.
+- Saving or Quick Editing a post does not change its comment setting, so turning "Comments disabled" off brings every post back as it was. Post types left alone (SureDash's community content) keep whatever is chosen on them.
+- The page editing screen has no "Meta Box" panel to hide. The theme adds no box of that name, and WordPress only shows its box area when something registers one. The one box the theme can add, "Link to another site", is only there when the external links tool is switched on, and that tool uses it. A test now checks that a page shows no stray box.
+
 ## [2.51.0] - 2026-12-17
 
 ### Added

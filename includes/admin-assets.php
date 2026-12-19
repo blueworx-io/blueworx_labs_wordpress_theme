@@ -92,6 +92,8 @@ function blueworx_admin_design_screens() {
 		'blueworx_page_blueworx-embedded',
 		'blueworx_page_blueworx-additions',
 		'admin_page_blueworx-merge-users',
+		// The saved copy of the comments a site had, under Tools while there is one.
+		'tools_page_blueworx-comments-backup',
 	);
 }
 

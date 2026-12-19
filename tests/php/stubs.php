@@ -140,7 +140,9 @@ function is_email( $value ) {
 }
 
 function wp_generate_password( $length = 12, $special = true, $extra = false ) {
-	return substr( str_repeat( 'aA1!', (int) ceil( $length / 4 ) ), 0, $length );
+	// Without special characters it gives letters and digits only, as the real one does.
+	$unit = $special ? 'aA1!' : 'aA1b';
+	return substr( str_repeat( $unit, (int) ceil( $length / 4 ) ), 0, $length );
 }
 
 function apply_filters( $hook, $value ) {
