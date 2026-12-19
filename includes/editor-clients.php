@@ -122,14 +122,21 @@ function blueworx_editor_clients_guard_html() {
 			// own preview, so opening the page in the editor runs nothing. The saved
 			// HTML is not touched.
 			var parts = wp.element.useMemo( function () {
-				if ( ! block ) { return { html: '', css: '' }; }
+				if ( ! block ) { return { html: '', sheets: [] }; }
 				// Embedded pages, plug-ins and scripts are left out as well.
 				var doc = new DOMParser().parseFromString( htmlOf( block ), 'text/html' );
 				// The block's own saved CSS comes first, so the parser puts it in the head:
 				// it is kept, as styling only.
-				var css = Array.prototype.map.call( doc.querySelectorAll( 'style' ), function ( node ) { return node.textContent; } ).join( ' ' ).replace( /<[/]style/gi, '' );
+				// Each stylesheet stays its own, with its media, so print rules stay print
+				// rules and an @import stays at the top of its own sheet.
+				var sheets = Array.prototype.map.call( doc.querySelectorAll( 'style' ), function ( node ) {
+					var sheet = document.createElement( 'style' );
+					if ( node.getAttribute( 'media' ) ) { sheet.setAttribute( 'media', node.getAttribute( 'media' ) ); }
+					sheet.textContent = node.textContent;
+					return sheet.outerHTML;
+				} );
 				doc.querySelectorAll( 'script, iframe, frame, frameset, object, embed, applet, base, meta[http-equiv]' ).forEach( function ( node ) { node.remove(); } );
-				return { html: wp.dom.safeHTML( doc.body.innerHTML ), css: css };
+				return { html: wp.dom.safeHTML( doc.body.innerHTML ), sheets: sheets };
 			}, [ block ] );
 			// Blocks inside it that are drawn by the server (Latest Posts, say) have
 			// no HTML of their own to show, so a plain note says they are there.
@@ -159,7 +166,7 @@ function blueworx_editor_clients_guard_html() {
 			// can run, whatever it holds (script links and event handlers included).
 			// The editor can still read it to set its height, because the frame keeps
 			// its own origin and has no way to run code of its own.
-			var srcDoc = '<!doctype html><html><head><meta charset="utf-8"><style>' + styles.join( ' ' ) + ' ' + parts.css + '</style></head><body>' + parts.html + '</body></html>';
+			var srcDoc = '<!doctype html><html><head><meta charset="utf-8"><style>' + styles.join( ' ' ) + '</style>' + parts.sheets.join( '' ) + '</head><body>' + parts.html + '</body></html>';
 			function fit( event ) {
 				var frame = event.target;
 				try { frame.style.height = frame.contentDocument.documentElement.scrollHeight + 'px'; } catch ( error ) { return; }
@@ -222,18 +229,32 @@ function blueworx_editor_clients_guard_html() {
 
 	// Whether the browser's backup of this page (kept in the session by the editor)
 	// holds Custom HTML the page may not have.
-	function backupAddsHtml( post ) {
+	// The editor shows the backup it found when the page opened, and a later one can
+	// replace it in the browser's storage. So every backup seen while the page is open
+	// is kept, and all of them are checked.
+	var backups = [];
+	var lastRaw = null;
+
+	function noteBackup( post ) {
 		try {
 			// The editor keeps a new post's backup under "auto-draft", any other under its id.
 			var isNew = post.isEditedPostNew && post.isEditedPostNew();
 			var raw = window.sessionStorage.getItem( 'wp-autosave-block-editor-post-' + ( isNew ? 'auto-draft' : post.getCurrentPostId() ) );
+			if ( raw === lastRaw ) { return; }
+			lastRaw = raw;
 			var backup = raw ? JSON.parse( raw ) : null;
-			if ( ! backup || 'string' !== typeof backup.content ) { return false; }
-			sync( post );
-			return ! within( tally( wp.blocks.parse( backup.content ), new Map() ) );
+			if ( backup && 'string' === typeof backup.content && backups.indexOf( backup.content ) === -1 ) {
+				backups.push( backup.content );
+			}
 		} catch ( error ) {
-			return false;
+			return;
 		}
+	}
+
+	function backupAddsHtml( post ) {
+		noteBackup( post );
+		sync( post );
+		return backups.some( function ( content ) { return ! within( tally( wp.blocks.parse( content ), new Map() ) ); } );
 	}
 
 	function currentPost() {
@@ -348,7 +369,10 @@ function blueworx_editor_clients_guard_html() {
 	wp.data.subscribe( function () {
 		install();
 		var post = currentPost();
-		if ( post ) { sync( post ); }
+		if ( post ) {
+			sync( post );
+			noteBackup( post );
+		}
 	} );
 }() );
 JS;
