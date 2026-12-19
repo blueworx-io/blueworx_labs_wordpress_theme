@@ -129,7 +129,11 @@ function blueworx_editor_clients_guard_html() {
 				// it is kept, as styling only.
 				// Each stylesheet stays its own, with its media, so print rules stay print
 				// rules and an @import stays at the top of its own sheet.
-				var sheets = Array.prototype.map.call( doc.querySelectorAll( 'style' ), function ( node ) {
+				var sheets = Array.prototype.filter.call( doc.querySelectorAll( 'style' ), function ( node ) {
+					// Only what a browser reads as CSS, as on the published page.
+					var type = node.getAttribute( 'type' );
+					return ! type || 'text/css' === type.trim().toLowerCase();
+				} ).map( function ( node ) {
 					var sheet = document.createElement( 'style' );
 					if ( node.getAttribute( 'media' ) ) { sheet.setAttribute( 'media', node.getAttribute( 'media' ) ); }
 					sheet.textContent = node.textContent;
@@ -229,19 +233,20 @@ function blueworx_editor_clients_guard_html() {
 
 	// Whether the browser's backup of this page (kept in the session by the editor)
 	// holds Custom HTML the page may not have.
-	// The editor shows the backup it found when the page opened, and a later one can
-	// replace it in the browser's storage. So every backup seen while the page is open
-	// is kept, and all of them are checked.
+	// The editor shows the backup it found when the page opened, and keeps showing it
+	// even if a later one replaces it in the browser's storage. So only the backup
+	// there when the page opened is the one that can be restored, and it is the one
+	// checked. Later ones are never offered.
 	var backups = [];
-	var lastRaw = null;
+	var backupNoted = false;
 
 	function noteBackup( post ) {
+		if ( backupNoted ) { return; }
+		backupNoted = true;
 		try {
 			// The editor keeps a new post's backup under "auto-draft", any other under its id.
 			var isNew = post.isEditedPostNew && post.isEditedPostNew();
 			var raw = window.sessionStorage.getItem( 'wp-autosave-block-editor-post-' + ( isNew ? 'auto-draft' : post.getCurrentPostId() ) );
-			if ( raw === lastRaw ) { return; }
-			lastRaw = raw;
 			var backup = raw ? JSON.parse( raw ) : null;
 			if ( backup && 'string' === typeof backup.content && backups.indexOf( backup.content ) === -1 ) {
 				backups.push( backup.content );

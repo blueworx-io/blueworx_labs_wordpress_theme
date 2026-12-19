@@ -100,7 +100,8 @@ check( 'the browser backup is checked before the title and excerpt go in', strpo
 check( 'the preview keeps the saved CSS of a block and takes no clicks', strpos( $guard, "querySelectorAll( 'style' )" ) !== false && strpos( $guard, "getAttribute( 'media' )" ) !== false && strpos( $guard, "pointerEvents: 'none'" ) !== false && strpos( $guard, 'tabIndex: -1' ) !== false, true );
 check( 'a revision is checked as it arrives, before the editor saves anything', strpos( $guard, 'wp.apiFetch.use' ) !== false && strpos( $guard, "'/revisions/'" ) !== false, true );
 check( 'a new-post browser backup is read from where the editor keeps it', strpos( $guard, "'auto-draft'" ) !== false, true );
-check( 'every browser backup seen is checked, not only the newest', strpos( $guard, 'backups.some(' ) !== false && strpos( $guard, 'noteBackup( post )' ) !== false, true );
+check( 'the backup the editor shows is the one checked, read once when the page opens', strpos( $guard, 'backups.some(' ) !== false && strpos( $guard, 'if ( backupNoted ) { return; }' ) !== false, true );
+check( 'a style tag that is not CSS is left out of the preview', strpos( $guard, "'text/css' === type.trim().toLowerCase()" ) !== false, true );
 check( 'the preview gets the editor styles', strpos( $guard, 'transformStyles' ) !== false, true );
 check( 'a refused change is stopped before WordPress records it', strpos( $guard, 'core.editEntityRecord = guarded' ) !== false && strpos( $guard, 'wp.data.subscribe( function () {' ) !== false, true );
 check( 'a restored older version is checked as text', strpos( $guard, "'string' === typeof edits.content" ) !== false && strpos( $guard, 'throw new Error( ' ) !== false, true );
