@@ -567,9 +567,16 @@ function blueworx_lock_all_change_is_nothing( $hook, $post_id, $meta_key, $value
 			return false;
 		}
 
-		$old = get_metadata_raw( 'post', $post_id, $meta_key );
+		$old = get_metadata_raw( 'post', $post_id, $meta_key, false );
 
-		return is_array( $old ) && 1 === count( $old ) && $old[0] === $value;
+		if ( ! is_array( $old ) || 1 !== count( $old ) || ! is_scalar( $old[0] ) ) {
+			return false;
+		}
+
+		// The database stores text and counts a row as unchanged when the text is the same, so true on "1" writes nothing.
+		$new = maybe_serialize( $value );
+
+		return is_scalar( $new ) && (string) $new === (string) $old[0];
 	}
 
 	if ( 'delete_post_metadata' === $hook ) {

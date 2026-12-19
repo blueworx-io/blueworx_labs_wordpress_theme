@@ -75,6 +75,25 @@ add_action( 'init', function () {
 	$id   = (int) $_GET['id'];
 	$mode = (string) $_GET['mode'];
 	$key  = '_blueworx_page_lock';
+	// The one-at-a-time claim, set up by hand: another run holding it, one that has gone quiet for 200 seconds, or none.
+	if ( 'hold' === $mode || 'drop' === $mode || 'stale' === $mode ) {
+		global $wpdb;
+		$wpdb->query( "DELETE FROM {$wpdb->options} WHERE option_name = 'blueworx_lock_all_running'" );
+		wp_cache_delete( 'alloptions', 'options' );
+		wp_cache_delete( 'notoptions', 'options' );
+		if ( 'hold' === $mode ) {
+			blueworx_lock_all_claim( 'another-run|' . time() );
+			echo 'claim held';
+		} elseif ( 'stale' === $mode ) {
+			blueworx_lock_all_claim( 'another-run|' . ( time() - 200 ) );
+			$took = blueworx_lock_all_acquire();
+			echo ( $took && 0 === strpos( (string) blueworx_lock_all_flag(), blueworx_lock_all_owner() . '|' ) ? 'taken over' : 'not taken over' );
+			blueworx_lock_all_release();
+		} else {
+			echo 'claim dropped';
+		}
+		exit;
+	}
 	if ( 'refused-update' === $mode || 'refused-delete' === $mode ) {
 		wp_set_current_user( 0 );
 	} else {
@@ -87,6 +106,8 @@ add_action( 'init', function () {
 		delete_post_meta( $id, $key );
 	} elseif ( 'same' === $mode ) {
 		update_post_meta( $id, $key, '1' );
+	} elseif ( 'same-true' === $mode ) {
+		update_post_meta( $id, $key, true );
 	} else {
 		delete_post_meta( $id, $key, 'no-such-value' );
 	}
@@ -239,13 +260,27 @@ add_action( 'init', function () {
       // Lock changes that do not happen must leave the page in the undo record. The REST route stops
       // early on a value that has not changed, so these go straight to update_post_meta() and
       // delete_post_meta() through a small probe file that lives only as long as this test:
-      // as somebody the page lock refuses, with the same value as stored ('1': WordPress counts a boolean true as a new value), and deleting a value that is not there.
-      for (const mode of ['refused-update', 'refused-delete', 'same', 'missing-delete']) {
+      // as somebody the page lock refuses, with the same value as stored ('1', and true, which the database writes as '1' too), and deleting a value that is not there.
+      for (const mode of ['refused-update', 'refused-delete', 'same', 'same-true', 'missing-delete']) {
         const probe = await page.request.get(`/?bw_lock_probe=${stamp}&id=${ids[0]}&mode=${mode}`);
         expect(await probe.text(), `probe ${mode}`).toBe('probe done');
         const still = await page.request.get(`/wp-json/wp/v2/pages/${ids[0]}?context=edit`, { headers });
         expect((await still.json()).meta._blueworx_page_lock, `still locked after ${mode}`).toBe(true);
       }
+
+      // One run at a time. While another run holds the claim, a second run is refused and a hand change is
+      // refused (the page stays locked and in the record); a claim not renewed for 200 seconds is taken over.
+      const probeAs = async (mode) => (await page.request.get(`/?bw_lock_probe=${stamp}&id=${ids[0]}&mode=${mode}`)).text();
+      expect(await probeAs('hold')).toBe('claim held');
+      await page.goto(SCREEN);
+      await page.getByRole('button', { name: 'Undo these locks' }).click();
+      await expect(page.locator('.bw-notice').first()).toContainText('Another lock or undo is running');
+      const handDuring = await page.request.post(`/wp-json/wp/v2/pages/${ids[0]}`, { headers, data: { meta: { _blueworx_page_lock: false } } });
+      expect(handDuring.ok(), 'a hand change during a run is refused').toBe(false);
+      const heldRead = await page.request.get(`/wp-json/wp/v2/pages/${ids[0]}?context=edit`, { headers });
+      expect((await heldRead.json()).meta._blueworx_page_lock, 'still locked after the refused hand change').toBe(true);
+      expect(await probeAs('stale')).toBe('taken over');
+      expect(await probeAs('drop')).toBe('claim dropped');
 
       // The admin changes one page's lock by hand: unlocked, then locked again.
       // It is theirs now, so Undo must leave it locked.
@@ -272,6 +307,8 @@ add_action( 'init', function () {
       await page.goto(SCREEN);
       await expect(page.getByRole('button', { name: 'Undo these locks' })).toHaveCount(0);
     } finally {
+      // Never leave a pretend run holding the claim.
+      if (ids.length) await page.request.get(`/?bw_lock_probe=${stamp}&id=${ids[0]}&mode=drop`).catch(() => {});
       rmSync(marker, { force: true });
       rmSync(probeFile, { force: true });
       if (context) await context.close();
