@@ -27,7 +27,12 @@ function current_user_can( $cap ) {
 	}
 	return $GLOBALS['admin'] && blueworx_staff_capability() === $cap;
 }
-// A stand-in for core's: the block's name, its attributes, its HTML and its inner blocks.
+/**
+ * A stand-in for core's: the block's name, its attributes, its HTML and its inner blocks.
+ *
+ * @param array $block Parsed block.
+ * @return string
+ */
 function serialize_block( $block ) {
 	$out = '<!-- ' . $block['blockName'] . ' ' . wp_json_encode( $block['attrs'] ?? array() ) . ' -->' . $block['innerHTML'];
 	foreach ( $block['innerBlocks'] ?? array() as $inner ) {
@@ -92,6 +97,9 @@ check( 'a Custom HTML block is counted whatever its text', strpos( $guard, 'new 
 check( 'the preview frame is allowed no scripts', strpos( $guard, "sandbox: 'allow-same-origin'" ) !== false && strpos( $guard, 'allow-scripts' ) === false && strpos( $guard, 'wp.components.SandBox' ) === false, true );
 check( 'Undo checks a revision that arrived as text', strpos( $guard, 'function editedBlocks( post )' ) !== false && strpos( $guard, 'var now = editedBlocks( post );' ) !== false, true );
 check( 'the browser backup is checked before the title and excerpt go in', strpos( $guard, 'backupAddsHtml( post )' ) !== false && strpos( $guard, "'title' in edits && 'excerpt' in edits" ) !== false, true );
+check( 'the preview keeps the saved CSS of a block and takes no clicks', strpos( $guard, "querySelectorAll( 'style' )" ) !== false && strpos( $guard, "pointerEvents: 'none'" ) !== false && strpos( $guard, 'tabIndex: -1' ) !== false, true );
+check( 'a revision is checked as it arrives, before the editor saves anything', strpos( $guard, 'wp.apiFetch.use' ) !== false && strpos( $guard, "'/revisions/'" ) !== false, true );
+check( 'a new-post browser backup is read from where the editor keeps it', strpos( $guard, "'auto-draft'" ) !== false, true );
 check( 'the preview gets the editor styles', strpos( $guard, 'transformStyles' ) !== false, true );
 check( 'a refused change is stopped before WordPress records it', strpos( $guard, 'core.editEntityRecord = guarded' ) !== false && strpos( $guard, 'wp.data.subscribe( function () {' ) !== false, true );
 check( 'a restored older version is checked as text', strpos( $guard, "'string' === typeof edits.content" ) !== false && strpos( $guard, 'throw new Error( ' ) !== false, true );
@@ -140,6 +148,9 @@ $with_nested = static function ( $category ) use ( $html_block ) {
 };
 check( 'a block nested in the Custom HTML counts: a changed one is refused', blueworx_editor_clients_restore_adds_html( blueworx_editor_clients_html_counts( array( $with_nested( 2 ) ) ), blueworx_editor_clients_html_counts( array( $with_nested( 1 ) ) ) ), true );
 check( 'a block nested in the Custom HTML counts: the same one is fine', blueworx_editor_clients_restore_adds_html( blueworx_editor_clients_html_counts( array( $with_nested( 1 ) ) ), blueworx_editor_clients_html_counts( array( $with_nested( 1 ) ) ) ), false );
+$renamed          = $html_block( '<p>A</p>' );
+$renamed['attrs'] = array( 'metadata' => array( 'name' => 'Promo' ) );
+check( 'a block only renamed or locked since is still the same HTML', blueworx_editor_clients_restore_adds_html( blueworx_editor_clients_html_counts( array( $renamed ) ), $now ), false );
 check( 'an older version with none is fine', blueworx_editor_clients_restore_adds_html( array(), $now ), false );
 
 echo "\nOther editors are left alone\n";

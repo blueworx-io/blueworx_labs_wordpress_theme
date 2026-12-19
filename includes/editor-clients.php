@@ -121,12 +121,15 @@ function blueworx_editor_clients_guard_html() {
 			// Drawn without its scripts and event handlers, as WordPress does in its
 			// own preview, so opening the page in the editor runs nothing. The saved
 			// HTML is not touched.
-			var html = wp.element.useMemo( function () {
-				if ( ! block ) { return ''; }
+			var parts = wp.element.useMemo( function () {
+				if ( ! block ) { return { html: '', css: '' }; }
 				// Embedded pages, plug-ins and scripts are left out as well.
 				var doc = new DOMParser().parseFromString( htmlOf( block ), 'text/html' );
+				// The block's own saved CSS comes first, so the parser puts it in the head:
+				// it is kept, as styling only.
+				var css = Array.prototype.map.call( doc.querySelectorAll( 'style' ), function ( node ) { return node.textContent; } ).join( ' ' ).replace( /<[/]style/gi, '' );
 				doc.querySelectorAll( 'script, iframe, frame, frameset, object, embed, applet, base, meta[http-equiv]' ).forEach( function ( node ) { node.remove(); } );
-				return wp.dom.safeHTML( doc.body.innerHTML );
+				return { html: wp.dom.safeHTML( doc.body.innerHTML ), css: css };
 			}, [ block ] );
 			// Blocks inside it that are drawn by the server (Latest Posts, say) have
 			// no HTML of their own to show, so a plain note says they are there.
@@ -156,13 +159,13 @@ function blueworx_editor_clients_guard_html() {
 			// can run, whatever it holds (script links and event handlers included).
 			// The editor can still read it to set its height, because the frame keeps
 			// its own origin and has no way to run code of its own.
-			var srcDoc = '<!doctype html><html><head><meta charset="utf-8"><style>' + styles.join( ' ' ) +'</style></head><body>' + html + '</body></html>';
+			var srcDoc = '<!doctype html><html><head><meta charset="utf-8"><style>' + styles.join( ' ' ) + ' ' + parts.css + '</style></head><body>' + parts.html + '</body></html>';
 			function fit( event ) {
 				var frame = event.target;
 				try { frame.style.height = frame.contentDocument.documentElement.scrollHeight + 'px'; } catch ( error ) { return; }
 			}
 			return el( 'div', wp.blockEditor.useBlockProps( { className: 'blueworx-custom-html-read-only' } ),
-				el( 'iframe', { sandbox: 'allow-same-origin', srcDoc: srcDoc, title: 'Custom HTML', onLoad: fit, style: { width: '100%', border: 0, display: 'block' } } ),
+				el( 'iframe', { sandbox: 'allow-same-origin', srcDoc: srcDoc, title: 'Custom HTML', tabIndex: -1, onLoad: fit, style: { width: '100%', border: 0, display: 'block', pointerEvents: 'none' } } ),
 				dynamic.length ? el( 'p', { className: 'blueworx-custom-html-read-only__note' }, NOTE_TEXT ) : null );
 		}
 		return function ( props ) {
@@ -221,7 +224,9 @@ function blueworx_editor_clients_guard_html() {
 	// holds Custom HTML the page may not have.
 	function backupAddsHtml( post ) {
 		try {
-			var raw = window.sessionStorage.getItem( 'wp-autosave-block-editor-post-' + post.getCurrentPostId() );
+			// The editor keeps a new post's backup under "auto-draft", any other under its id.
+			var isNew = post.isEditedPostNew && post.isEditedPostNew();
+			var raw = window.sessionStorage.getItem( 'wp-autosave-block-editor-post-' + ( isNew ? 'auto-draft' : post.getCurrentPostId() ) );
 			var backup = raw ? JSON.parse( raw ) : null;
 			if ( ! backup || 'string' !== typeof backup.content ) { return false; }
 			sync( post );
@@ -240,7 +245,35 @@ function blueworx_editor_clients_guard_html() {
 		wp.data.dispatch( 'core/notices' ).createNotice( 'info', NOTICE, { type: 'snackbar', id: 'blueworx-no-custom-html' } );
 	}
 
+	function addRevisionGuard() {
+		// Restoring a revision in the editor may save the draft first, and only then
+		// hand the older content to editEntityRecord. So the older version is checked
+		// as it arrives from the server, before any of that starts: a refused one
+		// reaches the editor as an error and nothing is saved or changed.
+		if ( wp.apiFetch && wp.apiFetch.use && ! window.blueworxRevisionGuard ) {
+			window.blueworxRevisionGuard = true;
+			wp.apiFetch.use( function ( options, next ) {
+				var path = options && 'string' === typeof options.path ? options.path : '';
+				var post = currentPost();
+				if ( ! post || ( options.method && 'GET' !== options.method ) || path.indexOf( '/revisions/' ) === -1 || path.indexOf( 'content.raw' ) === -1 ) {
+					return next( options );
+				}
+				return next( options ).then( function ( revision ) {
+					if ( revision && revision.content && 'string' === typeof revision.content.raw ) {
+						sync( post );
+						if ( ! within( tally( wp.blocks.parse( revision.content.raw ), new Map() ) ) ) {
+							tell();
+							throw new Error( NOTICE );
+						}
+					}
+					return revision;
+				} );
+			} );
+		}
+	}
+
 	function install() {
+		addRevisionGuard();
 		var core;
 		try { core = wp.data.dispatch( 'core' ); } catch ( error ) { return; }
 		if ( ! core || ! core.editEntityRecord || core.editEntityRecord.blueworxGuard ) { return; }
@@ -358,10 +391,13 @@ add_filter( 'allowed_block_types_all', 'blueworx_editor_clients_blocks', 20, 2 )
 function blueworx_editor_clients_html_counts( $blocks, $counts = array() ) {
 	foreach ( (array) $blocks as $block ) {
 		if ( 'core/html' === ( $block['blockName'] ?? '' ) ) {
-			// The whole block as it is saved, blocks inside it included, so a change to
-			// a block nested in the Custom HTML counts as a change.
-			$key            = md5( serialize_block( $block ) );
-			$counts[ $key ] = ( $counts[ $key ] ?? 0 ) + 1;
+			// The block's contents, blocks inside it included, so a change to a block
+			// nested in the Custom HTML counts as a change. Its own settings (a new
+			// name, a lock) do not: they add no HTML.
+			$contents          = $block;
+			$contents['attrs'] = array();
+			$key               = md5( serialize_block( $contents ) );
+			$counts[ $key ]    = ( $counts[ $key ] ?? 0 ) + 1;
 		}
 		$counts = blueworx_editor_clients_html_counts( $block['innerBlocks'] ?? array(), $counts );
 	}
@@ -397,12 +433,28 @@ function blueworx_editor_clients_restore_adds_html( $before, $now ) {
  * @return void
  */
 function blueworx_editor_clients_classic_restore() {
+	// The same request fields, in the same order, as core's revision screen reads
+	// them, so this checks the revision core is about to restore.
 	// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Read only; core checks the nonce before it restores.
-	$action   = isset( $_GET['action'] ) ? sanitize_key( wp_unslash( $_GET['action'] ) ) : '';
-	$revision = get_post( isset( $_GET['revision'] ) ? absint( $_GET['revision'] ) : 0 );
+	$action      = ! empty( $_REQUEST['action'] ) ? sanitize_text_field( wp_unslash( $_REQUEST['action'] ) ) : '';
+	$revision_id = ! empty( $_REQUEST['revision'] ) ? absint( $_REQUEST['revision'] ) : 0;
+	if ( ! $revision_id && ! empty( $_REQUEST['to'] ) && is_numeric( $_REQUEST['to'] ) ) {
+		$revision_id = absint( $_REQUEST['to'] );
+	}
 	// phpcs:enable WordPress.Security.NonceVerification.Recommended
 
-	if ( 'restore' !== $action || ! $revision || ! $revision->post_parent ) {
+	if ( 'restore' !== $action ) {
+		return;
+	}
+
+	$revision = wp_get_post_revision( $revision_id );
+	if ( ! $revision || ! $revision->post_parent ) {
+		return;
+	}
+
+	// Core stops here for someone who may not edit the page, so nothing about the
+	// revision is said to them.
+	if ( ! current_user_can( 'edit_post', $revision->post_parent ) ) {
 		return;
 	}
 
