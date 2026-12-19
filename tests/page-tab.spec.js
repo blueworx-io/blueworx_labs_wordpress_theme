@@ -51,10 +51,39 @@ async function signIn(page, user, pass) {
 }
 
 /**
+ * Keeps the theme from ever recognising the Actions button, from the moment the
+ * page loads until showActionsButton() runs.
+ *
+ * WordPress may open on the Page tab and draw the button before a test can act,
+ * so the class the theme finds it by is taken off as it is drawn. This watcher is
+ * set up before any script on the page, so it always runs before the theme's.
+ */
+async function keepActionsButtonUnseen(page) {
+  await page.addInitScript(() => {
+    const unname = () => {
+      document.querySelectorAll('.editor-all-actions-button').forEach((button) => {
+        button.classList.remove('editor-all-actions-button');
+        button.setAttribute('data-test-actions-button', '');
+      });
+    };
+    const watcher = new MutationObserver(unname);
+    watcher.observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+    window.__showActionsButton = () => {
+      watcher.disconnect();
+      document.querySelectorAll('[data-test-actions-button]').forEach((button) => {
+        button.classList.add('editor-all-actions-button');
+        button.removeAttribute('data-test-actions-button');
+      });
+    };
+  });
+}
+
+/**
  * Opens a page in the block editor, clears WordPress's own pop-ups, and opens
  * the page card so every field it lists is on screen. Returns the field names.
  */
 async function pageTabFields(page, id) {
+  await keepActionsButtonUnseen(page);
   await page.goto(`/wp-admin/post.php?post=${id}&action=edit`);
   await expect(page.frameLocator('iframe[name="editor-canvas"]').locator('.editor-styles-wrapper')).toBeVisible({ timeout: 60_000 });
   const overlay = page.locator('.components-modal__screen-overlay');
@@ -98,19 +127,10 @@ async function pageTabFields(page, id) {
   await expect(page.locator(SIDEBAR).first()).toBeVisible();
   // The Actions button is not always on screen (the Block tab, a plugin's
   // sidebar). Without it, a menu that a sidebar button has open is not taken
-  // for the Actions menu. This is checked on the Block tab, before the Page tab
-  // has drawn the button for the first time, with a sidebar menu opened by hand.
-  const blockTab = page.getByRole('tab', { name: /^block$/i });
-  const onBlockTab = (await blockTab.count()) > 0;
-  if (onBlockTab) {
-    await blockTab.first().click();
-  }
+  // for the Actions menu. This is checked before the theme has seen the button
+  // even once, with a sidebar menu opened by hand.
   const closedSidebarMenu = await page.evaluate(async () => {
-    const button = document.querySelector('.editor-all-actions-button');
-    const buttonPresent = !!button;
-    if (button) {
-      button.classList.remove('editor-all-actions-button');
-    }
+    const buttonSeen = !!document.querySelector('.editor-all-actions-button');
     const sidebar = document.querySelector('.editor-sidebar, .edit-post-sidebar') || document.querySelector('.interface-complementary-area');
     const trigger = document.createElement('button');
     trigger.setAttribute('aria-haspopup', 'menu');
@@ -129,10 +149,8 @@ async function pageTabFields(page, id) {
     const hidden = item.hidden;
     trigger.remove();
     menu.remove();
-    if (button) {
-      button.classList.add('editor-all-actions-button');
-    }
-    return { hidden, buttonPresent };
+    window.__showActionsButton();
+    return { hidden, buttonSeen };
   });
   const pageTab = page.getByRole('tab', { name: /^(page|post)$/i });
   if (await pageTab.count()) {
@@ -284,7 +302,7 @@ async function pageTabFields(page, id) {
 
   const text = await page.locator(SIDEBAR).first().innerText();
 
-  return { layout, labels, actions, scoping, closedElsewhere, closedSidebarMenu, onBlockTab, unlabelledAuthorRow, authorControls, text };
+  return { layout, labels, actions, scoping, closedElsewhere, closedSidebarMenu, unlabelledAuthorRow, authorControls, text };
 }
 
 test.describe('The Page tab in the editor', () => {
@@ -339,6 +357,14 @@ test.describe('The Page tab in the editor', () => {
 
       // The admin first, so WordPress's edit lock passes to the client after.
       const admin = await pageTabFields(page, pageId);
+      // Which of the two answers this WordPress sends with the page: 7.1 sends
+      // neither, 7.2 sends both. The theme changes nothing for an administrator.
+      const adminHtml = await page.content();
+      const sentWithPage = Object.fromEntries(['view-config', 'entity-actions'].map((name) => [name, new RegExp(`wp\\\\?/v2\\\\?/${name}`).test(adminHtml)]));
+      const branch = adminHtml.match(/\bbranch-(\d+)-(\d+)/).slice(1).map(Number);
+      if (branch[0] > 7 || (branch[0] === 7 && branch[1] >= 2)) {
+        expect(sentWithPage, 'WordPress 7.2 and newer send both with the page').toEqual({ 'view-config': true, 'entity-actions': true });
+      }
       if (admin.layout === 'fields') {
         expect(admin.labels).toEqual([...CLIENT_SEES, ...ADMIN_ALSO_SEES]);
       } else {
@@ -389,16 +415,14 @@ test.describe('The Page tab in the editor', () => {
         if (clientSees.layout === 'fields') {
           // WordPress 6.5 to 7.0 build the tab without these two requests, so
           // only the newer editors are expected to send them.
-          // The page's own form and actions are preloaded with the marker, so
-          // the editor takes them from the page and sends no request for them.
+          // Whatever WordPress sends with the page must reach the client too, under
+          // the marked address, so the editor sends no request for it.
           const html = await client.content();
-          expect(html, 'the form is preloaded with the marker').toMatch(/view-config[^"']*blueworx_page_editor=1/);
-          const fetchedForm = seen.filter((r) => /view-config/.test(r.url));
-          expect(fetchedForm.map((r) => r.url), 'the preloaded form is not fetched again').toEqual([]);
-          if (/entity-actions/.test(html)) {
-            expect(html, 'the actions are preloaded with the marker').toMatch(/entity-actions[^"']*blueworx_page_editor=1/);
-            const fetchedActions = seen.filter((r) => /entity-actions/.test(r.url));
-            expect(fetchedActions.map((r) => r.url), 'the preloaded actions are not fetched again').toEqual([]);
+          for (const [name, sent] of Object.entries(sentWithPage)) {
+            if (sent) {
+              expect(html, `${name} is preloaded with the marker`).toMatch(new RegExp(`${name}[^"']*blueworx_page_editor=1`));
+              expect(seen.filter((r) => r.url.includes(name)).map((r) => r.url), `the preloaded ${name} is not fetched again`).toEqual([]);
+            }
           }
           // A request made now is marked.
           const asked = client.waitForRequest((request) => /view-config/.test(request.url()));
@@ -434,9 +458,7 @@ test.describe('The Page tab in the editor', () => {
           }
         }
         expect(clientSees.closedSidebarMenu.hidden, 'Order is left alone in a sidebar menu while the Actions button is off screen').toBe(false);
-        if (clientSees.onBlockTab) {
-          expect(clientSees.closedSidebarMenu.buttonPresent, 'the Actions button had not been drawn yet').toBe(false);
-        }
+        expect(clientSees.closedSidebarMenu.buttonSeen, 'the theme had not seen the Actions button yet').toBe(false);
         expect(clientSees.unlabelledAuthorRow, 'the Author row with no label is hidden for a client').toBe(true);
         expect(clientSees.authorControls, 'the real Author control is not on screen for a client').toBe(0);
       }
