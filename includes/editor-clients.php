@@ -132,7 +132,7 @@ function blueworx_editor_clients_guard_html() {
 				var sheets = Array.prototype.filter.call( doc.querySelectorAll( 'style' ), function ( node ) {
 					// Only what a browser reads as CSS, as on the published page.
 					var type = node.getAttribute( 'type' );
-					return ! type || 'text/css' === type.trim().toLowerCase();
+					return ! type || 'text/css' === type.toLowerCase();
 				} ).map( function ( node ) {
 					var sheet = document.createElement( 'style' );
 					if ( node.getAttribute( 'media' ) ) { sheet.setAttribute( 'media', node.getAttribute( 'media' ) ); }
@@ -237,19 +237,20 @@ function blueworx_editor_clients_guard_html() {
 	// even if a later one replaces it in the browser's storage. So only the backup
 	// there when the page opened is the one that can be restored, and it is the one
 	// checked. Later ones are never offered.
-	var backups = [];
-	var backupNoted = false;
+	// Kept for each page, because the editor can open another page in the same tab.
+	var backups = {};
 
 	function noteBackup( post ) {
-		if ( backupNoted ) { return; }
-		backupNoted = true;
+		// The editor keeps a new post's backup under "auto-draft", any other under its id.
+		var isNew = post.isEditedPostNew && post.isEditedPostNew();
+		var key = 'wp-autosave-block-editor-post-' + ( isNew ? 'auto-draft' : post.getCurrentPostId() );
+		if ( key in backups ) { return; }
+		backups[ key ] = null;
 		try {
-			// The editor keeps a new post's backup under "auto-draft", any other under its id.
-			var isNew = post.isEditedPostNew && post.isEditedPostNew();
-			var raw = window.sessionStorage.getItem( 'wp-autosave-block-editor-post-' + ( isNew ? 'auto-draft' : post.getCurrentPostId() ) );
+			var raw = window.sessionStorage.getItem( key );
 			var backup = raw ? JSON.parse( raw ) : null;
-			if ( backup && 'string' === typeof backup.content && backups.indexOf( backup.content ) === -1 ) {
-				backups.push( backup.content );
+			if ( backup && 'string' === typeof backup.content ) {
+				backups[ key ] = backup.content;
 			}
 		} catch ( error ) {
 			return;
@@ -259,7 +260,9 @@ function blueworx_editor_clients_guard_html() {
 	function backupAddsHtml( post ) {
 		noteBackup( post );
 		sync( post );
-		return backups.some( function ( content ) { return ! within( tally( wp.blocks.parse( content ), new Map() ) ); } );
+		var isNew = post.isEditedPostNew && post.isEditedPostNew();
+		var content = backups[ 'wp-autosave-block-editor-post-' + ( isNew ? 'auto-draft' : post.getCurrentPostId() ) ];
+		return 'string' === typeof content && ! within( tally( wp.blocks.parse( content ), new Map() ) );
 	}
 
 	function currentPost() {
