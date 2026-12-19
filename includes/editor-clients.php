@@ -233,25 +233,20 @@ function blueworx_editor_clients_guard_html() {
 
 	// Whether the browser's backup of this page (kept in the session by the editor)
 	// holds Custom HTML the page may not have.
-	// The editor shows the backup it found when the page opened, and keeps showing it
-	// even if a later one replaces it in the browser's storage. So only the backup
-	// there when the page opened is the one that can be restored, and it is the one
-	// checked. Later ones are never offered.
-	// Kept for each page, because the editor can open another page in the same tab.
-	var backups = {};
+	// The editor looks for a backup each time a page opens in it, coming back to a page
+	// included, and goes on offering that one even if a later one replaces it in the
+	// browser's storage. So the backup is read at the same moments and no others.
+	var backup = { key: null, content: null };
 
 	function noteBackup( post ) {
 		// The editor keeps a new post's backup under "auto-draft", any other under its id.
 		var isNew = post.isEditedPostNew && post.isEditedPostNew();
 		var key = 'wp-autosave-block-editor-post-' + ( isNew ? 'auto-draft' : post.getCurrentPostId() );
-		if ( key in backups ) { return; }
-		backups[ key ] = null;
+		if ( key === backup.key ) { return; }
+		backup = { key: key, content: null };
 		try {
-			var raw = window.sessionStorage.getItem( key );
-			var backup = raw ? JSON.parse( raw ) : null;
-			if ( backup && 'string' === typeof backup.content ) {
-				backups[ key ] = backup.content;
-			}
+			var found = JSON.parse( window.sessionStorage.getItem( key ) );
+			if ( found && 'string' === typeof found.content ) { backup.content = found.content; }
 		} catch ( error ) {
 			return;
 		}
@@ -260,9 +255,7 @@ function blueworx_editor_clients_guard_html() {
 	function backupAddsHtml( post ) {
 		noteBackup( post );
 		sync( post );
-		var isNew = post.isEditedPostNew && post.isEditedPostNew();
-		var content = backups[ 'wp-autosave-block-editor-post-' + ( isNew ? 'auto-draft' : post.getCurrentPostId() ) ];
-		return 'string' === typeof content && ! within( tally( wp.blocks.parse( content ), new Map() ) );
+		return null !== backup.content && ! within( tally( wp.blocks.parse( backup.content ), new Map() ) );
 	}
 
 	function currentPost() {
@@ -277,28 +270,29 @@ function blueworx_editor_clients_guard_html() {
 	function addRevisionGuard() {
 		// Restoring a revision in the editor may save the draft first, and only then
 		// hand the older content to editEntityRecord. So the older version is checked
-		// as it arrives from the server, before any of that starts: a refused one
-		// reaches the editor as an error and nothing is saved or changed.
-		if ( wp.apiFetch && wp.apiFetch.use && ! window.blueworxRevisionGuard ) {
-			window.blueworxRevisionGuard = true;
-			wp.apiFetch.use( function ( options, next ) {
-				var path = options && 'string' === typeof options.path ? options.path : '';
+		// as the editor reads it, before any of that starts: a refused one reaches the
+		// editor as an error and nothing is saved or changed. Checked here and not as it
+		// arrives from the server, because the editor keeps the ones it has already read.
+		var core = wp.data.resolveSelect && wp.data.resolveSelect( 'core' );
+		if ( ! core || ! core.getRevision || core.getRevision.blueworxGuard ) { return; }
+		var read = core.getRevision;
+
+		function guardedRead( kind, name, id ) {
+			return read.apply( this, arguments ).then( function ( revision ) {
 				var post = currentPost();
-				if ( ! post || ( options.method && 'GET' !== options.method ) || path.indexOf( '/revisions/' ) === -1 || path.indexOf( 'content.raw' ) === -1 ) {
-					return next( options );
-				}
-				return next( options ).then( function ( revision ) {
-					if ( revision && revision.content && 'string' === typeof revision.content.raw ) {
-						sync( post );
-						if ( ! within( tally( wp.blocks.parse( revision.content.raw ), new Map() ) ) ) {
-							tell();
-							throw new Error( NOTICE );
-						}
+				if ( 'postType' === kind && post && name === post.getCurrentPostType() && Number( id ) === Number( post.getCurrentPostId() )
+					&& revision && revision.content && 'string' === typeof revision.content.raw ) {
+					sync( post );
+					if ( ! within( tally( wp.blocks.parse( revision.content.raw ), new Map() ) ) ) {
+						tell();
+						throw new Error( NOTICE );
 					}
-					return revision;
-				} );
+				}
+				return revision;
 			} );
 		}
+		guardedRead.blueworxGuard = true;
+		core.getRevision = guardedRead;
 	}
 
 	function install() {
@@ -380,6 +374,8 @@ function blueworx_editor_clients_guard_html() {
 		if ( post ) {
 			sync( post );
 			noteBackup( post );
+		} else {
+			backup.key = null;
 		}
 	} );
 }() );

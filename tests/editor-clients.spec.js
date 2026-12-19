@@ -197,4 +197,128 @@ test.describe('Code view and Custom HTML', () => {
       }
     }
   });
+
+  test('a refused backup or older version leaves the page as it was, every time it is tried', async ({ page, browser }) => {
+    test.setTimeout(240_000);
+    await login(page);
+    const headers = { 'X-WP-Nonce': await restNonce(page) };
+    const stamp = Date.now();
+    const pages = [];
+    let userId = 0;
+    let adminId = 1;
+    let context = null;
+
+    try {
+      for (const content of [EXISTING, '<!-- wp:paragraph --><p>Another page</p><!-- /wp:paragraph -->']) {
+        const created = await page.request.post('/wp-json/wp/v2/pages', {
+          headers,
+          data: { title: `Backup ${stamp}`, status: 'draft', content, meta: { _blueworx_page_lock: false } },
+        });
+        expect(created.ok(), await created.text()).toBe(true);
+        pages.push((await created.json()).id);
+      }
+      const [id, other] = pages;
+      const changed = await page.request.post(`/wp-json/wp/v2/pages/${id}`, { headers, data: { title: `Backup saved ${stamp}` } });
+      expect(changed.ok(), await changed.text()).toBe(true);
+      const listed = await page.request.get(`/wp-json/wp/v2/pages/${id}/revisions?context=edit`, { headers });
+      expect(listed.ok(), await listed.text()).toBe(true);
+      const older = (await listed.json()).find((revision) => revision.content.raw.includes('Old custom HTML'));
+      expect(older, 'the page has an older version with the Custom HTML in it').toBeTruthy();
+
+      adminId = (await (await page.request.get('/wp-json/wp/v2/users/me', { headers })).json()).id;
+      const name = `pw-backup-${stamp}`;
+      const password = `${randomBytes(18).toString('base64url')}!Aa1`;
+      const user = await page.request.post('/wp-json/wp/v2/users', {
+        headers,
+        data: { username: name, email: `${name}@example.test`, password, roles: ['editor'] },
+      });
+      expect(user.ok(), await user.text()).toBe(true);
+      userId = (await user.json()).id;
+
+      context = await browser.newContext({ storageState: undefined });
+      const client = await context.newPage();
+      await client.emulateMedia({ reducedMotion: 'reduce' });
+      await signIn(client, name, password);
+
+      // A backup holding Custom HTML the page never had, there before the page opens.
+      await client.evaluate((post) => {
+        window.sessionStorage.setItem(
+          `wp-autosave-block-editor-post-${post}`,
+          JSON.stringify({ post_title: 'Backup', excerpt: '', content: '<!-- wp:html --><p>Never on the page</p><!-- /wp:html -->' })
+        );
+      }, id);
+      await whatTheEditorOffers(client, id);
+
+      const backup = await client.evaluate(async ([post, away]) => {
+        const editor = wp.data.dispatch('core/editor');
+        const title = () => wp.data.select('core/editor').getEditedPostAttribute('title');
+        // The first thing the editor does when it restores a backup.
+        const restore = async (to) => {
+          try { await editor.editPost({ title: to, excerpt: '' }); } catch { /* A refusal. */ }
+          return title() === to;
+        };
+        const wordsOnly = () => window.sessionStorage.setItem(
+          `wp-autosave-block-editor-post-${post}`,
+          JSON.stringify({ post_title: 'Backup', excerpt: '', content: '<!-- wp:paragraph --><p>Only words</p><!-- /wp:paragraph -->' })
+        );
+        const asOpened = await restore('First');
+        // A later backup takes its place in storage, but the editor still offers the first.
+        wordsOnly();
+        const replaced = await restore('Second');
+        // Leaving for another page and coming back makes the editor look again.
+        await wp.data.resolveSelect('core').getEntityRecord('postType', 'page', away);
+        editor.setEditedPost('page', away);
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        wordsOnly();
+        editor.setEditedPost('page', post);
+        const cameBack = await restore('Third');
+        return { asOpened, replaced, cameBack };
+      }, [id, other]);
+      expect.soft(backup, 'only the backup the editor is offering is judged').toEqual({ asOpened: false, replaced: false, cameBack: true });
+
+      // The older version goes back in while the page still has its Custom HTML. Once
+      // that is deleted and saved, the same version is refused, although the editor
+      // has it already, and the words not saved yet are neither lost nor saved.
+      await whatTheEditorOffers(client, id);
+      const version = await client.evaluate(async (revision) => {
+        const { unlock } = wp.privateApis.__dangerousOptInToUnstableAPIsOnlyForCoreModules(
+          'I acknowledge private features are not for use in themes or plugins and doing so will break in the next version of WordPress.',
+          '@wordpress/editor'
+        );
+        const editor = wp.data.dispatch('core/editor');
+        const select = wp.data.select('core/editor');
+        const restoreRevision = unlock(editor).restoreRevision;
+        if (!restoreRevision) { return null; }
+        const restore = async () => {
+          try { await restoreRevision(revision); return 'restored'; } catch { return 'refused'; }
+        };
+        const first = await restore();
+        const blocks = wp.data.select('core/block-editor').getBlocks();
+        wp.data.dispatch('core/block-editor').removeBlocks(blocks.filter((block) => 'core/html' === block.name).map((block) => block.clientId), false);
+        await editor.savePost();
+        const savedWithout = !select.getCurrentPostAttribute('content').includes('Old custom HTML');
+        await editor.editPost({ title: 'Not saved yet' });
+        const second = await restore();
+        return {
+          first,
+          savedWithout,
+          second,
+          saved: 'Not saved yet' === select.getCurrentPostAttribute('title'),
+          kept: 'Not saved yet' === select.getEditedPostAttribute('title'),
+          html: select.getEditedPostContent().includes('Old custom HTML'),
+        };
+      }, older.id);
+      // Editors before this way of restoring have the older screen, which PHP guards.
+      if (version) {
+        expect(version).toEqual({ first: 'restored', savedWithout: true, second: 'refused', saved: false, kept: true, html: false });
+      }
+    } finally {
+      if (context) await context.close();
+      for (const made of pages) await page.request.delete(`/wp-json/wp/v2/pages/${made}?force=true`, { headers });
+      if (userId) {
+        const removed = await page.request.delete(`/wp-json/wp/v2/users/${userId}?force=true&reassign=${adminId}`, { headers });
+        expect(removed.ok(), await removed.text()).toBe(true);
+      }
+    }
+  });
 });

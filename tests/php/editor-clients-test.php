@@ -98,9 +98,9 @@ check( 'the preview frame is allowed no scripts', strpos( $guard, "sandbox: 'all
 check( 'Undo checks a revision that arrived as text', strpos( $guard, 'function editedBlocks( post )' ) !== false && strpos( $guard, 'var now = editedBlocks( post );' ) !== false, true );
 check( 'the browser backup is checked before the title and excerpt go in', strpos( $guard, 'backupAddsHtml( post )' ) !== false && strpos( $guard, "'title' in edits && 'excerpt' in edits" ) !== false, true );
 check( 'the preview keeps the saved CSS of a block and takes no clicks', strpos( $guard, "querySelectorAll( 'style' )" ) !== false && strpos( $guard, "getAttribute( 'media' )" ) !== false && strpos( $guard, "pointerEvents: 'none'" ) !== false && strpos( $guard, 'tabIndex: -1' ) !== false, true );
-check( 'a revision is checked as it arrives, before the editor saves anything', strpos( $guard, 'wp.apiFetch.use' ) !== false && strpos( $guard, "'/revisions/'" ) !== false, true );
+check( 'a revision is checked as the editor reads it, already loaded or not, before anything is saved', strpos( $guard, 'core.getRevision = guardedRead' ) !== false && strpos( $guard, 'apiFetch' ) === false, true );
 check( 'a new-post browser backup is read from where the editor keeps it', strpos( $guard, "'auto-draft'" ) !== false, true );
-check( 'the backup the editor shows is the one checked, read once when the page opens', strpos( $guard, 'if ( key in backups ) { return; }' ) !== false && strpos( $guard, 'backups[ key ] = backup.content' ) !== false, true );
+check( 'the backup the editor shows is the one checked, read each time a page opens', strpos( $guard, 'if ( key === backup.key ) { return; }' ) !== false && strpos( $guard, 'backup.content = found.content' ) !== false, true );
 check( 'a style tag that is not CSS is left out of the preview', strpos( $guard, "'text/css' === type.toLowerCase()" ) !== false, true );
 check( 'the preview gets the editor styles', strpos( $guard, 'transformStyles' ) !== false, true );
 check( 'a refused change is stopped before WordPress records it', strpos( $guard, 'core.editEntityRecord = guarded' ) !== false && strpos( $guard, 'wp.data.subscribe( function () {' ) !== false, true );
