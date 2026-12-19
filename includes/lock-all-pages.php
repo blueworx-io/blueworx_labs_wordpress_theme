@@ -460,20 +460,27 @@ function blueworx_lock_all_release() {
  * @param string $meta_key Meta key.
  * @return mixed Null to let the change through, false to refuse it.
  */
-function blueworx_lock_all_guard( $check, $post_id, $meta_key ) {
+function blueworx_lock_all_guard( $check, $post_id, $meta_key, $meta_value = null ) {
 	if ( null !== $check || blueworx_lock_all_busy() || ! class_exists( '\Blueworx\PageLock\v1\Lock' ) || \Blueworx\PageLock\v1\Lock::META !== $meta_key ) {
+		return $check;
+	}
+
+	$id    = (int) $post_id;
+	$state = blueworx_lock_all_hand_state();
+
+	// WordPress turns an update of a page with no lock setting into an add: the same change, so the claim it holds is kept.
+	if ( $state && $id === $state['id'] && empty( $state['written'] ) && 'add_post_metadata' === current_filter() ) {
 		return $check;
 	}
 
 	// An earlier change in this request that was never written: put its page back before going on.
 	blueworx_lock_all_hand_finish();
 
-	$id = (int) $post_id;
-
 	// Every lock change holds the claim until it is written, so it cannot land in the middle of a run.
 	// A change made while a run is going waits a few seconds for it, so a page made meanwhile is still locked.
 	if ( ! blueworx_lock_all_acquire_waiting() ) {
-		return false;
+		// A page made a moment ago takes its automatic lock even while a long run goes on: no run has it on its list.
+		return blueworx_lock_all_is_new_page_lock( $id, $meta_value ) ? $check : false;
 	}
 
 	// Read the record now that nobody else can change it.
@@ -507,6 +514,24 @@ function blueworx_lock_all_guard( $check, $post_id, $meta_key ) {
 	add_action( 'shutdown', 'blueworx_lock_all_hand_finish' );
 
 	return $check;
+}
+
+/**
+ * Whether this is the automatic lock on a page made in the last minute: no lock setting yet and nothing in the undo record.
+ *
+ * @param int   $post_id    Page ID.
+ * @param mixed $meta_value The value being saved.
+ * @return bool
+ */
+function blueworx_lock_all_is_new_page_lock( $post_id, $meta_value ) {
+	$post = get_post( $post_id );
+
+	return $post
+		&& 'delete_post_metadata' !== current_filter()
+		&& ! empty( $meta_value )
+		&& ! metadata_exists( 'post', $post_id, \Blueworx\PageLock\v1\Lock::META )
+		&& ! isset( blueworx_lock_all_undo_record()['pages'][ (int) $post_id ] )
+		&& time() - (int) strtotime( $post->post_date_gmt . ' UTC' ) < MINUTE_IN_SECONDS;
 }
 
 /**
@@ -1240,7 +1265,13 @@ function blueworx_lock_all_handle() {
 					)
 					: __( 'No pages were locked.', 'blueworx-labs-wordpress' ),
 				'text'  => $locked
-					? __( 'You can undo this below.', 'blueworx-labs-wordpress' )
+					? ( $skipped
+						? sprintf(
+							/* translators: %s: number of pages. */
+							_n( 'You can undo this below. %s page changed while this ran, so it was left as it was.', 'You can undo this below. %s pages changed while this ran, so they were left as they were.', $skipped, 'blueworx-labs-wordpress' ),
+							number_format_i18n( $skipped )
+						)
+						: __( 'You can undo this below.', 'blueworx-labs-wordpress' ) )
 					: ( $skipped
 						? __( 'The pages listed changed while this ran, so they were left as they were. Any that can still be locked are listed below.', 'blueworx-labs-wordpress' )
 						: __( 'The pages listed were already locked, or no longer exist.', 'blueworx-labs-wordpress' ) ),
@@ -1320,9 +1351,9 @@ if ( blueworx_feature_enabled( 'page_lock' ) ) {
 	add_action( 'admin_post_blueworx_lock_all_pages', 'blueworx_lock_all_handle' );
 	add_action( 'admin_post_blueworx_lock_all_pages_undo', 'blueworx_lock_all_handle_undo' );
 	// Ahead of the page lock's own guard (priority 10), so a refused change never reaches it.
-	add_filter( 'update_post_metadata', 'blueworx_lock_all_guard', 5, 3 );
-	add_filter( 'add_post_metadata', 'blueworx_lock_all_guard', 5, 3 );
-	add_filter( 'delete_post_metadata', 'blueworx_lock_all_guard', 5, 3 );
+	add_filter( 'update_post_metadata', 'blueworx_lock_all_guard', 5, 4 );
+	add_filter( 'add_post_metadata', 'blueworx_lock_all_guard', 5, 4 );
+	add_filter( 'delete_post_metadata', 'blueworx_lock_all_guard', 5, 4 );
 	// After every other filter: if one of them refused the change, the claim is let go of straight away.
 	add_filter( 'update_post_metadata', 'blueworx_lock_all_guard_late', PHP_INT_MAX, 5 );
 	add_filter( 'add_post_metadata', 'blueworx_lock_all_guard_late', PHP_INT_MAX, 5 );

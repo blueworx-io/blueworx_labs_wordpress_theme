@@ -287,6 +287,13 @@ add_action( 'init', function () {
       expect(handDuring.ok(), 'a hand change during a run is refused').toBe(false);
       const heldRead = await page.request.get(`/wp-json/wp/v2/pages/${ids[0]}?context=edit`, { headers });
       expect((await heldRead.json()).meta._blueworx_page_lock, 'still locked after the refused hand change').toBe(true);
+      // A page made while a run goes on still takes its automatic lock.
+      const madeDuring = await page.request.post('/wp-json/wp/v2/pages', { headers, data: { title: `Lock-all new ${stamp}`, status: 'publish', content: ONE + TWO } });
+      expect(madeDuring.ok(), await madeDuring.text()).toBe(true);
+      const madeId = (await madeDuring.json()).id;
+      ids.push(madeId);
+      const madeRead = await page.request.get(`/wp-json/wp/v2/pages/${madeId}?context=edit`, { headers });
+      expect((await madeRead.json()).meta._blueworx_page_lock, 'a page made during a run is locked').toBe(true);
       expect(await probeAs('stale')).toBe('taken over');
       expect(await probeAs('drop')).toBe('claim dropped');
 
@@ -313,6 +320,8 @@ add_action( 'init', function () {
       }
       await page.goto(SCREEN);
       await expect(page.getByRole('button', { name: 'Undo these locks' })).toHaveCount(0);
+      // Everything the test locked is undone: nothing is left for cleanup, which must never touch somebody else's run.
+      lockPressed = false;
     } finally {
       // Never leave a pretend run holding the claim.
       if (ids.length) await page.request.get(`/?bw_lock_probe=${stamp}&id=${ids[0]}&mode=drop`).catch(() => {});
