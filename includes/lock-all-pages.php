@@ -319,10 +319,36 @@ function blueworx_lock_all_claim( $value ) {
  * @return bool
  */
 function blueworx_lock_all_running_now() {
-	$held = (string) blueworx_lock_all_flag();
+	return blueworx_lock_all_claim_is_fresh( (string) blueworx_lock_all_flag() );
+}
+
+/**
+ * Whether a value read from the running flag is a claim renewed in the last two minutes.
+ *
+ * @param string $held The flag's value, or '' when nobody holds it.
+ * @return bool
+ */
+function blueworx_lock_all_claim_is_fresh( $held ) {
 	$when = (int) substr( $held, (int) strrpos( $held, '|' ) + 1 );
 
 	return '' !== $held && $when >= time() - 120;
+}
+
+/**
+ * Takes the claim, waiting a few seconds for a run that is going on to finish.
+ *
+ * @return bool False when it is still held after the wait.
+ */
+function blueworx_lock_all_acquire_waiting() {
+	for ( $try = 0; $try < 10; $try++ ) {
+		if ( blueworx_lock_all_acquire() ) {
+			return true;
+		}
+
+		usleep( 500000 );
+	}
+
+	return false;
 }
 
 /**
@@ -352,11 +378,12 @@ function blueworx_lock_all_acquire() {
 		return true;
 	}
 
-	if ( blueworx_lock_all_running_now() ) {
+	// One read, used for both the check and the delete, so what is deleted is exactly what was found dead.
+	$held = (string) blueworx_lock_all_flag();
+
+	if ( blueworx_lock_all_claim_is_fresh( $held ) ) {
 		return false;
 	}
-
-	$held = (string) blueworx_lock_all_flag();
 
 	if ( '' !== $held ) {
 		$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name = %s AND option_value = %s", $name, $held ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Removes only the exact dead claim seen above.
@@ -443,29 +470,17 @@ function blueworx_lock_all_guard( $check, $post_id, $meta_key ) {
 
 	$id = (int) $post_id;
 
-	// A run is going on: it may be about to write this page, so a hand change waits, whether or not the page is in the record yet.
-	if ( blueworx_lock_all_running_now() ) {
+	// Every lock change holds the claim until it is written, so it cannot land in the middle of a run.
+	// A change made while a run is going waits a few seconds for it, so a page made meanwhile is still locked.
+	if ( ! blueworx_lock_all_acquire_waiting() ) {
 		return false;
 	}
 
-	if ( ! isset( blueworx_lock_all_undo_record()['pages'][ $id ] ) ) {
-		return $check;
-	}
-
-	if ( ! blueworx_lock_all_acquire() ) {
-		return false;
-	}
-
-	// Read the record again now that nobody else can change it.
+	// Read the record now that nobody else can change it.
 	wp_cache_delete( blueworx_lock_all_option(), 'options' );
-	$record = blueworx_lock_all_undo_record();
-
-	if ( ! isset( $record['pages'][ $id ] ) ) {
-		blueworx_lock_all_release();
-		return $check;
-	}
-
-	$pages = $record['pages'];
+	$record  = blueworx_lock_all_undo_record();
+	$changed = isset( $record['pages'][ $id ] );
+	$pages   = isset( $record['pages'] ) ? $record['pages'] : array();
 	unset( $pages[ $id ] );
 
 	$user = isset( $record['user'] ) ? $record['user'] : 0;
@@ -473,7 +488,7 @@ function blueworx_lock_all_guard( $check, $post_id, $meta_key ) {
 	$run  = isset( $record['run'] ) ? $record['run'] : '';
 
 	// If the record cannot be kept straight, the change does not go ahead.
-	if ( ! blueworx_lock_all_save_record( $pages, $user, $time, $run ) ) {
+	if ( $changed && ! blueworx_lock_all_save_record( $pages, $user, $time, $run ) ) {
 		blueworx_lock_all_save_record( $record['pages'], $user, $time, $run );
 		blueworx_lock_all_release();
 		return false;
@@ -483,6 +498,7 @@ function blueworx_lock_all_guard( $check, $post_id, $meta_key ) {
 		array(
 			'id'      => $id,
 			'record'  => $record,
+			'changed' => $changed,
 			'written' => false,
 		)
 	);
@@ -526,7 +542,7 @@ function blueworx_lock_all_hand_finish() {
 	blueworx_lock_all_hand_state( false );
 
 	// Only while the claim is still ours: after two minutes another run may have taken over and saved its own record.
-	if ( empty( $state['written'] ) ) {
+	if ( empty( $state['written'] ) && ! empty( $state['changed'] ) ) {
 		$kept = false;
 
 		if ( blueworx_lock_all_renew() ) {
@@ -711,10 +727,11 @@ function blueworx_lock_all_run( $ids, $user_id ) {
  *
  * @param int[] $ids     Page IDs the person was shown.
  * @param int   $user_id Who ran it.
- * @return array{locked:int,failed:int}|WP_Error Pages locked and pages that would not lock, or why nothing was.
+ * @return array{locked:int,failed:int,skipped:int}|WP_Error Pages locked, pages that would not lock and pages left alone because they changed, or why nothing was.
  */
 function blueworx_lock_all_run_locked( $ids, $user_id ) {
 	$eligible = array();
+	$left     = 0;
 
 	foreach ( array_unique( array_filter( array_map( 'absint', (array) $ids ) ) ) as $id ) {
 		$post = get_post( $id );
@@ -724,15 +741,23 @@ function blueworx_lock_all_run_locked( $ids, $user_id ) {
 		}
 
 		$state = blueworx_lock_all_state( $id );
-		if ( 'on' !== $state && '' === blueworx_lock_all_blocker( $id ) ) {
+		if ( 'on' === $state ) {
+			continue;
+		}
+
+		if ( '' === blueworx_lock_all_blocker( $id ) ) {
 			$eligible[ $id ] = $state;
+		} else {
+			// Listed as ready, but no longer: it changed since the person looked.
+			++$left;
 		}
 	}
 
 	if ( ! $eligible ) {
 		return array(
-			'locked' => 0,
-			'failed' => 0,
+			'locked'  => 0,
+			'failed'  => 0,
+			'skipped' => $left,
 		);
 	}
 
@@ -802,8 +827,9 @@ function blueworx_lock_all_run_locked( $ids, $user_id ) {
 	}
 
 	return array(
-		'locked' => count( $eligible ) - count( $failed ) - count( $skipped ),
-		'failed' => count( $failed ),
+		'locked'  => count( $eligible ) - count( $failed ) - count( $skipped ),
+		'failed'  => count( $failed ),
+		'skipped' => count( $skipped ) + $left,
 	);
 }
 
@@ -1177,8 +1203,9 @@ function blueworx_lock_all_handle() {
 		exit;
 	}
 
-	$failed = $locked['failed'];
-	$locked = $locked['locked'];
+	$failed  = $locked['failed'];
+	$skipped = isset( $locked['skipped'] ) ? $locked['skipped'] : 0;
+	$locked  = $locked['locked'];
 
 	if ( $failed ) {
 		blueworx_lock_all_set_notice(
@@ -1214,7 +1241,9 @@ function blueworx_lock_all_handle() {
 					: __( 'No pages were locked.', 'blueworx-labs-wordpress' ),
 				'text'  => $locked
 					? __( 'You can undo this below.', 'blueworx-labs-wordpress' )
-					: __( 'The pages listed were already locked, or no longer exist.', 'blueworx-labs-wordpress' ),
+					: ( $skipped
+						? __( 'The pages listed changed while this ran, so they were left as they were. Any that can still be locked are listed below.', 'blueworx-labs-wordpress' )
+						: __( 'The pages listed were already locked, or no longer exist.', 'blueworx-labs-wordpress' ) ),
 			)
 		);
 	}

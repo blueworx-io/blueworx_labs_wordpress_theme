@@ -323,7 +323,13 @@ add_action( 'init', function () {
       if (lockPressed) {
         await page.goto(SCREEN).catch(() => {});
         const undo = page.getByRole('button', { name: 'Undo these locks' });
-        if (await undo.count()) await undo.click().catch(() => {});
+        // Only when one of this test's own pages is locked: a record that holds none of them belongs to somebody else's run.
+        let ours = false;
+        for (const id of ids.slice(0, 3)) {
+          const read = await page.request.get(`/wp-json/wp/v2/pages/${id}?context=edit`, { headers }).catch(() => null);
+          if (read && read.ok() && (await read.json()).meta?._blueworx_page_lock === true) ours = true;
+        }
+        if (ours && (await undo.count())) await undo.click().catch(() => {});
       }
       for (const id of ids) await page.request.delete(`/wp-json/wp/v2/pages/${id}?force=true`, { headers });
       if (userId) await page.request.delete(`/wp-json/wp/v2/users/${userId}?force=true&reassign=1`, { headers });
