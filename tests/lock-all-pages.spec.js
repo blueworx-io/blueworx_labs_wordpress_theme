@@ -56,10 +56,13 @@ test.describe('Lock all pages', () => {
     let context = null;
     // Set just before the lock button is pressed: the test checks no undo record exists before that, so any record left later is this test's.
     let lockPressed = false;
+    // Which run that was, as the undo record names it.
+    let ourRun = '';
     const marker = path.join(wpFolder, 'wp-content', `bw-lock-all-marker-${stamp}.txt`);
     const probeFile = path.join(wpFolder, 'wp-content', 'mu-plugins', `bw-lock-all-probe-${stamp}.php`);
 
     let headers = {};
+    const undoRecord = async () => (await page.request.get(`/?bw_lock_probe=${stamp}&id=0&mode=record`)).json();
 
     try {
       // Before signing in or changing anything: a file only this repo's own site can serve.
@@ -95,11 +98,30 @@ add_action( 'init', function () {
 		}
 		exit;
 	}
+	// What Undo would put back now: which run, and which pages.
+	if ( 'record' === $mode ) {
+		$record = blueworx_lock_all_undo_record();
+		echo wp_json_encode( array( 'run' => isset( $record['run'] ) ? $record['run'] : '', 'pages' => array_keys( isset( $record['pages'] ) ? $record['pages'] : array() ) ) );
+		exit;
+	}
 	if ( 'refused-update' === $mode || 'refused-delete' === $mode ) {
 		wp_set_current_user( 0 );
 	} else {
 		$admins = get_users( array( 'role' => 'administrator', 'number' => 1, 'fields' => 'ID' ) );
 		wp_set_current_user( (int) $admins[0] );
+	}
+	// Another plugin gives a page that is already there its first lock as it is saved, while a run goes on.
+	if ( 'save-hook' === $mode ) {
+		delete_post_meta( $id, $key );
+		blueworx_lock_all_claim( 'another-run|' . time() );
+		add_action( 'wp_insert_post', function ( $saved ) use ( $id, $key ) {
+			if ( (int) $saved === $id ) {
+				update_post_meta( $id, $key, '1' );
+			}
+		} );
+		wp_update_post( array( 'ID' => $id ) );
+		echo metadata_exists( 'post', $id, $key ) ? 'locked in the middle of the run' : 'left alone';
+		exit;
 	}
 	if ( 'refused-update' === $mode ) {
 		update_post_meta( $id, $key, false );
@@ -239,6 +261,8 @@ add_action( 'init', function () {
       await page.getByRole('button', { name: /^Lock \d+ pages?$/ }).click();
       await expect(page.locator('.bw-notice').first()).toContainText(/Locked \d+ pages?/);
       await expect(page.getByRole('button', { name: 'Undo these locks' })).toBeVisible();
+      ourRun = (await undoRecord()).run;
+      expect(ourRun, 'the undo record names the run').not.toBe('');
       for (const id of ids) {
         const read = await page.request.get(`/wp-json/wp/v2/pages/${id}?context=edit`, { headers });
         expect((await read.json()).meta._blueworx_page_lock).toBe(!waiting.includes(id));
@@ -296,6 +320,9 @@ add_action( 'init', function () {
       expect((await madeRead.json()).meta._blueworx_page_lock, 'a page made during a run is locked').toBe(true);
       expect(await probeAs('stale')).toBe('taken over');
       expect(await probeAs('drop')).toBe('claim dropped');
+      // Only a page being made may skip the wait: one that is already there may be on the run's list.
+      expect(await (await page.request.get(`/?bw_lock_probe=${stamp}&id=${ids[1]}&mode=save-hook`)).text()).toBe('left alone');
+      expect(await probeAs('drop')).toBe('claim dropped');
 
       // The admin changes one page's lock by hand: unlocked, then locked again.
       // It is theirs now, so Undo must leave it locked.
@@ -325,21 +352,18 @@ add_action( 'init', function () {
     } finally {
       // Never leave a pretend run holding the claim.
       if (ids.length) await page.request.get(`/?bw_lock_probe=${stamp}&id=${ids[0]}&mode=drop`).catch(() => {});
-      rmSync(marker, { force: true });
-      rmSync(probeFile, { force: true });
       if (context) await context.close();
       // If the test stopped half-way, put back what the screen locked, so the site is as it was.
       if (lockPressed) {
         await page.goto(SCREEN).catch(() => {});
         const undo = page.getByRole('button', { name: 'Undo these locks' });
-        // Only when one of this test's own pages is locked: a record that holds none of them belongs to somebody else's run.
-        let ours = false;
-        for (const id of ids.slice(0, 3)) {
-          const read = await page.request.get(`/wp-json/wp/v2/pages/${id}?context=edit`, { headers }).catch(() => null);
-          if (read && read.ok() && (await read.json()).meta?._blueworx_page_lock === true) ours = true;
-        }
+        // Only this test's own run: the one it noted or, if it stopped before that, one that holds its pages.
+        const record = await undoRecord().catch(() => null);
+        const ours = !!record && (ourRun ? record.run === ourRun : record.pages.some((id) => ids.includes(Number(id))));
         if (ours && (await undo.count())) await undo.click().catch(() => {});
       }
+      rmSync(marker, { force: true });
+      rmSync(probeFile, { force: true });
       for (const id of ids) await page.request.delete(`/wp-json/wp/v2/pages/${id}?force=true`, { headers });
       if (userId) await page.request.delete(`/wp-json/wp/v2/users/${userId}?force=true&reassign=1`, { headers });
     }

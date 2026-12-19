@@ -527,12 +527,59 @@ function blueworx_lock_all_guard( $check, $post_id, $meta_key, $meta_value = nul
  * @return bool
  */
 function blueworx_lock_all_is_new_page_lock( $post_id, $meta_value ) {
-	// Only while WordPress is inserting the page (where the page lock locks a new one); no run has a page that is still being made on its list.
-	return doing_action( 'wp_insert_post' )
+	// Only while WordPress is making the page (where the page lock locks a new one); no run has a page that is still being made on its list.
+	return blueworx_lock_all_being_made( $post_id )
 		&& 'delete_post_metadata' !== current_filter()
 		&& ! empty( $meta_value )
 		&& ! metadata_exists( 'post', $post_id, \Blueworx\PageLock\v1\Lock::META )
 		&& ! isset( blueworx_lock_all_undo_record()['pages'][ (int) $post_id ] );
+}
+
+/**
+ * Whether WordPress is making this page right now, as against saving one that is already there.
+ *
+ * The same hook runs for both, so the page is noted as the hook starts and forgotten as it ends.
+ *
+ * @param int       $post_id Page ID.
+ * @param bool|null $set     True as making starts, false as it ends, null to read.
+ * @return bool
+ */
+function blueworx_lock_all_being_made( $post_id, $set = null ) {
+	static $making = array();
+
+	if ( null !== $set ) {
+		$making[ (int) $post_id ] = $set;
+	}
+
+	return ! empty( $making[ (int) $post_id ] );
+}
+
+/**
+ * Notes a page as being made, before anything else hears about it.
+ *
+ * @param int     $post_id Page ID.
+ * @param WP_Post $post    The page.
+ * @param bool    $update  Whether the page was already there.
+ * @return void
+ */
+function blueworx_lock_all_making_starts( $post_id, $post, $update ) {
+	if ( ! $update ) {
+		blueworx_lock_all_being_made( $post_id, true );
+	}
+}
+
+/**
+ * Forgets a page noted as being made, after everything else has heard about it.
+ *
+ * @param int     $post_id Page ID.
+ * @param WP_Post $post    The page.
+ * @param bool    $update  Whether the page was already there.
+ * @return void
+ */
+function blueworx_lock_all_making_ends( $post_id, $post, $update ) {
+	if ( ! $update ) {
+		blueworx_lock_all_being_made( $post_id, false );
+	}
 }
 
 /**
@@ -1252,7 +1299,7 @@ function blueworx_lock_all_handle() {
 					)
 				),
 				'text'  => $skipped
-					? __( 'The pages that would not lock are still listed below, and so are any that changed while this ran and were left as they were. Press the button to try again.', 'blueworx-labs-wordpress' )
+					? __( 'The pages that would not lock are still listed below. Press the button to try again. Any page that changed while this ran was left as it was.', 'blueworx-labs-wordpress' )
 					: __( 'The pages that would not lock are still listed below. Press the button to try again.', 'blueworx-labs-wordpress' ),
 			)
 		);
@@ -1354,6 +1401,8 @@ if ( blueworx_feature_enabled( 'page_lock' ) ) {
 	add_action( 'admin_post_blueworx_lock_all_pages', 'blueworx_lock_all_handle' );
 	add_action( 'admin_post_blueworx_lock_all_pages_undo', 'blueworx_lock_all_handle_undo' );
 	// Ahead of the page lock's own guard (priority 10), so a refused change never reaches it.
+	add_action( 'wp_insert_post', 'blueworx_lock_all_making_starts', PHP_INT_MIN, 3 );
+	add_action( 'wp_insert_post', 'blueworx_lock_all_making_ends', PHP_INT_MAX, 3 );
 	add_filter( 'update_post_metadata', 'blueworx_lock_all_guard', 5, 4 );
 	add_filter( 'add_post_metadata', 'blueworx_lock_all_guard', 5, 4 );
 	add_filter( 'delete_post_metadata', 'blueworx_lock_all_guard', 5, 4 );
