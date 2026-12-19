@@ -19,7 +19,7 @@ $GLOBALS['signed_in']    = true;
 $GLOBALS['pagenow']      = 'admin-ajax.php';
 $GLOBALS['unregistered'] = array();
 
-$_SERVER['HTTP_X_BLUEWORX_PAGE_EDITOR'] = '1';
+$_GET['blueworx_page_editor'] = '1';
 
 function is_user_logged_in() {
 	return $GLOBALS['signed_in'];
@@ -83,7 +83,7 @@ check( 'the Order action is unregistered', $GLOBALS['unregistered'], array( arra
 
 echo "\nA client in the Site Editor\n";
 // The Site Editor's script never adds the header, and a referrer is not used.
-unset( $_SERVER['HTTP_X_BLUEWORX_PAGE_EDITOR'] );
+unset( $_GET['blueworx_page_editor'] );
 $_SERVER['HTTP_REFERER'] = 'http://example.test/wp-admin/post.php?post=4&action=edit';
 $data                    = new Fake_View_Config();
 $GLOBALS['unregistered'] = array();
@@ -103,7 +103,7 @@ check( 'the editor page load itself counts as the page editor', count( $GLOBALS[
 $GLOBALS['unregistered'] = array();
 $GLOBALS['pagenow']      = 'admin-ajax.php';
 
-$_SERVER['HTTP_X_BLUEWORX_PAGE_EDITOR'] = '1';
+$_GET['blueworx_page_editor'] = '1';
 blueworx_page_tab_filter_actions();
 check( 'a request the page editor marks is tidied', count( $GLOBALS['unregistered'] ), 1 );
 

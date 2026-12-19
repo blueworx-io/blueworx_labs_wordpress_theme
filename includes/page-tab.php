@@ -82,6 +82,15 @@ function blueworx_page_tab_hidden_row_labels() {
 }
 
 /**
+ * The classes of Summary panel rows that have no label of their own (WordPress 6.5).
+ *
+ * @return string[] Class names.
+ */
+function blueworx_page_tab_hidden_row_classes() {
+	return array( 'editor-post-author__panel' );
+}
+
+/**
  * The ids of the page actions that clients do not get (WordPress 7.2+).
  *
  * @return string[] Action ids.
@@ -120,12 +129,15 @@ function blueworx_page_tab_applies() {
 }
 
 /**
- * The header the page editor's script puts on its own requests.
+ * The query argument the page editor's script puts on the requests that build the tab.
  *
- * @return string Header name, as PHP sees it in $_SERVER.
+ * A query argument, not a header: WordPress refuses unknown headers when the
+ * admin and the REST API are on different domains.
+ *
+ * @return string Argument name.
  */
-function blueworx_page_tab_request_header() {
-	return 'HTTP_X_BLUEWORX_PAGE_EDITOR';
+function blueworx_page_tab_request_arg() {
+	return 'blueworx_page_editor';
 }
 
 /**
@@ -134,7 +146,7 @@ function blueworx_page_tab_request_header() {
  * WordPress shares the page form and the page actions between the page editor
  * and the Site Editor's Pages list (Quick Edit, the actions menu). Only the
  * page editor is tidied. Its own page load is told by the screen's name; the
- * requests it makes after that carry a header added by
+ * requests it makes after that (the form and the actions) carry a query argument added by
  * assets/js/editor-page-tab.js, which is only loaded in the page editor. The
  * browser's referrer is not used: a site can switch it off.
  *
@@ -147,7 +159,8 @@ function blueworx_page_tab_in_page_editor() {
 		return true;
 	}
 
-	return isset( $_SERVER[ blueworx_page_tab_request_header() ] ) && '1' === $_SERVER[ blueworx_page_tab_request_header() ];
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only compared with a fixed value; it decides what is hidden from the screen, not what a person may do.
+	return isset( $_GET[ blueworx_page_tab_request_arg() ] ) && '1' === $_GET[ blueworx_page_tab_request_arg() ];
 }
 
 /**
@@ -215,9 +228,10 @@ function blueworx_page_tab_enqueue() {
 		'blueworxPageTab',
 		array(
 			'panels' => blueworx_page_tab_hidden_panels(),
-			'rows'   => blueworx_page_tab_hidden_row_labels(),
+			'rows'       => blueworx_page_tab_hidden_row_labels(),
+				'rowClasses' => blueworx_page_tab_hidden_row_classes(),
 			'items'  => blueworx_page_tab_hidden_menu_items(),
-			'header' => 'X-Blueworx-Page-Editor',
+			'arg'        => blueworx_page_tab_request_arg(),
 		)
 	);
 }

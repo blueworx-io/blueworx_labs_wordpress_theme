@@ -17,13 +17,20 @@
 	}
 
 	// Tell the server which requests come from the page editor (and not the
-	// Site Editor), without relying on the browser's referrer.
-	if ( wp.apiFetch && wp.apiFetch.use && config.header ) {
+	// Site Editor), without relying on the browser's referrer. A query argument
+	// on the two endpoints that build the tab (the form and the actions): a
+	// custom header would be refused by WordPress when the admin and the REST
+	// API are on different domains, and would break loading and saving pages.
+	if ( wp.apiFetch && wp.apiFetch.use && config.arg ) {
 		wp.apiFetch.use( function ( options, next ) {
-			var headers = Object.assign( {}, options.headers );
+			var path = options.path;
 
-			headers[ config.header ] = '1';
-			return next( Object.assign( {}, options, { headers: headers } ) );
+			if ( typeof path === 'string' && /^\/wp\/v2\/(view-config|entity-actions)(\?|$)/.test( path ) && path.indexOf( config.arg + '=' ) === -1 ) {
+				path += ( path.indexOf( '?' ) === -1 ? '?' : '&' ) + encodeURIComponent( config.arg ) + '=1';
+				return next( Object.assign( {}, options, { path: path } ) );
+			}
+
+			return next( options );
 		} );
 	}
 
@@ -100,23 +107,11 @@
 	// plugin with an item of the same name keeps it. The button is found by the
 	// editor's own class, not by its label or by what the menu holds, which change
 	// with the language and the page (a new page has no Trash).
-	var sawActionsButton = false;
-
+	// The button is drawn only while the sidebar shows the page, so it is often
+	// not on screen: then no menu is taken for it. Editors without that button
+	// have no Order item in a menu to hide.
 	function actionMenus() {
 		var button = document.querySelector( '.editor-all-actions-button[aria-expanded="true"]' );
-
-		if ( document.querySelector( '.editor-all-actions-button' ) ) {
-			sawActionsButton = true;
-		}
-
-		// The button is drawn only while the sidebar shows the page, so it is often
-		// not on screen. Only an editor that has never drawn it (one without that
-		// class) falls back to a menu that a button in the page sidebar has open.
-		// Once the button has been seen, no other menu is ever taken for it.
-		if ( ! button && ! sawActionsButton ) {
-			button = document.querySelector( '.editor-sidebar [aria-haspopup="menu"][aria-expanded="true"]:not(.block-editor-block-inspector *), .interface-complementary-area [aria-haspopup="menu"][aria-expanded="true"]:not(.block-editor-block-inspector *)' );
-		}
-
 		var controlled = button && document.getElementById( button.getAttribute( 'aria-controls' ) );
 
 		if ( ! controlled ) {
@@ -129,6 +124,7 @@
 	function hideRows() {
 		var labels = config.rows || [];
 		var items = config.items || [];
+		var classes = ( config.rowClasses || [] ).map( function ( name ) { return '.' + name; } ).join( ',' );
 
 		actionMenus().forEach( function ( menu ) {
 			menu.querySelectorAll( '[role="menuitem"]' ).forEach( function ( item ) {
@@ -137,6 +133,11 @@
 				}
 			} );
 		} );
+
+		// Rows that have no label of their own (the Author row of WordPress 6.5).
+		if ( classes ) {
+			document.querySelectorAll( classes ).forEach( hide );
+		}
 
 		document.querySelectorAll( '.editor-post-panel__row' ).forEach( function ( row ) {
 			var label = row.querySelector( '.editor-post-panel__row-label' );

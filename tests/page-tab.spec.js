@@ -86,6 +86,16 @@ async function pageTabFields(page, id) {
   // panel. Whichever is on screen is read, so the test follows the editor.
   // Some versions (7.0) draw both a card and the rows, so the card is only
   // taken for the field list when opening it shows fields.
+  // The sidebar is opened on the Page tab first: WordPress remembers a closed
+  // sidebar, or the Block tab, from the last time the account used the editor.
+  if (!(await page.locator('.editor-sidebar').count())) {
+    await page.getByRole('button', { name: /^settings$/i }).first().click();
+  }
+  const pageTab = page.getByRole('tab', { name: /^(page|post)$/i });
+  if (await pageTab.count()) {
+    await pageTab.first().click();
+  }
+  await expect(page.locator('.editor-sidebar')).toBeVisible();
   const card = page.locator('.editor-post-card-panel').first();
   const fieldLabel = page.locator('.editor-sidebar .dataforms-layouts-panel__field-label');
   const rowLabel = page.locator('.editor-sidebar .editor-post-panel__row-label');
@@ -130,11 +140,15 @@ async function pageTabFields(page, id) {
       return hidden;
     });
     // The Actions button is not always on screen (the Block tab, a plugin's
-    // sidebar). Once it has been seen, a menu that a sidebar button has open is
-    // not taken for the Actions menu. The button's class is taken off for a
-    // moment, as if it were off screen, and a sidebar menu is opened by hand.
+    // sidebar, or before the Page tab has ever been drawn). Without it, a menu
+    // that a sidebar button has open is not taken for the Actions menu. The
+    // button's class is taken off for a moment, as if it were off screen, and a
+    // sidebar menu is opened by hand.
     closedSidebarMenu = await page.evaluate(async () => {
       const button = document.querySelector('.editor-all-actions-button');
+      if (!button) {
+        return null;
+      }
       button.classList.remove('editor-all-actions-button');
       const sidebar = document.querySelector('.editor-sidebar') || document.querySelector('.interface-complementary-area');
       const trigger = document.createElement('button');
@@ -160,17 +174,17 @@ async function pageTabFields(page, id) {
     await actionsButton.first().click();
     // The menu fills in a moment after it opens, and "Trash" is the last item
     // WordPress adds, so wait for that before reading what else is there.
-    await expect(page.getByRole('menuitem', { name: /^trash/i })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole('menuitem', { name: /^(move to )?trash/i })).toBeVisible({ timeout: 30_000 });
     // Items that open a dialog end in an ellipsis: "Order…".
     actions = (await page.getByRole('menuitem').allInnerTexts()).map((name) => name.replace(/(…|[.]{3})$/, '').trim());
-    // The arrow keys walk the menu down to Trash, without stalling on an item
+    // The arrow keys walk the menu down to Trash ("Move to Trash" in 6.6), without stalling on an item
     // that is hidden from this person.
     let focused = '';
-    for (let press = 0; press < actions.length + 2 && !/^trash/i.test(focused); press += 1) {
+    for (let press = 0; press < actions.length + 2 && !/^(move to )?trash/i.test(focused); press += 1) {
       await page.keyboard.press('ArrowDown');
       focused = await page.evaluate(() => (document.activeElement && document.activeElement.getAttribute('role') === 'menuitem' ? document.activeElement.textContent.trim() : ''));
     }
-    expect(focused, 'the arrow keys reach Trash').toMatch(/^trash/i);
+    expect(focused, 'the arrow keys reach Trash').toMatch(/^(move to )?trash/i);
     // Typing in the menu is WordPress's own: the theme does not take the keys
     // that find an item by its first letters (so typing "view" is not cut
     // short, and a letter such as Á is found as WordPress finds it), nor the
@@ -183,7 +197,7 @@ async function pageTabFields(page, id) {
     // any of the typed keys.
     await page.evaluate(() => {
       const menu = document.activeElement.closest('[role="menu"]');
-      const item = [...menu.querySelectorAll('[role="menuitem"]')].reverse().find((el) => el !== document.activeElement && !/^trash/i.test(el.textContent.trim()));
+      const item = [...menu.querySelectorAll('[role="menuitem"]')].reverse().find((el) => el !== document.activeElement && !/^(move to )?trash/i.test(el.textContent.trim()));
       item.setAttribute('data-blueworx-hidden', '');
       item.hidden = true;
       item.style.display = 'none';
@@ -237,9 +251,23 @@ async function pageTabFields(page, id) {
     await page.keyboard.press('Escape');
   }
 
+  // WordPress 6.5 draws the Author row with no label of its own. The row is
+  // put on the screen by hand, and must be hidden for a client only.
+  const unlabelledAuthorRow = await page.evaluate(async () => {
+    const sidebar = document.querySelector('.editor-sidebar');
+    const row = document.createElement('div');
+    row.className = 'editor-post-author__panel';
+    row.textContent = 'Author control';
+    sidebar.appendChild(row);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const hidden = row.hidden;
+    row.remove();
+    return hidden;
+  });
+
   const text = await page.locator('.editor-sidebar').innerText();
 
-  return { layout, labels, actions, scoping, closedElsewhere, closedSidebarMenu, text };
+  return { layout, labels, actions, scoping, closedElsewhere, closedSidebarMenu, unlabelledAuthorRow, text };
 }
 
 test.describe('The Page tab in the editor', () => {
@@ -304,9 +332,12 @@ test.describe('The Page tab in the editor', () => {
       if (admin.layout === 'fields') {
         expect(admin.actions, 'the page editor has an Actions menu').not.toBeNull();
       }
-      if (admin.actions) {
+      // WordPress 6.6 has an Actions menu with no Order in it: the item is
+      // only expected where the editor draws the field list (7.1 and newer).
+      if (admin.layout === 'fields') {
         expect(admin.actions).toContain('Order');
       }
+      expect(admin.unlabelledAuthorRow, 'an administrator keeps the Author row').toBe(false);
       await page.goto('/wp-admin/edit.php?post_type=page');
 
       // Both kinds of client: an Editor, and the Client Admin role, which has
@@ -329,7 +360,16 @@ test.describe('The Page tab in the editor', () => {
         await client.emulateMedia({ reducedMotion: 'reduce' });
         await signIn(client, username, password);
 
+        // No request gets a custom header (WordPress refuses one when the admin
+        // and the REST API are on different domains); the marker is a query
+        // argument, on the form and the actions only.
+        const seen = [];
+        client.on('request', (request) => seen.push({ url: request.url(), headers: request.headers() }));
         const clientSees = await pageTabFields(client, pageId);
+        expect(seen.filter((r) => Object.keys(r.headers).some((name) => /blueworx/i.test(name))), 'no custom header is sent').toEqual([]);
+        const marked = seen.filter((r) => /blueworx_page_editor=1/.test(r.url));
+        expect(marked.length, 'the form and actions requests are marked').toBeGreaterThan(0);
+        expect(marked.filter((r) => !/(view-config|entity-actions)/.test(decodeURIComponent(r.url))), 'only those two are marked').toEqual([]);
         for (const hidden of ADMIN_ALSO_SEES) {
           expect(clientSees.labels).not.toContain(hidden);
         }
@@ -351,9 +391,12 @@ test.describe('The Page tab in the editor', () => {
           expect(clientSees.actions.length).toBeGreaterThan(0);
           expect(clientSees.actions).not.toContain('Order');
           expect(clientSees.closedElsewhere, 'Order is left alone in a menu while the Actions menu is closed').toBe(false);
-          expect(clientSees.closedSidebarMenu, 'Order is left alone in a sidebar menu while the Actions button is off screen').toBe(false);
-          expect(clientSees.scoping, 'Order is hidden in the page menu only').toEqual({ found: true, elsewhere: false, inActions: true });
+          expect(clientSees.closedSidebarMenu, 'Order is left alone in a sidebar menu while the Actions button is off screen').not.toBe(true);
+          if (clientSees.layout === 'fields') {
+            expect(clientSees.scoping, 'Order is hidden in the page menu only').toEqual({ found: true, elsewhere: false, inActions: true });
+          }
         }
+        expect(clientSees.unlabelledAuthorRow, 'the Author row with no label is hidden for a client').toBe(true);
       }
     } finally {
       // Every step is tried, even if an earlier one fails.
