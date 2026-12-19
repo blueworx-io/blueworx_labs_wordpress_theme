@@ -9,8 +9,9 @@
  * Usage: php comments-state.php /absolute/path/to/wp-load.php <command> [post id]
  *
  * Commands:
- *   seed         switches "Comments disabled" on, forgets the one-time removal,
- *                clears any saved file, sets aside any comments the site already
+ *   seed         switches "Comments disabled" on, sets the site's own saved backup
+ *                and removal record aside (clean puts them back), forgets the
+ *                one-time removal, clears the fixture's own saved file, sets aside any comments the site already
  *                has (so the start is a known one) and gives the first post two
  *   add          adds one more comment to the first post
  *   state        prints "<comments on posts>|<count recorded>|<saved files>"
@@ -22,8 +23,9 @@
  *                prints its comment and ping setting afterwards
  *   post-status  <id> prints the post's comment and ping setting
  *   new-page     makes a page with no comment setting and prints its status
- *   clean        puts the site back: no record, no saved file, the posts made by
- *                make-post gone, the comments set aside by seed returned
+ *   clean        puts the site back: the fixture's own record and saved file gone
+ *                and the site's own put back, the posts made by make-post gone, the
+ *                comments set aside by seed returned
  *
  * @package BlueWorxLabsTests
  */
@@ -161,10 +163,87 @@ function bw_fixture_delete_own() {
 	delete_option( 'bw_fixture_own' );
 }
 
+/**
+ * Puts the site's own saved comments backup, and its record, out of the way.
+ *
+ * A reused test site may hold a real backup of comments already removed from its
+ * database, and the fixture must never delete it. Done the first time only: the
+ * folder is renamed and the record kept, and "clean" puts both back.
+ *
+ * @param string $dir Backup folder.
+ * @return void
+ */
+function bw_fixture_keep_backup( $dir ) {
+	if ( false !== get_option( 'bw_fixture_orig_backup', false ) ) {
+		return;
+	}
+
+	$orig_dir = $dir . '-original';
+
+	// A folder left from an earlier, cut-short seed is the site's own: it is never replaced.
+	if ( is_dir( $dir ) && is_dir( $orig_dir ) ) {
+		fwrite( STDERR, "A saved backup is already set aside in $orig_dir; not touching it.\n" );
+		exit( 1 );
+	}
+
+	$had_dir = is_dir( $dir );
+
+	if ( $had_dir && ! rename( $dir, $orig_dir ) ) {
+		fwrite( STDERR, "Could not set the site's own backup folder aside; nothing was changed.\n" );
+		exit( 1 );
+	}
+
+	update_option(
+		'bw_fixture_orig_backup',
+		array(
+			'record'  => get_option( 'blueworx_comments_removed', null ),
+			'had_dir' => $had_dir,
+		),
+		false
+	);
+
+	if ( false === get_option( 'bw_fixture_orig_backup', false ) ) {
+		fwrite( STDERR, "Could not save the site's own backup record; nothing was changed.\n" );
+		if ( $had_dir ) {
+			rename( $orig_dir, $dir );
+		}
+		exit( 1 );
+	}
+}
+
+/**
+ * Puts the site's own backup folder and record back after the fixture's own are gone.
+ *
+ * @param string $dir Backup folder.
+ * @return void
+ */
+function bw_fixture_restore_backup( $dir ) {
+	$orig = get_option( 'bw_fixture_orig_backup', false );
+
+	if ( false === $orig ) {
+		return;
+	}
+
+	bw_fixture_remove_dir( $dir );
+
+	if ( ! empty( $orig['had_dir'] ) && is_dir( $dir . '-original' ) ) {
+		rename( $dir . '-original', $dir );
+	}
+
+	if ( null === $orig['record'] ) {
+		delete_option( 'blueworx_comments_removed' );
+	} else {
+		update_option( 'blueworx_comments_removed', $orig['record'], false );
+	}
+
+	delete_option( 'bw_fixture_orig_backup' );
+}
+
 switch ( $command ) {
 	case 'seed':
 		bw_fixture_delete_own();
 		bw_fixture_set_aside();
+		bw_fixture_keep_backup( $dir );
 		delete_option( 'blueworx_feature_comments' );
 		delete_option( 'blueworx_comments_removed' );
 		delete_transient( 'blueworx_comments_removal_error' );
@@ -254,9 +333,10 @@ switch ( $command ) {
 			wp_delete_post( (int) $post_id, true );
 		}
 		delete_option( 'bw_fixture_posts' );
-		delete_option( 'blueworx_comments_removed' );
 		delete_transient( 'blueworx_comments_removal_error' );
-		bw_fixture_remove_dir( $dir );
+		// The fixture's own backup and record go, and the site's own come back.
+		delete_option( 'blueworx_comments_removed' );
+		bw_fixture_restore_backup( $dir );
 
 		// Put back what the site had before the test set it aside: the same comments, as they were.
 		foreach ( (array) get_option( 'bw_fixture_set_aside', array() ) as $id => $type ) {

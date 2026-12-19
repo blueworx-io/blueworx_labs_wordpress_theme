@@ -6,26 +6,38 @@
  * there are of no use. The first time an administrator opens the admin after the
  * theme is on a site with "Comments disabled" switched on, every comment on a
  * post that is not left alone is written to a CSV file in the uploads folder,
- * and deleted only once the whole file is safely saved and checked. The file holds names, email addresses and IP addresses,
- * so it is never left readable by address: its name carries a random part, the
- * folder refuses direct web access (Apache), and the file itself starts with a
- * line of PHP that stops the server from ever sending it when asked for by
- * address (Nginx, which ignores .htaccess). An administrator gets the copy, with
- * that line taken off, through a download link in the admin notice.
+ * and deleted only once the whole file is safely saved and checked. The file
+ * holds names, email addresses and IP addresses, so it is never left readable by
+ * address: its name carries a random part, the folder refuses direct web access
+ * (Apache), and the file itself starts with a line of PHP that stops the server
+ * from ever sending it when asked for by address (Nginx, which ignores
+ * .htaccess). An administrator gets the copy, with that line taken off, through
+ * a download link that checks who is asking.
  *
  * It happens once per site. The record in blueworx_comments_removed is what
  * stops it: once it is marked complete, later updates, and switching the setting
  * off and on, never delete anything again.
  *
- * The order is fixed: the whole copy is written first, then read back from the
- * disk and checked to hold every comment it should, and only then is anything
- * deleted. If the file cannot be written or the check fails, nothing is deleted,
- * an error notice says so, and the next admin visit starts again. One request does
- * the work at a time, held by a lock a request that stalled cannot take back: it
- * is asked for before every batch, so a request whose lock was taken over stops.
+ * The order is fixed, and each step is short, so a site with a great many
+ * comments never has one request that runs for long. The work goes on at the next
+ * admin visit and, in between, from WordPress's own scheduled tasks:
+ * 1. The copy is written a batch at a time, the progress kept in the record. A
+ *    request that dies loses nothing: the next one cuts the file back to what the
+ *    record says is whole and carries on. Nothing is deleted in this step, so
+ *    anything odd just starts the copy again.
+ * 2. The finished file is read back from the disk and checked to hold every
+ *    comment that should be in it. If it does not, nothing is deleted, an error
+ *    notice says so, and the next visit starts again.
+ * 3. Comments are deleted a batch at a time, each only if it is still in scope
+ *    and still exactly as it is in the file. One that was edited since is left.
+ *
+ * One request does the work at a time, held by a lock a request that stalled
+ * cannot take back: ownership is confirmed again before every batch, so a
+ * request whose lock was taken over stops.
  *
  * Comments on the post types left alone (SureDash's community content) are not
- * touched; see blueworx_comments_allowed_post_types().
+ * touched; see blueworx_comments_allowed_post_types(). The block editor's private
+ * notes are not comments on a page and are never touched either.
  *
  * @package BlueWorxLabs
  */
@@ -39,12 +51,12 @@ if ( ! defined( 'ABSPATH' ) ) {
 // phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL, WordPress.DB.PreparedSQLPlaceholders, WordPress.WP.AlternativeFunctions.file_system_operations_fopen, WordPress.WP.AlternativeFunctions.file_system_operations_fclose, WordPress.WP.AlternativeFunctions.file_system_operations_fread -- Every query here puts only a run of %s or %d placeholders into the SQL text; values go through prepare().
 
 /**
- * Option recording the one removal: count, file name, time, and whether dismissed.
+ * Option recording the one removal: where it has got to, count, file name, time, and whether dismissed.
  */
 const BLUEWORX_COMMENTS_REMOVED_OPTION = 'blueworx_comments_removed';
 
 /**
- * Transient holding why the last attempt could not save the file.
+ * Transient holding why the last attempt could not go on.
  */
 const BLUEWORX_COMMENTS_REMOVAL_ERROR = 'blueworx_comments_removal_error';
 
@@ -52,6 +64,16 @@ const BLUEWORX_COMMENTS_REMOVAL_ERROR = 'blueworx_comments_removal_error';
  * Option held while one request is doing the removal, so a second cannot start.
  */
 const BLUEWORX_COMMENTS_REMOVAL_LOCK = 'blueworx_comments_removal_lock';
+
+/**
+ * The scheduled task that carries the removal on between admin visits.
+ */
+const BLUEWORX_COMMENTS_REMOVAL_CRON = 'blueworx_comments_removal_continue';
+
+/**
+ * The admin screen that always offers the saved copy.
+ */
+const BLUEWORX_COMMENTS_BACKUP_PAGE = 'blueworx-comments-backup';
 
 /**
  * The first line of the saved file.
@@ -110,21 +132,31 @@ function blueworx_comments_removal_cell( $value ) {
 }
 
 /**
+ * The cells of one comment, as they go in the file.
+ *
+ * @param object|array $row A comment row, with post_title joined on.
+ * @return string[] One safe cell per column.
+ */
+function blueworx_comments_removal_cells( $row ) {
+	$row   = (array) $row;
+	$cells = array();
+
+	foreach ( blueworx_comments_removal_columns() as $name ) {
+		$cells[] = blueworx_comments_removal_cell( isset( $row[ $name ] ) ? $row[ $name ] : '' );
+	}
+
+	return $cells;
+}
+
+/**
  * Turns one comment row into one CSV line.
  *
  * @param object|array $row A comment row, with post_title joined on.
  * @return string The line, ending in a newline.
  */
 function blueworx_comments_removal_line( $row ) {
-	$row  = (array) $row;
-	$cols = array();
-
-	foreach ( blueworx_comments_removal_columns() as $name ) {
-		$cols[] = blueworx_comments_removal_cell( isset( $row[ $name ] ) ? $row[ $name ] : '' );
-	}
-
 	$stream = fopen( 'php://memory', 'w+' );
-	fputcsv( $stream, $cols, ',', '"', '' );
+	fputcsv( $stream, blueworx_comments_removal_cells( $row ), ',', '"', '' );
 	rewind( $stream );
 	$line = stream_get_contents( $stream );
 	fclose( $stream );
@@ -161,7 +193,7 @@ function blueworx_comments_removal_store( $record ) {
 }
 
 /**
- * Deletes comments, and their meta, that are safely in the file.
+ * Deletes comments, and their meta.
  *
  * @param int[] $ids Comment ids.
  * @return true|WP_Error True when both deletes ran.
@@ -229,7 +261,8 @@ function blueworx_comments_removal_dir() {
  *
  * Only what people write on a post. Other plugins keep their own records as
  * comments (WooCommerce order notes and product reviews, logs and notes), and
- * those are not comments on a page and must not be deleted.
+ * the block editor keeps its private notes there too. Those are not comments on
+ * a page and must not be deleted.
  *
  * @return string[] Comment types; an empty string is WordPress's plain comment.
  */
@@ -286,37 +319,7 @@ function blueworx_comments_removal_record_complete( $record ) {
 }
 
 /**
- * The lock's stored value, read from the database, never from a cache.
- *
- * A site with a persistent object cache can hand a stale copy of an option to a
- * request that has stalled; the lock must be read as it is.
- *
- * @return string "time:token", or an empty string.
- */
-function blueworx_comments_removal_lock_value() {
-	global $wpdb;
-
-	return (string) $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", BLUEWORX_COMMENTS_REMOVAL_LOCK ) );
-}
-
-/**
- * Whether this request still holds the lock it took.
- *
- * @param string $token The token blueworx_comments_removal_lock() gave out; empty for none.
- * @return bool
- */
-function blueworx_comments_removal_holds_lock( $token ) {
-	if ( '' === $token ) {
-		return true;
-	}
-
-	$value = blueworx_comments_removal_lock_value();
-
-	return false !== strpos( $value, ':' ) && substr( $value, strpos( $value, ':' ) + 1 ) === $token;
-}
-
-/**
- * How many comments are deleted at a time. They are read and saved one by one.
+ * How many comments are handled at a time. They are read and saved, or checked and deleted, together.
  *
  * @return int
  */
@@ -327,6 +330,22 @@ function blueworx_comments_removal_batch_size() {
 	 * @param int $size Batch size.
 	 */
 	return max( 1, (int) apply_filters( 'blueworx_comments_removal_batch_size', 100 ) );
+}
+
+/**
+ * How many seconds one request works at the removal before it hands on.
+ *
+ * Short on purpose: a host that cuts a long request off never gets one.
+ *
+ * @return int
+ */
+function blueworx_comments_removal_time_budget() {
+	/**
+	 * Filters how many seconds one request spends on the removal.
+	 *
+	 * @param int $seconds Seconds.
+	 */
+	return max( 0, (int) apply_filters( 'blueworx_comments_removal_time_budget', 10 ) );
 }
 
 /**
@@ -377,11 +396,8 @@ function blueworx_comments_removal_file_ids( $path ) {
 /**
  * Reads one comment, with its post's title, for the file.
  *
- * One comment at a time is held, so the most any one step needs is the biggest
- * single comment.
- *
  * @param int $id Comment id.
- * @return object|null The comment, with its post's title and id.
+ * @return object|null The comment, with its post's title and id; null when it is gone or could not be read (see $wpdb->last_error).
  */
 function blueworx_comments_removal_fetch( $id ) {
 	global $wpdb;
@@ -405,22 +421,25 @@ function blueworx_comments_removal_fetch( $id ) {
 }
 
 /**
- * Whether this request still holds the lock, and a sign that it is still working.
+ * Of some comment ids, which are still in scope for the removal.
  *
- * Asked before every batch, so a request that stalled, and had its lock taken
- * over, stops the moment it wakes instead of carrying on beside the new one.
- *
- * @param string $token Token from blueworx_comments_removal_lock(); empty for none.
- * @return bool
+ * @param int[] $ids Comment ids.
+ * @return array|false The ids that are, as the keys of an array; false when the database could not be read.
  */
-function blueworx_comments_removal_still_mine( $token ) {
-	if ( ! blueworx_comments_removal_holds_lock( $token ) ) {
+function blueworx_comments_removal_in_scope( $ids ) {
+	global $wpdb;
+
+	list( $where, $values ) = blueworx_comments_removal_scope();
+
+	$ids   = array_values( array_map( 'intval', $ids ) );
+	$marks = implode( ',', array_fill( 0, count( $ids ), '%d' ) );
+	$found = $wpdb->get_col( $wpdb->prepare( "SELECT c.comment_ID FROM {$wpdb->comments} c LEFT JOIN {$wpdb->posts} p ON p.ID = c.comment_post_ID WHERE c.comment_ID IN ({$marks}) AND {$where}", array_merge( $ids, $values ) ) );
+
+	if ( '' !== $wpdb->last_error ) {
 		return false;
 	}
 
-	blueworx_comments_removal_touch_lock( $token );
-
-	return true;
+	return array_flip( array_map( 'intval', (array) $found ) );
 }
 
 /**
@@ -435,212 +454,6 @@ function blueworx_comments_removal_forget_file( $record ) {
 	if ( '' !== $path ) {
 		wp_delete_file( $path );
 	}
-}
-
-/**
- * Deletes the comments that are in the verified copy, a batch at a time.
- *
- * @param array $record The stored record, with the copy marked as saved.
- * @param int[] $ids    The comments the copy holds.
- * @param string $token Lock token; empty to skip the lock check.
- * @return array|WP_Error The finished record, or why it stopped.
- */
-function blueworx_comments_removal_delete_saved( $record, $ids, $token ) {
-	foreach ( array_chunk( $ids, blueworx_comments_removal_batch_size() ) as $batch ) {
-		if ( ! blueworx_comments_removal_still_mine( $token ) ) {
-			return new WP_Error( 'lock_lost', __( 'Another request took over the removal.', 'blueworx-labs-wordpress' ) );
-		}
-
-		$deleted = blueworx_comments_removal_delete( $batch );
-
-		if ( is_wp_error( $deleted ) ) {
-			return $deleted;
-		}
-	}
-
-	blueworx_comments_removal_recount_posts();
-
-	$record['time']     = time();
-	$record['complete'] = true;
-	unset( $record['saved'], $record['hash'] );
-
-	if ( ! blueworx_comments_removal_store( $record ) ) {
-		return new WP_Error( 'not_saved', __( 'The removal could not be recorded.', 'blueworx-labs-wordpress' ) );
-	}
-
-	return $record;
-}
-
-/**
- * Saves every comment in scope to a file, checks the file, then deletes them.
- *
- * In this order, and no other:
- * 1. The whole copy is written, one comment at a time, to a new file. The record
- *    names the file first, so a copy left half-written by a request that died is
- *    found and thrown away at the next visit. Nothing is deleted yet.
- * 2. The file is read back from the disk. It must hold exactly the comments
- *    written, byte for byte. If it does not, nothing is deleted.
- * 3. Only then is the record marked as saved, and the comments in the file deleted.
- *    A request that dies here carries on at the next visit from the same file,
- *    after the file is checked again.
- *
- * @param string $token Lock token from blueworx_comments_removal_lock(); empty to skip the lock check.
- * @return array|WP_Error The finished record, or why it stopped.
- */
-function blueworx_comments_removal_run( $token = '' ) {
-	global $wpdb;
-
-	$record = blueworx_comments_removal_stored();
-	$record = is_array( $record ) ? $record : array();
-
-	wp_raise_memory_limit( 'admin' );
-
-	// A copy that was checked at an earlier visit, whose deleting did not finish.
-	if ( ! empty( $record['saved'] ) ) {
-		$path = blueworx_comments_removal_path( isset( $record['file'] ) ? $record['file'] : '' );
-		$ids  = '' === $path ? false : blueworx_comments_removal_file_ids( $path );
-
-		if ( false === $ids || empty( $record['hash'] ) || hash_file( 'sha256', $path ) !== $record['hash'] ) {
-			return new WP_Error( 'not_verified', __( 'The saved copy of the comments does not match what was saved, so none were deleted.', 'blueworx-labs-wordpress' ) );
-		}
-
-		return blueworx_comments_removal_delete_saved( $record, $ids, $token );
-	}
-
-	// Anything an earlier try left behind is not trusted: it is thrown away and started again.
-	blueworx_comments_removal_forget_file( $record );
-
-	$total = blueworx_comments_removal_count();
-
-	if ( false === $total ) {
-		return new WP_Error( 'not_read', __( 'The comments could not be counted yet.', 'blueworx-labs-wordpress' ) );
-	}
-
-	if ( 0 === $total ) {
-		return blueworx_comments_removal_finish_empty();
-	}
-
-	$dir = blueworx_comments_removal_dir();
-
-	if ( ! $dir ) {
-		return new WP_Error( 'no_folder', __( 'The uploads folder could not be written to.', 'blueworx-labs-wordpress' ) );
-	}
-
-	$name = 'comments-' . gmdate( 'Y-m-d-His' ) . '-' . wp_generate_password( 16, false ) . '.csv.php';
-	$path = $dir . '/' . $name;
-	$head = BLUEWORX_COMMENTS_REMOVAL_GUARD . "\xEF\xBB\xBF" . blueworx_comments_removal_line( array_combine( blueworx_comments_removal_columns(), blueworx_comments_removal_columns() ) );
-
-	// The record names the file before anything is written to it.
-	$record = array(
-		'count'     => 0,
-		'file'      => $name,
-		'time'      => time(),
-		'dismissed' => false,
-		'complete'  => false,
-		'saved'     => false,
-	);
-
-	if ( ! blueworx_comments_removal_store( $record ) ) {
-		return new WP_Error( 'not_saved', __( 'The removal could not be recorded.', 'blueworx-labs-wordpress' ) );
-	}
-
-	$file = fopen( $path, 'w' );
-
-	if ( ! $file || strlen( $head ) !== fwrite( $file, $head ) ) {
-		return new WP_Error( 'no_file', __( 'The comments file could not be created.', 'blueworx-labs-wordpress' ) );
-	}
-
-	$context = hash_init( 'sha256' );
-	hash_update( $context, $head );
-
-	list( $where, $values ) = blueworx_comments_removal_scope();
-
-	$written = array();
-	$last    = 0;
-	$sql     = "SELECT c.comment_ID FROM {$wpdb->comments} c LEFT JOIN {$wpdb->posts} p ON p.ID = c.comment_post_ID WHERE c.comment_ID > %d AND {$where} ORDER BY c.comment_ID ASC LIMIT " . blueworx_comments_removal_batch_size();
-
-	while ( true ) {
-		if ( ! blueworx_comments_removal_still_mine( $token ) ) {
-			fclose( $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- See above.
-			return new WP_Error( 'lock_lost', __( 'Another request took over the removal.', 'blueworx-labs-wordpress' ) );
-		}
-
-		$ids = array_map( 'intval', (array) $wpdb->get_col( $wpdb->prepare( $sql, array_merge( array( $last ), $values ) ) ) );
-
-		// A list that could not be read is not an empty list: stop, and try again next visit.
-		if ( '' !== $wpdb->last_error ) {
-			fclose( $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- See above.
-			return new WP_Error( 'not_read', __( 'The comments could not be listed from the database.', 'blueworx-labs-wordpress' ) );
-		}
-
-		if ( ! $ids ) {
-			break;
-		}
-
-		$last = max( $ids );
-
-		foreach ( $ids as $id ) {
-			$row = blueworx_comments_removal_fetch( $id );
-
-			if ( ! $row ) {
-				// A read that failed is not a comment that is gone. Only one that is truly gone is passed over.
-				if ( '' !== $wpdb->last_error ) {
-					fclose( $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- See above.
-					return new WP_Error( 'not_read', __( 'A comment could not be read from the database.', 'blueworx-labs-wordpress' ) );
-				}
-
-				continue;
-			}
-
-			$line = blueworx_comments_removal_line( $row );
-			unset( $row );
-
-			if ( strlen( $line ) !== fwrite( $file, $line ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite -- See above.
-				fclose( $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- See above.
-				return new WP_Error( 'not_saved', __( 'The comments could not be saved to the file.', 'blueworx-labs-wordpress' ) );
-			}
-
-			hash_update( $context, $line );
-			$written[] = $id;
-		}
-	}
-
-	// A full disk can fail on the last flush, so the close is checked as well.
-	$flushed = fflush( $file );
-	$closed  = fclose( $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- See above.
-
-	if ( ! $flushed || ! $closed ) {
-		return new WP_Error( 'not_saved', __( 'The comments could not be saved to the file.', 'blueworx-labs-wordpress' ) );
-	}
-
-	// Every comment gone between the count and the copy: nothing to save.
-	if ( ! $written ) {
-		wp_delete_file( $path );
-		return blueworx_comments_removal_finish_empty();
-	}
-
-	// Read back from the disk: the file must hold exactly the comments written, and nothing else.
-	$disk = hash_file( 'sha256', $path );
-	$read = blueworx_comments_removal_file_ids( $path );
-
-	if ( hash_final( $context ) !== $disk || $read !== $written ) {
-		return new WP_Error( 'not_verified', __( 'The saved copy of the comments could not be checked against the comments, so none were deleted.', 'blueworx-labs-wordpress' ) );
-	}
-
-	if ( ! blueworx_comments_removal_still_mine( $token ) ) {
-		return new WP_Error( 'lock_lost', __( 'Another request took over the removal.', 'blueworx-labs-wordpress' ) );
-	}
-
-	// Nothing is deleted unless the database is shown to hold this record.
-	$record['count'] = count( $written );
-	$record['saved'] = true;
-	$record['hash']  = $disk;
-
-	if ( ! blueworx_comments_removal_store( $record ) ) {
-		return new WP_Error( 'not_saved', __( 'The removal could not be recorded.', 'blueworx-labs-wordpress' ) );
-	}
-
-	return blueworx_comments_removal_delete_saved( $record, $written, $token );
 }
 
 /**
@@ -662,6 +475,392 @@ function blueworx_comments_removal_finish_empty() {
 	}
 
 	return $record;
+}
+
+/**
+ * Gets a copy that failed its check out of the way, so the next visit starts again.
+ *
+ * @param array $record The stored record.
+ * @return WP_Error
+ */
+function blueworx_comments_removal_not_verified( $record ) {
+	blueworx_comments_removal_forget_file( $record );
+	delete_option( BLUEWORX_COMMENTS_REMOVED_OPTION );
+
+	return new WP_Error( 'not_verified', __( 'The saved copy of the comments could not be checked against the comments, so none were deleted.', 'blueworx-labs-wordpress' ) );
+}
+
+/**
+ * Step 1: writes the copy, a batch at a time, until the time is up or every comment is in it.
+ *
+ * @param array  $record   The stored record, or an empty array when there is none.
+ * @param string $token    Lock token; empty to skip the lock check.
+ * @param float  $deadline When to hand on, as microtime(true).
+ * @return array|WP_Error The record, still going or ready to check, or why it stopped.
+ */
+function blueworx_comments_removal_save_step( $record, $token, $deadline ) {
+	global $wpdb;
+
+	$path = '';
+
+	// A copy an earlier request began: cut back to what the record says is whole. Nothing has been
+	// deleted yet, so a copy that is not as the record says is thrown away and begun again.
+	if ( ! empty( $record['file'] ) && isset( $record['stage'] ) && 'saving' === $record['stage'] ) {
+		$path  = blueworx_comments_removal_path( $record['file'] );
+		$bytes = isset( $record['bytes'] ) ? (int) $record['bytes'] : -1;
+
+		if ( '' !== $path ) {
+			clearstatcache( true, $path );
+			$size = (int) filesize( $path );
+
+			if ( $bytes < 0 || $size < $bytes ) {
+				$path = '';
+			} elseif ( $size > $bytes ) {
+				$cut = fopen( $path, 'r+' );
+				$ok  = $cut && ftruncate( $cut, $bytes );
+
+				if ( $cut ) {
+					fclose( $cut );
+				}
+
+				clearstatcache( true, $path );
+				$path = ( $ok && (int) filesize( $path ) === $bytes ) ? $path : '';
+			}
+		}
+	}
+
+	if ( '' === $path ) {
+		blueworx_comments_removal_forget_file( $record );
+
+		$total = blueworx_comments_removal_count();
+
+		if ( false === $total ) {
+			return new WP_Error( 'not_read', __( 'The comments could not be counted yet.', 'blueworx-labs-wordpress' ) );
+		}
+
+		if ( 0 === $total ) {
+			return blueworx_comments_removal_finish_empty();
+		}
+
+		$dir = blueworx_comments_removal_dir();
+
+		if ( ! $dir ) {
+			return new WP_Error( 'no_folder', __( 'The uploads folder could not be written to.', 'blueworx-labs-wordpress' ) );
+		}
+
+		$name = 'comments-' . gmdate( 'Y-m-d-His' ) . '-' . wp_generate_password( 16, false ) . '.csv.php';
+		$path = $dir . '/' . $name;
+		$head = BLUEWORX_COMMENTS_REMOVAL_GUARD . "\xEF\xBB\xBF" . blueworx_comments_removal_line( array_combine( blueworx_comments_removal_columns(), blueworx_comments_removal_columns() ) );
+
+		if ( strlen( $head ) !== file_put_contents( $path, $head ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- Our own file in our own uploads folder.
+			wp_delete_file( $path );
+			return new WP_Error( 'no_file', __( 'The comments file could not be created.', 'blueworx-labs-wordpress' ) );
+		}
+
+		$record = array(
+			'count'     => 0,
+			'file'      => $name,
+			'time'      => time(),
+			'dismissed' => false,
+			'complete'  => false,
+			'stage'     => 'saving',
+			'start'     => strlen( $head ),
+			'bytes'     => strlen( $head ),
+			'last'      => 0,
+			'written'   => 0,
+		);
+
+		if ( ! blueworx_comments_removal_store( $record ) ) {
+			wp_delete_file( $path );
+			return new WP_Error( 'not_saved', __( 'The removal could not be recorded.', 'blueworx-labs-wordpress' ) );
+		}
+	}
+
+	$file = fopen( $path, 'a' );
+
+	if ( ! $file ) {
+		return new WP_Error( 'no_file', __( 'The comments file could not be opened.', 'blueworx-labs-wordpress' ) );
+	}
+
+	list( $where, $values ) = blueworx_comments_removal_scope();
+
+	$sql = "SELECT c.comment_ID FROM {$wpdb->comments} c LEFT JOIN {$wpdb->posts} p ON p.ID = c.comment_post_ID WHERE c.comment_ID > %d AND {$where} ORDER BY c.comment_ID ASC LIMIT " . blueworx_comments_removal_batch_size();
+
+	while ( true ) {
+		if ( ! blueworx_comments_removal_still_mine( $token ) ) {
+			fclose( $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- See above.
+			return new WP_Error( 'lock_lost', __( 'Another request took over the removal.', 'blueworx-labs-wordpress' ) );
+		}
+
+		$ids = array_map( 'intval', (array) $wpdb->get_col( $wpdb->prepare( $sql, array_merge( array( (int) $record['last'] ), $values ) ) ) );
+
+		// A list that could not be read is not an empty list: stop, and try again next visit.
+		if ( '' !== $wpdb->last_error ) {
+			fclose( $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- See above.
+			return new WP_Error( 'not_read', __( 'The comments could not be listed from the database.', 'blueworx-labs-wordpress' ) );
+		}
+
+		// Every comment is in the file: it is ready to be checked.
+		if ( ! $ids ) {
+			fclose( $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- See above.
+			return blueworx_comments_removal_verify( $record, $path );
+		}
+
+		$chunk   = '';
+		$written = 0;
+
+		foreach ( $ids as $id ) {
+			$row = blueworx_comments_removal_fetch( $id );
+
+			if ( ! $row ) {
+				// A read that failed is not a comment that is gone. Only one that is truly gone is passed over.
+				if ( '' !== $wpdb->last_error ) {
+					fclose( $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- See above.
+					return new WP_Error( 'not_read', __( 'A comment could not be read from the database.', 'blueworx-labs-wordpress' ) );
+				}
+
+				continue;
+			}
+
+			$chunk .= blueworx_comments_removal_line( $row );
+			++$written;
+			unset( $row );
+		}
+
+		// Whole batches only: what is not written and flushed in full is cut off again.
+		if ( '' !== $chunk && ( strlen( $chunk ) !== fwrite( $file, $chunk ) || ! fflush( $file ) ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite -- See above.
+			ftruncate( $file, (int) $record['bytes'] );
+			fclose( $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- See above.
+			return new WP_Error( 'not_saved', __( 'The comments could not be saved to the file.', 'blueworx-labs-wordpress' ) );
+		}
+
+		$record['last']    = max( $ids );
+		$record['bytes']   = (int) $record['bytes'] + strlen( $chunk );
+		$record['written'] = (int) $record['written'] + $written;
+		$record['time']    = time();
+		unset( $chunk );
+
+		if ( ! blueworx_comments_removal_store( $record ) ) {
+			fclose( $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- See above.
+			return new WP_Error( 'not_saved', __( 'The removal could not be recorded.', 'blueworx-labs-wordpress' ) );
+		}
+
+		if ( microtime( true ) >= $deadline ) {
+			fclose( $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- See above.
+			return $record;
+		}
+	}
+}
+
+/**
+ * Step 2: reads the finished file back from the disk and checks every comment is in it.
+ *
+ * @param array  $record The stored record.
+ * @param string $path   The file.
+ * @return array|WP_Error The record, ready for deleting, or why nothing will be.
+ */
+function blueworx_comments_removal_verify( $record, $path ) {
+	global $wpdb;
+
+	$ids = blueworx_comments_removal_file_ids( $path );
+
+	// The file must be the one that was written: its ids, in order, as many as were saved.
+	if ( false === $ids || count( $ids ) !== (int) $record['written'] ) {
+		return blueworx_comments_removal_not_verified( $record );
+	}
+
+	// Each comment once, and in the order they were written.
+	$sorted = array_values( array_unique( $ids ) );
+	sort( $sorted );
+
+	if ( $sorted !== $ids ) {
+		return blueworx_comments_removal_not_verified( $record );
+	}
+
+	if ( ! $ids ) {
+		blueworx_comments_removal_forget_file( $record );
+		return blueworx_comments_removal_finish_empty();
+	}
+
+	// Every comment in scope, up to the last one saved, must be in the file.
+	$in_file = array_flip( $ids );
+	$after   = 0;
+	$upto    = (int) $record['last'];
+
+	list( $where, $values ) = blueworx_comments_removal_scope();
+
+	$sql = "SELECT c.comment_ID FROM {$wpdb->comments} c LEFT JOIN {$wpdb->posts} p ON p.ID = c.comment_post_ID WHERE c.comment_ID > %d AND c.comment_ID <= %d AND {$where} ORDER BY c.comment_ID ASC LIMIT 1000";
+
+	while ( true ) {
+		$listed = array_map( 'intval', (array) $wpdb->get_col( $wpdb->prepare( $sql, array_merge( array( $after, $upto ), $values ) ) ) );
+
+		if ( '' !== $wpdb->last_error ) {
+			return new WP_Error( 'not_read', __( 'The comments could not be listed from the database.', 'blueworx-labs-wordpress' ) );
+		}
+
+		if ( ! $listed ) {
+			break;
+		}
+
+		foreach ( $listed as $id ) {
+			if ( ! isset( $in_file[ $id ] ) ) {
+				return blueworx_comments_removal_not_verified( $record );
+			}
+		}
+
+		$after = max( $listed );
+	}
+
+	// Checked. From here the copy is the one thing the deleting goes by.
+	$record['stage']  = 'deleting';
+	$record['offset'] = (int) $record['start'];
+	$record['kept']   = 0;
+
+	if ( ! blueworx_comments_removal_store( $record ) ) {
+		return new WP_Error( 'not_saved', __( 'The removal could not be recorded.', 'blueworx-labs-wordpress' ) );
+	}
+
+	return $record;
+}
+
+/**
+ * Step 3: deletes the comments in the checked copy, a batch at a time.
+ *
+ * A comment goes only if it is still in scope and still exactly as it is in the
+ * file. One that was edited, or moved to a kept post type, since the copy was
+ * made is left, because the file does not hold what it is now.
+ *
+ * @param array  $record   The stored record.
+ * @param string $token    Lock token; empty to skip the lock check.
+ * @param float  $deadline When to hand on, as microtime(true).
+ * @return array|WP_Error The record, still going or finished, or why it stopped.
+ */
+function blueworx_comments_removal_delete_step( $record, $token, $deadline ) {
+	global $wpdb;
+
+	$path   = blueworx_comments_removal_path( isset( $record['file'] ) ? $record['file'] : '' );
+	$handle = '' === $path ? false : fopen( $path, 'r' );
+
+	if ( ! $handle || 0 !== fseek( $handle, (int) $record['offset'] ) ) {
+		if ( $handle ) {
+			fclose( $handle );
+		}
+
+		return new WP_Error( 'not_verified', __( 'The saved copy of the comments cannot be found right now, so no more were deleted.', 'blueworx-labs-wordpress' ) );
+	}
+
+	while ( true ) {
+		if ( ! blueworx_comments_removal_still_mine( $token ) ) {
+			fclose( $handle );
+			return new WP_Error( 'lock_lost', __( 'Another request took over the removal.', 'blueworx-labs-wordpress' ) );
+		}
+
+		$rows = array();
+
+		while ( count( $rows ) < blueworx_comments_removal_batch_size() && false !== ( $cells = fgetcsv( $handle, 0, ',', '"', '' ) ) ) {
+			if ( array( null ) !== $cells ) {
+				$rows[ (int) $cells[0] ] = $cells;
+			}
+		}
+
+		$offset = ftell( $handle );
+
+		if ( ! $rows ) {
+			break;
+		}
+
+		$in_scope = blueworx_comments_removal_in_scope( array_keys( $rows ) );
+
+		if ( false === $in_scope ) {
+			fclose( $handle );
+			return new WP_Error( 'not_read', __( 'The comments could not be read from the database.', 'blueworx-labs-wordpress' ) );
+		}
+
+		$delete = array();
+
+		foreach ( $rows as $id => $cells ) {
+			$now = blueworx_comments_removal_fetch( $id );
+
+			if ( ! $now ) {
+				// A read that failed is not a comment that is gone.
+				if ( '' !== $wpdb->last_error ) {
+					fclose( $handle );
+					return new WP_Error( 'not_read', __( 'A comment could not be read from the database.', 'blueworx-labs-wordpress' ) );
+				}
+
+				continue;
+			}
+
+			if ( isset( $in_scope[ $id ] ) && blueworx_comments_removal_cells( $now ) === $cells ) {
+				$delete[] = $id;
+			} else {
+				$record['kept'] = (int) $record['kept'] + 1;
+			}
+		}
+
+		if ( $delete ) {
+			$deleted = blueworx_comments_removal_delete( $delete );
+
+			if ( is_wp_error( $deleted ) ) {
+				fclose( $handle );
+				return $deleted;
+			}
+		}
+
+		$record['offset'] = $offset;
+
+		if ( ! blueworx_comments_removal_store( $record ) ) {
+			fclose( $handle );
+			return new WP_Error( 'not_saved', __( 'The removal could not be recorded.', 'blueworx-labs-wordpress' ) );
+		}
+
+		if ( microtime( true ) >= $deadline ) {
+			fclose( $handle );
+			return $record;
+		}
+	}
+
+	fclose( $handle );
+
+	blueworx_comments_removal_recount_posts();
+
+	$record['count']    = max( 0, (int) $record['written'] - (int) $record['kept'] );
+	$record['time']     = time();
+	$record['complete'] = true;
+	unset( $record['stage'], $record['start'], $record['bytes'], $record['last'], $record['written'], $record['offset'], $record['kept'] );
+
+	if ( ! blueworx_comments_removal_store( $record ) ) {
+		return new WP_Error( 'not_saved', __( 'The removal could not be recorded.', 'blueworx-labs-wordpress' ) );
+	}
+
+	return $record;
+}
+
+/**
+ * Does one short piece of the removal, and says where it has got to.
+ *
+ * Call it again, from a later request, until the record it gives back is complete.
+ *
+ * @param string $token Lock token from blueworx_comments_removal_lock(); empty to skip the lock check.
+ * @return array|WP_Error The record, finished or not, or why it stopped.
+ */
+function blueworx_comments_removal_run( $token = '' ) {
+	$record = blueworx_comments_removal_stored();
+	$record = is_array( $record ) ? $record : array();
+
+	wp_raise_memory_limit( 'admin' );
+
+	$deadline = microtime( true ) + blueworx_comments_removal_time_budget();
+
+	if ( ! isset( $record['stage'] ) || 'saving' === $record['stage'] ) {
+		$record = blueworx_comments_removal_save_step( $record, $token, $deadline );
+
+		if ( is_wp_error( $record ) || ! isset( $record['stage'] ) || 'deleting' !== $record['stage'] ) {
+			return $record;
+		}
+	}
+
+	return blueworx_comments_removal_delete_step( $record, $token, $deadline );
 }
 
 /**
@@ -704,9 +903,24 @@ function blueworx_comments_removal_recount_posts() {
 }
 
 /**
+ * The lock's stored value, read from the database, never from a cache.
+ *
+ * A site with a persistent object cache can hand a stale copy of an option to a
+ * request that has stalled; the lock must be read as it is.
+ *
+ * @return string "time:token", or an empty string.
+ */
+function blueworx_comments_removal_lock_value() {
+	global $wpdb;
+
+	return (string) $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", BLUEWORX_COMMENTS_REMOVAL_LOCK ) );
+}
+
+/**
  * Takes the lock that keeps two requests from running the removal at once.
  *
- * A lock older than fifteen minutes is from a request that died, and is taken over.
+ * A lock that has not been renewed for fifteen minutes is from a request that
+ * died, and is taken over.
  *
  * @return string|false A token for this request, or false when another holds it.
  */
@@ -734,19 +948,29 @@ function blueworx_comments_removal_lock() {
 }
 
 /**
- * Shows the lock is still in use, if it is still this request's.
+ * Confirms this request still holds the lock, and shows it is still working.
  *
- * @param string $token Token from blueworx_comments_removal_lock().
- * @return void
+ * One statement does both, so there is no gap between looking and renewing for
+ * another request to take the lock in. The new value always differs from the
+ * old, so the database reports a change only when the lock is this request's.
+ * Asked before every batch: a request that stalled, and had its lock taken over,
+ * stops the moment it wakes instead of carrying on beside the new one.
+ *
+ * @param string $token Token from blueworx_comments_removal_lock(); empty for none.
+ * @return bool True when the lock is still this request's.
  */
-function blueworx_comments_removal_touch_lock( $token ) {
+function blueworx_comments_removal_still_mine( $token ) {
 	global $wpdb;
 
 	if ( '' === $token ) {
-		return;
+		return true;
 	}
 
-	$wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->options} SET option_value = %s WHERE option_name = %s AND option_value LIKE %s", time() . ':' . $token, BLUEWORX_COMMENTS_REMOVAL_LOCK, '%:' . $wpdb->esc_like( $token ) ) );
+	static $last_stamp = 0.0;
+
+	$last_stamp = max( microtime( true ), $last_stamp + 0.000001 );
+
+	return 1 === (int) $wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->options} SET option_value = %s WHERE option_name = %s AND option_value LIKE %s", sprintf( '%F', $last_stamp ) . ':' . $token, BLUEWORX_COMMENTS_REMOVAL_LOCK, '%:' . $wpdb->esc_like( $token ) ) );
 }
 
 /**
@@ -766,7 +990,60 @@ function blueworx_comments_removal_unlock( $token = '' ) {
 }
 
 /**
- * Runs the one removal on the first administrator visit to the admin.
+ * Does one short piece of the removal under the lock, and arranges for the next.
+ *
+ * @return void
+ */
+function blueworx_comments_removal_work() {
+	$token = blueworx_comments_removal_lock();
+
+	if ( ! $token ) {
+		return;
+	}
+
+	// Whatever happens to this request, the lock does not outlive it.
+	register_shutdown_function( 'blueworx_comments_removal_unlock', $token );
+
+	// Another request may have finished while this one waited for the lock. The
+	// answer is read from the database now, not from what was read before.
+	if ( blueworx_comments_removal_record_complete( blueworx_comments_removal_stored() ) ) {
+		blueworx_comments_removal_unlock( $token );
+		return;
+	}
+
+	// If this request is cut off, a scheduled task still picks the work up.
+	wp_clear_scheduled_hook( BLUEWORX_COMMENTS_REMOVAL_CRON );
+	wp_schedule_single_event( time() + 60, BLUEWORX_COMMENTS_REMOVAL_CRON );
+
+	ignore_user_abort( true );
+
+	$result = blueworx_comments_removal_run( $token );
+
+	blueworx_comments_removal_unlock( $token );
+
+	if ( is_wp_error( $result ) ) {
+		if ( 'lock_lost' === $result->get_error_code() ) {
+			return;
+		}
+
+		// A failure waits for the next admin visit, so it is not tried again every minute.
+		wp_clear_scheduled_hook( BLUEWORX_COMMENTS_REMOVAL_CRON );
+		set_transient( BLUEWORX_COMMENTS_REMOVAL_ERROR, $result->get_error_message(), DAY_IN_SECONDS );
+		return;
+	}
+
+	delete_transient( BLUEWORX_COMMENTS_REMOVAL_ERROR );
+
+	wp_clear_scheduled_hook( BLUEWORX_COMMENTS_REMOVAL_CRON );
+
+	// Not finished: the next piece follows soon.
+	if ( ! blueworx_comments_removal_record_complete( $result ) ) {
+		wp_schedule_single_event( time() + 10, BLUEWORX_COMMENTS_REMOVAL_CRON );
+	}
+}
+
+/**
+ * Runs the first piece of the removal when an administrator opens the admin.
  *
  * @return void
  */
@@ -787,43 +1064,24 @@ function blueworx_comments_removal_maybe_run() {
 		return;
 	}
 
-	$token = blueworx_comments_removal_lock();
+	blueworx_comments_removal_work();
+}
 
-	if ( ! $token ) {
+/**
+ * Carries on a removal that an administrator started and a request did not finish.
+ *
+ * Never starts one: with no record, nothing happens.
+ *
+ * @return void
+ */
+function blueworx_comments_removal_cron() {
+	$record = blueworx_comments_removal_stored();
+
+	if ( ! is_array( $record ) || blueworx_comments_removal_record_complete( $record ) ) {
 		return;
 	}
 
-	// Whatever happens to this request, the lock does not outlive it.
-	register_shutdown_function( 'blueworx_comments_removal_unlock', $token );
-
-	// Another request may have finished while this one waited for the lock. The
-	// answer is read from the database now, not from what was read before.
-	if ( blueworx_comments_removal_record_complete( blueworx_comments_removal_stored() ) ) {
-		blueworx_comments_removal_unlock( $token );
-		return;
-	}
-
-	ignore_user_abort( true );
-	// Some hosts switch this off; the removal then just works in the time it has,
-	// and carries on at the next visit.
-	if ( function_exists( 'set_time_limit' ) ) {
-		set_time_limit( 0 ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.runtime_configuration_set_time_limit -- A site with a great many comments needs longer than the default, once.
-	}
-
-	$result = blueworx_comments_removal_run( $token );
-
-	blueworx_comments_removal_unlock( $token );
-
-	if ( is_wp_error( $result ) ) {
-		if ( 'lock_lost' === $result->get_error_code() ) {
-			return;
-		}
-
-		set_transient( BLUEWORX_COMMENTS_REMOVAL_ERROR, $result->get_error_message(), DAY_IN_SECONDS );
-		return;
-	}
-
-	delete_transient( BLUEWORX_COMMENTS_REMOVAL_ERROR );
+	blueworx_comments_removal_work();
 }
 
 /**
@@ -853,6 +1111,17 @@ function blueworx_comments_removal_path( $name ) {
 	$path    = ( empty( $uploads['basedir'] ) ? '' : $uploads['basedir'] ) . '/blueworx-comments-backup/' . $name;
 
 	return is_file( $path ) ? $path : '';
+}
+
+/**
+ * Whether a finished copy is there to download.
+ *
+ * @return bool
+ */
+function blueworx_comments_removal_has_copy() {
+	$record = get_option( BLUEWORX_COMMENTS_REMOVED_OPTION );
+
+	return blueworx_comments_removal_record_complete( $record ) && isset( $record['file'] ) && '' !== blueworx_comments_removal_path( $record['file'] );
 }
 
 /**
@@ -914,27 +1183,89 @@ function blueworx_comments_removal_dismiss() {
 }
 
 /**
+ * Lists the screen that always offers the saved copy, while there is one.
+ *
+ * Under Tools, for an administrator. It stays, whatever the notice or the
+ * "Comments disabled" switch does, so the copy never ends up out of reach.
+ *
+ * @return void
+ */
+function blueworx_comments_removal_menu() {
+	if ( ! blueworx_comments_removal_has_copy() ) {
+		return;
+	}
+
+	add_management_page(
+		__( 'Comments backup', 'blueworx-labs-wordpress' ),
+		__( 'Comments backup', 'blueworx-labs-wordpress' ),
+		'manage_options',
+		BLUEWORX_COMMENTS_BACKUP_PAGE,
+		'blueworx_comments_removal_render_page'
+	);
+}
+
+/**
+ * Draws the screen that offers the saved copy.
+ *
+ * @return void
+ */
+function blueworx_comments_removal_render_page() {
+	$record = get_option( BLUEWORX_COMMENTS_REMOVED_OPTION );
+
+	blueworx_open_admin_page(
+		array(
+			'title' => __( 'Comments backup', 'blueworx-labs-wordpress' ),
+			'lede'  => __( 'A copy of the comments this site had before comments were switched off.', 'blueworx-labs-wordpress' ),
+		)
+	);
+
+	$body = '<p>' . esc_html( blueworx_comments_removal_message( is_array( $record ) ? $record : array( 'count' => 0 ) ) ) . ' ' . esc_html__( 'It holds names, email addresses and IP addresses, so keep it somewhere private.', 'blueworx-labs-wordpress' ) . '</p>';
+
+	// Not wp_kses(): the card and button are built by the design system helpers, which escape everything they emit.
+	echo blueworx_ds_card( // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+		array(
+			'title'   => __( 'Saved copy', 'blueworx-labs-wordpress' ),
+			'body'    => $body,
+			'actions' => blueworx_ds_button(
+				array(
+					'label'   => __( 'Download the copy', 'blueworx-labs-wordpress' ),
+					'variant' => 'primary',
+					'size'    => 'sm',
+					'icon'    => 'download',
+					'href'    => blueworx_comments_removal_download_url(),
+				)
+			),
+		)
+	);
+
+	blueworx_close_admin_page();
+}
+
+/**
  * What the notice says, as plain text.
  *
  * @param array $record The stored record.
  * @return string
  */
 function blueworx_comments_removal_message( $record ) {
+	$count = isset( $record['count'] ) ? (int) $record['count'] : 0;
+	$where = isset( $record['file'] ) && '' !== $record['file'] ? 'uploads/blueworx-comments-backup/' . $record['file'] : '';
+
 	return sprintf(
 		/* translators: 1: number of comments, 2: file location inside the uploads folder. */
 		_n(
 			'%1$s comment was removed because comments are switched off on this site. A copy is saved in %2$s.',
 			'%1$s comments were removed because comments are switched off on this site. A copy is saved in %2$s.',
-			(int) $record['count'],
+			$count,
 			'blueworx-labs-wordpress'
 		),
-		number_format_i18n( (int) $record['count'] ),
-		'uploads/blueworx-comments-backup/' . $record['file']
+		number_format_i18n( $count ),
+		$where
 	);
 }
 
 /**
- * Shows the removal notice, or the error when the file could not be saved.
+ * Shows the removal notice, the progress while it runs, or the error when it could not go on.
  *
  * @return void
  */
@@ -979,6 +1310,10 @@ function blueworx_comments_removal_notice() {
 		$tone    = 'danger';
 		$text    = $error . ' ' . __( 'No comment is deleted unless the whole copy is saved and checked first, and the removal tries again on the next visit.', 'blueworx-labs-wordpress' );
 		$actions = '';
+	} elseif ( is_array( $record ) && ! empty( $record['file'] ) ) {
+		$tone    = 'info';
+		$text    = __( 'Comments are switched off on this site. The comments it had are being saved to a file and removed, a few at a time. This notice goes when that is done.', 'blueworx-labs-wordpress' );
+		$actions = '';
 	} else {
 		return;
 	}
@@ -995,9 +1330,13 @@ function blueworx_comments_removal_notice() {
 	);
 }
 
+// The copy stays reachable whatever the switch is set to.
+add_action( 'admin_post_blueworx_comments_backup_download', 'blueworx_comments_removal_download' );
+add_action( 'admin_menu', 'blueworx_comments_removal_menu' );
+
 if ( blueworx_feature_enabled( 'comments' ) ) {
 	add_action( 'admin_init', 'blueworx_comments_removal_maybe_run', 20 );
+	add_action( BLUEWORX_COMMENTS_REMOVAL_CRON, 'blueworx_comments_removal_cron' );
 	add_action( 'admin_notices', 'blueworx_comments_removal_notice' );
-	add_action( 'admin_post_blueworx_comments_backup_download', 'blueworx_comments_removal_download' );
 	add_action( 'admin_post_blueworx_comments_removal_dismiss', 'blueworx_comments_removal_dismiss' );
 }

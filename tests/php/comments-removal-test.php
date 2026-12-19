@@ -63,6 +63,18 @@ function clean_comment_cache( $ids ) {
 	$GLOBALS['cleaned'] = array_merge( $GLOBALS['cleaned'], (array) $ids );
 }
 function wp_cache_delete( $key, $group = '' ) {}
+function wp_schedule_single_event( $time, $hook ) {
+	$GLOBALS['cron'][ $hook ] = $time;
+	return true;
+}
+function wp_clear_scheduled_hook( $hook ) {
+	unset( $GLOBALS['cron'][ $hook ] );
+	return 1;
+}
+function add_management_page( $title, $menu_title, $cap, $slug, $callback = '' ) {
+	$GLOBALS['menu_pages'][] = $slug;
+	return $slug;
+}
 function _n( $single, $plural, $number, $domain = '' ) {
 	return 1 === $number ? $single : $plural;
 }
@@ -165,9 +177,19 @@ class Fake_Wpdb {
 		if ( false !== strpos( $q[0], 'SELECT ID FROM wp_posts' ) ) {
 			return array_values( array_filter( array( 7, 8 ), static fn( $id ) => $id > $q[1][0] ) );
 		}
-		$ids = array_slice( array_map( static fn( $row ) => $row->comment_ID, $this->in_scope( $q[1][0] ) ), 0, blueworx_comments_removal_batch_size() );
-		// A check uses these to change things at the moment the list runs out.
-		if ( ! $ids && ! empty( $GLOBALS['on_list_end'] ) ) {
+		// Which of some ids are in scope.
+		if ( false !== strpos( $q[0], 'comment_ID IN (' ) ) {
+			$asked = array_slice( $q[1], 0, substr_count( $q[0], '%d' ) );
+			$scope = array_map( static fn( $row ) => $row->comment_ID, $this->in_scope( 0 ) );
+			return array_values( array_intersect( $asked, $scope ) );
+		}
+		// The check that every comment in scope is in the file lists up to a last id, a thousand at a time.
+		$checking = false !== strpos( $q[0], '<= %d' );
+		$upto     = $checking ? $q[1][1] : PHP_INT_MAX;
+		$ids      = array_values( array_filter( array_map( static fn( $row ) => $row->comment_ID, $this->in_scope( $q[1][0] ) ), static fn( $id ) => $id <= $upto ) );
+		$ids      = array_slice( $ids, 0, $checking ? 1000 : blueworx_comments_removal_batch_size() );
+		// A check uses this to change things at the moment the list runs out.
+		if ( ! $ids && ! $checking && ! empty( $GLOBALS['on_list_end'] ) ) {
 			( $GLOBALS['on_list_end'] )();
 		}
 		return $ids;
@@ -303,6 +325,7 @@ check( 'a name with the wrong shape', blueworx_comments_removal_path( 'comments-
 check( 'a plain .csv name is not ours', blueworx_comments_removal_path( 'comments-2026-01-01-000000-abcdefghijklmnop.csv' ), '' );
 check( 'not a string', blueworx_comments_removal_path( array() ), '' );
 
+
 echo "\nThe removal\n";
 $wpdb = new Fake_Wpdb();
 
@@ -335,6 +358,7 @@ function saved_files() {
 function fresh_removal( $wpdb ) {
 	$GLOBALS['options'] = array();
 	$GLOBALS['cleaned'] = array();
+	$GLOBALS['cron']    = array();
 	$wpdb->rows         = array(
 		31 => comment_row( 31, 'post', 'safe-one' ),
 		32 => comment_row( 32, 'post', 'safe-two' ),
@@ -355,6 +379,55 @@ function stopped_with( $answer ) {
 	return is_wp_error( $answer ) ? $answer->get_error_code() : 'ok';
 }
 
+/**
+ * Whether the answer is a record that has finished.
+ *
+ * @param mixed $answer What the removal gave back.
+ * @return bool
+ */
+function finished( $answer ) {
+	return is_array( $answer ) && ! empty( $answer['complete'] );
+}
+
+/**
+ * Keeps calling the removal, as later requests would, until it finishes or stops.
+ *
+ * @param string $token Lock token.
+ * @return array|WP_Error
+ */
+function run_to_the_end( $token = '' ) {
+	for ( $i = 0; $i < 200; $i++ ) {
+		$answer = blueworx_comments_removal_run( $token );
+		if ( is_wp_error( $answer ) || finished( $answer ) ) {
+			return $answer;
+		}
+	}
+	return new WP_Error( 'never_ends', 'it never ended' );
+}
+
+/**
+ * Makes each request stop after one batch of one comment, so the work takes several.
+ *
+ * @return void
+ */
+function one_at_a_time() {
+	$GLOBALS['filters']['blueworx_comments_removal_batch_size'] = static function () {
+		return 1;
+	};
+	$GLOBALS['filters']['blueworx_comments_removal_time_budget'] = static function () {
+		return 0;
+	};
+}
+
+/**
+ * Puts the request size and time back.
+ *
+ * @return void
+ */
+function all_at_once() {
+	unset( $GLOBALS['filters']['blueworx_comments_removal_batch_size'], $GLOBALS['filters']['blueworx_comments_removal_time_budget'] );
+}
+
 $wpdb->rows = array(
 	1 => comment_row( 1, 'post', 'first', array( 'user_id' => 12 ) ),
 	2 => comment_row( 2, 'page', '=cmd|calc' ),
@@ -363,6 +436,7 @@ $wpdb->rows = array(
 	5 => comment_row( 5, 'shop_order', 'Order paid by card', array( 'comment_type' => 'order_note' ) ),
 	6 => comment_row( 6, 'product', 'Great product, five stars' ),
 	7 => comment_row( 7, 'post', 'a review someone else stores', array( 'comment_type' => 'review' ) ),
+	8 => comment_row( 8, 'page', 'a private editor note', array( 'comment_type' => 'note' ) ),
 );
 
 echo 'What the removal covers
@@ -372,6 +446,7 @@ check( 'plain comments, pings and trackbacks only', array_slice( $scope[1], 0, 4
 check( 'the shop and SureDash post types are kept', array_slice( $scope[1], 4, 3 ), array( 'portal', 'community-post', 'community-content' ) );
 check( 'orders are kept', in_array( 'shop_order', $scope[1], true ), true );
 check( 'products are kept', in_array( 'product', $scope[1], true ), true );
+check( 'the block editor notes are not in it', in_array( 'note', $scope[1], true ), false );
 $GLOBALS['filters']['blueworx_comments_removal_keep_post_types'] = static function ( $types ) {
 	return array_merge( $types, array( 'event' ) );
 };
@@ -383,11 +458,11 @@ A second request cannot run it at the same time
 ';
 $GLOBALS['options'][ BLUEWORX_COMMENTS_REMOVAL_LOCK ] = time();
 blueworx_comments_removal_maybe_run();
-check( 'a held lock stops it', count( $wpdb->rows ), 7 );
+check( 'a held lock stops it', count( $wpdb->rows ), 8 );
 $GLOBALS['options'][ BLUEWORX_COMMENTS_REMOVAL_LOCK ] = time() - 3600;
 $GLOBALS['ajax']                                      = true;
 blueworx_comments_removal_maybe_run();
-check( 'a background request never starts it', count( $wpdb->rows ), 7 );
+check( 'a background request never starts it', count( $wpdb->rows ), 8 );
 $GLOBALS['ajax'] = false;
 echo '
 A lock left by a request that died is taken over
@@ -409,10 +484,11 @@ unset( $GLOBALS['on_delete'] );
 
 $record = get_option( BLUEWORX_COMMENTS_REMOVED_OPTION );
 check( 'it counts the comments removed', $record['count'], 3 );
-check( 'only what belongs to SureDash and the shop is left', array_keys( $wpdb->rows ), array( 3, 5, 6, 7 ) );
+check( 'only what belongs to SureDash, the shop and the editor is left', array_keys( $wpdb->rows ), array( 3, 5, 6, 7, 8 ) );
 check( 'the removed ones are cleared from the cache', $GLOBALS['cleaned'], array( 1, 2, 4 ) );
 check( 'the notice is not dismissed yet', $record['dismissed'], false );
-check( 'it is marked complete, with nothing half-done kept', array( $record['complete'], isset( $record['saved'] ), isset( $record['hash'] ) ), array( true, false, false ) );
+check( 'it is marked complete, with nothing half-done kept', array( $record['complete'], isset( $record['stage'] ), isset( $record['offset'] ), isset( $record['kept'] ) ), array( true, false, false, false ) );
+check( 'no scheduled task is left waiting', $GLOBALS['cron'], array() );
 check(
 	'the posts keep their own comment setting, so turning the switch off puts them back',
 	(bool) array_filter(
@@ -425,9 +501,9 @@ check(
 );
 check( 'WordPress recounts each post that had comments', $GLOBALS['recounted'], array( 7, 8 ) );
 
-echo "\nThe copy is complete before the first delete\n";
+echo "\nThe copy is complete, and checked, before the first delete\n";
 check( 'all three comments were in the file on the disk', 3 === substr_count( $GLOBALS['at_first_delete']['text'], 'ann@example.com' ), true );
-check( 'the record already said the copy was checked and saved', array( $GLOBALS['at_first_delete']['record']['saved'], $GLOBALS['at_first_delete']['record']['count'] ), array( true, 3 ) );
+check( 'the record already said the copy was checked and the deleting had begun', array( $GLOBALS['at_first_delete']['record']['stage'], $GLOBALS['at_first_delete']['record']['written'] ), array( 'deleting', 3 ) );
 unset( $GLOBALS['at_first_delete'] );
 
 $saved = $GLOBALS['uploads'] . '/blueworx-comments-backup/' . $record['file'];
@@ -443,7 +519,7 @@ check( 'the user the comment belonged to is in the file', false !== strpos( $csv
 check( 'the comment meta is in the file', false !== strpos( $csv, 'rating' ), true );
 check( 'the formula is made safe', false !== strpos( $csv, "'=cmd|calc" ), true );
 check( 'it does not hold the SureDash comment', false === strpos( $csv, 'SureDash space comment' ), true );
-check( 'nor the order note or the review', false === strpos( $csv, 'Order paid' ) && false === strpos( $csv, 'five stars' ), true );
+check( 'nor the order note, the review or the editor note', false === strpos( $csv, 'Order paid' ) && false === strpos( $csv, 'five stars' ) && false === strpos( $csv, 'private editor note' ), true );
 check( 'reading it back gives the ids it holds', blueworx_comments_removal_file_ids( $saved ), array( 1, 2, 4 ) );
 check( 'the lock is let go', array_key_exists( BLUEWORX_COMMENTS_REMOVAL_LOCK, $GLOBALS['options'] ), false );
 check( 'the folder is closed to direct web access', is_file( $GLOBALS['uploads'] . '/blueworx-comments-backup/.htaccess' ), true );
@@ -467,6 +543,30 @@ check(
 	true
 );
 
+echo "\nThe copy can always be downloaded\n";
+check( 'the download is registered even when the switch is off', $GLOBALS['registered']['admin_post_blueworx_comments_backup_download'], 'blueworx_comments_removal_download' );
+check( 'the screen that offers it is registered, apart from the notice', $GLOBALS['registered']['admin_menu'], 'blueworx_comments_removal_menu' );
+check( 'a finished copy is there to offer', blueworx_comments_removal_has_copy(), true );
+$GLOBALS['menu_pages'] = array();
+blueworx_comments_removal_menu();
+check( 'the screen is listed once there is a copy', $GLOBALS['menu_pages'], array( BLUEWORX_COMMENTS_BACKUP_PAGE ) );
+$dismissed_record              = $record;
+$dismissed_record['dismissed'] = true;
+update_option( BLUEWORX_COMMENTS_REMOVED_OPTION, $dismissed_record );
+$GLOBALS['menu_pages'] = array();
+blueworx_comments_removal_menu();
+check( 'and after the notice is dismissed', $GLOBALS['menu_pages'], array( BLUEWORX_COMMENTS_BACKUP_PAGE ) );
+update_option( BLUEWORX_COMMENTS_REMOVED_OPTION, $record );
+$GLOBALS['options'][ BLUEWORX_COMMENTS_REMOVED_OPTION ] = array(
+	'count'    => 0,
+	'file'     => '',
+	'complete' => true,
+);
+$GLOBALS['menu_pages'] = array();
+blueworx_comments_removal_menu();
+check( 'a site that never had comments has no screen', $GLOBALS['menu_pages'], array() );
+$GLOBALS['options'][ BLUEWORX_COMMENTS_REMOVED_OPTION ] = $record;
+
 echo "\nIt never happens twice\n";
 $wpdb->rows[9] = comment_row( 9, 'post', 'a later comment' );
 $before        = $record;
@@ -474,6 +574,8 @@ blueworx_comments_removal_maybe_run();
 check( 'a later admin visit deletes nothing', isset( $wpdb->rows[9] ), true );
 check( 'and the record is unchanged', get_option( BLUEWORX_COMMENTS_REMOVED_OPTION ), $before );
 check( 'and writes no second file', count( saved_files() ), 1 );
+blueworx_comments_removal_cron();
+check( 'a scheduled task does nothing either', isset( $wpdb->rows[9] ), true );
 
 echo "\nIf the check of the copy fails, nothing is deleted\n";
 fresh_removal( $wpdb );
@@ -487,19 +589,7 @@ $answer = blueworx_comments_removal_run();
 unset( $GLOBALS['on_list_end'] );
 check( 'a copy that is missing a comment stops it', stopped_with( $answer ), 'not_verified' );
 check( 'every comment is still in the database', array_keys( $wpdb->rows ), array( 31, 32, 33 ) );
-check( 'the removal is not done', blueworx_comments_removal_done(), false );
-check( 'the copy was never marked as saved', ! empty( get_option( BLUEWORX_COMMENTS_REMOVED_OPTION )['saved'] ), false );
-
-fresh_removal( $wpdb );
-// A comment changes inside the file after it is written, with its length the same.
-$GLOBALS['on_list_end'] = static function () {
-	$files = saved_files();
-	file_put_contents( $files[0], str_replace( 'safe-two', 'xxxx-two', (string) file_get_contents( $files[0] ) ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
-};
-$answer = blueworx_comments_removal_run();
-unset( $GLOBALS['on_list_end'] );
-check( 'a copy that differs from what was written stops it', stopped_with( $answer ), 'not_verified' );
-check( 'and nothing is deleted', array_keys( $wpdb->rows ), array( 31, 32, 33 ) );
+check( 'the removal is not done, and the bad copy is gone', array( blueworx_comments_removal_done(), count( saved_files() ) ), array( false, 0 ) );
 
 fresh_removal( $wpdb );
 $GLOBALS['on_list_end'] = static function () {
@@ -509,14 +599,31 @@ $GLOBALS['on_list_end'] = static function () {
 $answer = blueworx_comments_removal_run();
 unset( $GLOBALS['on_list_end'] );
 check( 'a copy that is not the file at all stops it', stopped_with( $answer ), 'not_verified' );
-check( 'and nothing is deleted either', array_keys( $wpdb->rows ), array( 31, 32, 33 ) );
-$answer = blueworx_comments_removal_run();
+check( 'and nothing is deleted', array_keys( $wpdb->rows ), array( 31, 32, 33 ) );
+$answer = run_to_the_end();
 check( 'the next visit starts again and finishes', stopped_with( $answer ), 'ok' );
 check( 'with one file, holding all three', array( count( saved_files() ), substr_count( (string) file_get_contents( saved_files()[0] ), 'safe-' ) ), array( 1, 3 ) );
 check( 'and the comments gone', $wpdb->rows, array() );
 
-echo "\nA request that dies while the copy is being written leaves nothing deleted\n";
 fresh_removal( $wpdb );
+// A comment in scope that is not in the file: one that only now falls in scope, with a lower id than the last saved.
+one_at_a_time();
+blueworx_comments_removal_run();
+blueworx_comments_removal_run();
+$wpdb->rows[30] = comment_row( 30, 'post', 'older-newly-eligible' );
+$answer         = run_to_the_end();
+all_at_once();
+check( 'a comment that is in scope but not in the file stops it', stopped_with( $answer ), 'not_verified' );
+check( 'and nothing is deleted', array_keys( $wpdb->rows ), array( 31, 32, 33, 30 ) );
+$answer = run_to_the_end();
+check( 'the next visit saves it too, and finishes', stopped_with( $answer ), 'ok' );
+check( 'all four are in the one file', array( count( saved_files() ), substr_count( (string) file_get_contents( saved_files()[0] ), 'safe-' ) + substr_count( (string) file_get_contents( saved_files()[0] ), 'older-newly' ) ), array( 1, 4 ) );
+
+echo "\nA request that dies while the copy is being written carries on into the same file\n";
+fresh_removal( $wpdb );
+$GLOBALS['filters']['blueworx_comments_removal_batch_size'] = static function () {
+	return 1;
+};
 $GLOBALS['die_read'] = 32;
 try {
 	blueworx_comments_removal_run();
@@ -526,40 +633,112 @@ try {
 unset( $GLOBALS['die_read'] );
 check( 'it died part way', $died, 'the request died' );
 check( 'every comment is still there', array_keys( $wpdb->rows ), array( 31, 32, 33 ) );
-check( 'a half copy is lying about, and the record names it', array( count( saved_files() ), basename( saved_files()[0] ) === get_option( BLUEWORX_COMMENTS_REMOVED_OPTION )['file'] ), array( 1, true ) );
-// The stand-in password is always the same, so the half copy is given a name of its own to tell it from the new one.
-$half = 'comments-2026-01-01-000000-abcdefghijklmnop.csv.php';
+$half = get_option( BLUEWORX_COMMENTS_REMOVED_OPTION );
+check( 'the record says how much of the copy is whole', array( $half['stage'], $half['written'], $half['last'] ), array( 'saving', 1, 31 ) );
+// The stand-in password is always the same, so the file is given a name of its own to tell it apart.
+$name = 'comments-2026-01-01-000000-abcdefghijklmnop.csv.php';
 $dir  = $GLOBALS['uploads'] . '/blueworx-comments-backup/';
-rename( saved_files()[0], $dir . $half ); // phpcs:ignore WordPress.WP.AlternativeFunctions.rename_rename
-$stored         = get_option( BLUEWORX_COMMENTS_REMOVED_OPTION );
-$stored['file'] = $half;
-update_option( BLUEWORX_COMMENTS_REMOVED_OPTION, $stored );
-$GLOBALS['options'][ BLUEWORX_COMMENTS_REMOVAL_LOCK ] = time() - 3600;
-blueworx_comments_removal_maybe_run();
-check( 'the next visit finishes', blueworx_comments_removal_done(), true );
-check( 'the half copy is gone and one whole copy is left', array( count( saved_files() ), file_exists( $GLOBALS['uploads'] . '/blueworx-comments-backup/' . $half ) ), array( 1, false ) );
-check( 'it holds each comment once', array( substr_count( (string) file_get_contents( saved_files()[0] ), 'safe-one' ), substr_count( (string) file_get_contents( saved_files()[0] ), 'safe-three' ) ), array( 1, 1 ) );
+rename( $dir . $half['file'], $dir . $name ); // phpcs:ignore WordPress.WP.AlternativeFunctions.rename_rename
+$half['file'] = $name;
+update_option( BLUEWORX_COMMENTS_REMOVED_OPTION, $half );
+// A half-written row, as a request that died mid-write would leave behind.
+file_put_contents( $dir . $name, 'half-written-row,"never', FILE_APPEND ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+$answer = run_to_the_end();
+all_at_once();
+$text = (string) file_get_contents( $dir . $name );
+check( 'the next requests finish', stopped_with( $answer ), 'ok' );
+check( 'in the same file', array( $answer['file'], count( saved_files() ) ), array( $name, 1 ) );
+check( 'the half-written tail was cut off', false === strpos( $text, 'half-written-row' ), true );
+check( 'each comment is in it once', array( substr_count( $text, 'safe-one' ), substr_count( $text, 'safe-two' ), substr_count( $text, 'safe-three' ) ), array( 1, 1, 1 ) );
+check( 'one header only', substr_count( $text, 'comment_ID' ), 1 );
 check( 'and the comments are gone', $wpdb->rows, array() );
 
-echo "\nA request that dies while deleting carries on from the same, checked copy\n";
+echo "\nA copy that is shorter than the record says is begun again, and nothing is deleted meanwhile\n";
 fresh_removal( $wpdb );
-$GLOBALS['die_on_delete'] = true;
-try {
-	blueworx_comments_removal_run();
-} catch ( RuntimeException $e ) {
-	$died = $e->getMessage();
+one_at_a_time();
+blueworx_comments_removal_run();
+blueworx_comments_removal_run();
+$part = get_option( BLUEWORX_COMMENTS_REMOVED_OPTION );
+$dir  = $GLOBALS['uploads'] . '/blueworx-comments-backup/';
+file_put_contents( $dir . $part['file'], 'cut' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+$answer = run_to_the_end();
+all_at_once();
+check( 'it finishes with a whole new copy', stopped_with( $answer ), 'ok' );
+check( 'one file, holding all three', array( count( saved_files() ), substr_count( (string) file_get_contents( saved_files()[0] ), 'safe-' ) ), array( 1, 3 ) );
+check( 'and the comments are gone', $wpdb->rows, array() );
+
+echo "\nEach request does a short piece, and nothing is deleted until the whole copy is checked\n";
+fresh_removal( $wpdb );
+one_at_a_time();
+$first = blueworx_comments_removal_run();
+check( 'the first request stops after one comment, still saving', array( finished( $first ), $first['stage'], $first['written'] ), array( false, 'saving', 1 ) );
+check( 'nothing is deleted', array_keys( $wpdb->rows ), array( 31, 32, 33 ) );
+$second = blueworx_comments_removal_run();
+check( 'the second saves one more', array( $second['stage'], $second['written'] ), array( 'saving', 2 ) );
+$third = blueworx_comments_removal_run();
+check( 'the third saves the last', array( $third['stage'], $third['written'] ), array( 'saving', 3 ) );
+check( 'still nothing is deleted', array_keys( $wpdb->rows ), array( 31, 32, 33 ) );
+$fourth = blueworx_comments_removal_run();
+check( 'the next checks the copy, and begins deleting, one at a time', array( $fourth['stage'], count( $wpdb->rows ) ), array( 'deleting', 2 ) );
+check( 'all three were in the file by then', substr_count( (string) file_get_contents( saved_files()[0] ), 'safe-' ), 3 );
+$answer = run_to_the_end();
+all_at_once();
+check( 'and the last requests finish it', array( stopped_with( $answer ), $answer['count'], $wpdb->rows ), array( 'ok', 3, array() ) );
+
+echo "\nA scheduled task carries on in between\n";
+fresh_removal( $wpdb );
+one_at_a_time();
+blueworx_comments_removal_maybe_run();
+check( 'a request that did not finish leaves one scheduled', isset( $GLOBALS['cron'][ BLUEWORX_COMMENTS_REMOVAL_CRON ] ), true );
+check( 'and the comments are not all gone', count( $wpdb->rows ), 3 );
+for ( $i = 0; $i < 20 && isset( $GLOBALS['cron'][ BLUEWORX_COMMENTS_REMOVAL_CRON ] ); $i++ ) {
+	blueworx_comments_removal_cron();
 }
-$half = get_option( BLUEWORX_COMMENTS_REMOVED_OPTION );
-check( 'the record says the copy is saved and checked', array( $half['complete'], $half['saved'], $half['count'] ), array( false, true, 3 ) );
-check( 'so it is not counted as done', blueworx_comments_removal_done(), false );
-check( 'no comment was deleted yet', array_keys( $wpdb->rows ), array( 31, 32, 33 ) );
-$answer = blueworx_comments_removal_run();
-check( 'the next run finishes', stopped_with( $answer ), 'ok' );
-check( 'with the same file', $answer['file'], $half['file'] );
-check( 'and no second one', count( saved_files() ), 1 );
-check( 'every comment is gone', $wpdb->rows, array() );
-check( 'each is in the file once', substr_count( (string) file_get_contents( saved_files()[0] ), 'safe-two' ), 1 );
-check( 'now it counts as done', blueworx_comments_removal_done(), true );
+all_at_once();
+check( 'the scheduled tasks finish it', array( blueworx_comments_removal_done(), $wpdb->rows ), array( true, array() ) );
+check( 'and none is left scheduled', isset( $GLOBALS['cron'][ BLUEWORX_COMMENTS_REMOVAL_CRON ] ), false );
+$GLOBALS['options'] = array();
+blueworx_comments_removal_cron();
+check( 'a scheduled task never starts one on its own', array( count( saved_files() ), get_option( BLUEWORX_COMMENTS_REMOVED_OPTION, false ) ), array( 1, false ) );
+fresh_removal( $wpdb );
+$GLOBALS['fail_list'] = true;
+blueworx_comments_removal_maybe_run();
+unset( $GLOBALS['fail_list'] );
+check( 'a request that fails does not leave a task to try again in a minute', isset( $GLOBALS['cron'][ BLUEWORX_COMMENTS_REMOVAL_CRON ] ), false );
+check( 'it keeps the reason for the notice', is_string( get_transient( BLUEWORX_COMMENTS_REMOVAL_ERROR ) ), true );
+delete_transient( BLUEWORX_COMMENTS_REMOVAL_ERROR );
+
+echo "\nA comment that changed after the copy was made is left alone\n";
+fresh_removal( $wpdb );
+one_at_a_time();
+for ( $i = 0; $i < 3; $i++ ) {
+	blueworx_comments_removal_run(); // Saving.
+}
+$now = blueworx_comments_removal_run(); // Checks the copy, deletes the first.
+check( 'the copy is checked and the deleting has begun', $now['stage'], 'deleting' );
+$wpdb->rows[32]->comment_content = 'edited after the copy';
+$wpdb->rows[33]->post_type       = 'product'; // Moved to a post type that is kept.
+$answer                          = run_to_the_end();
+all_at_once();
+check( 'it finishes', stopped_with( $answer ), 'ok' );
+check( 'the edited comment and the one that left the scope are still there', array_keys( $wpdb->rows ), array( 32, 33 ) );
+check( 'only the one that still matched the file was removed', $answer['count'], 1 );
+check( 'the edit is not in the file, so it was not thrown away', false === strpos( (string) file_get_contents( saved_files()[0] ), 'edited after' ), true );
+fresh_removal( $wpdb );
+one_at_a_time();
+for ( $i = 0; $i < 3; $i++ ) {
+	blueworx_comments_removal_run();
+}
+$wpdb->meta[32] = array(
+	array(
+		'meta_key'   => 'akismet',
+		'meta_value' => 'later',
+	),
+);
+$answer = run_to_the_end();
+all_at_once();
+unset( $wpdb->meta[32] );
+check( 'meta added after the copy keeps the comment too', array( stopped_with( $answer ), array_keys( $wpdb->rows ) ), array( 'ok', array( 32 ) ) );
 
 echo "\nA failed delete keeps the checked copy for the next visit\n";
 fresh_removal( $wpdb );
@@ -568,28 +747,30 @@ $answer                 = blueworx_comments_removal_run();
 unset( $GLOBALS['fail_delete'] );
 $kept = get_option( BLUEWORX_COMMENTS_REMOVED_OPTION );
 check( 'it stops with a reason', stopped_with( $answer ), 'not_deleted' );
-check( 'it is not marked complete, and the copy is marked saved', array( $kept['complete'], $kept['saved'] ), array( false, true ) );
+check( 'it is not marked complete, and the copy is checked', array( $kept['complete'], $kept['stage'] ), array( false, 'deleting' ) );
 $answer = blueworx_comments_removal_run();
 check( 'the next visit finishes it', stopped_with( $answer ), 'ok' );
 check( 'the comments are gone', $wpdb->rows, array() );
 check( 'from the same one file', array( count( saved_files() ), $answer['file'] ), array( 1, $kept['file'] ) );
+check( 'the count is of what went', $answer['count'], 3 );
 
-echo "\nA checked copy that has changed since is not trusted\n";
+echo "\nA copy that has changed since it was checked does not make a comment go\n";
 fresh_removal( $wpdb );
 $GLOBALS['fail_delete'] = true;
 blueworx_comments_removal_run();
 unset( $GLOBALS['fail_delete'] );
 $copy = saved_files()[0];
-$text = (string) file_get_contents( $copy );
-file_put_contents( $copy, str_replace( 'safe-two', 'xxxx-two', $text ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
-check( 'the file is the same size', strlen( $text ), filesize( $copy ) );
+file_put_contents( $copy, str_replace( 'safe-two', 'xxxx-two', (string) file_get_contents( $copy ) ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
 $answer = blueworx_comments_removal_run();
-check( 'it stops with a reason', stopped_with( $answer ), 'not_verified' );
+check( 'the comment that no longer matches the file is kept', array( stopped_with( $answer ), array_keys( $wpdb->rows ) ), array( 'ok', array( 32 ) ) );
+fresh_removal( $wpdb );
+$GLOBALS['fail_delete'] = true;
+blueworx_comments_removal_run();
+unset( $GLOBALS['fail_delete'] );
+unlink( saved_files()[0] );
+$answer = blueworx_comments_removal_run();
+check( 'a copy that has gone stops it', stopped_with( $answer ), 'not_verified' );
 check( 'and deletes nothing', array_keys( $wpdb->rows ), array( 31, 32, 33 ) );
-unlink( $copy );
-$answer = blueworx_comments_removal_run();
-check( 'a copy that has gone stops it too', stopped_with( $answer ), 'not_verified' );
-check( 'and deletes nothing here either', array_keys( $wpdb->rows ), array( 31, 32, 33 ) );
 
 echo "\nA request that lost the lock stops\n";
 fresh_removal( $wpdb );
@@ -602,7 +783,20 @@ check( 'it cannot release a lock that is not its own', array_key_exists( BLUEWOR
 blueworx_comments_removal_unlock( 'someone-else' );
 check( 'the owner can', array_key_exists( BLUEWORX_COMMENTS_REMOVAL_LOCK, $GLOBALS['options'] ), false );
 
-echo "\nA request that stalled and had its lock taken over cannot take it back\n";
+echo "\nRenewing the lock is the check that it is still held\n";
+$GLOBALS['options'] = array();
+$token              = blueworx_comments_removal_lock();
+check( 'the owner renews it', blueworx_comments_removal_still_mine( $token ), true );
+$value_one = $GLOBALS['options'][ BLUEWORX_COMMENTS_REMOVAL_LOCK ];
+check( 'again at once, and still its own', blueworx_comments_removal_still_mine( $token ), true );
+check( 'each renewal gives the lock a new value, so a change is always seen', $value_one !== $GLOBALS['options'][ BLUEWORX_COMMENTS_REMOVAL_LOCK ], true );
+// A second request takes the lock over, as it may once it has gone quiet for long enough.
+$GLOBALS['options'][ BLUEWORX_COMMENTS_REMOVAL_LOCK ] = time() . ':newer-request';
+check( 'the stalled one cannot renew it', blueworx_comments_removal_still_mine( $token ), false );
+check( 'and the newer one is not disturbed', blueworx_comments_removal_still_mine( 'newer-request' ), true );
+check( 'nor can the stalled one take it back by asking', blueworx_comments_removal_lock(), false );
+
+echo "\nA request that stalled and had its lock taken over cannot carry on\n";
 fresh_removal( $wpdb );
 $token = blueworx_comments_removal_lock();
 check( 'it holds the lock', is_string( $token ), true );
@@ -614,26 +808,24 @@ $answer = blueworx_comments_removal_run( $token );
 unset( $GLOBALS['on_list_end'] );
 check( 'it stops once it sees the lock is not its own', stopped_with( $answer ), 'lock_lost' );
 check( 'and deletes nothing', array_keys( $wpdb->rows ), array( 31, 32, 33 ) );
-check( 'the newer request still holds the lock', blueworx_comments_removal_holds_lock( 'newer-request' ), true );
-check( 'the stalled one cannot refresh it', blueworx_comments_removal_holds_lock( $token ), false );
-blueworx_comments_removal_touch_lock( $token );
-check( 'it cannot even touch it', $GLOBALS['options'][ BLUEWORX_COMMENTS_REMOVAL_LOCK ] === ( $GLOBALS['options'][ BLUEWORX_COMMENTS_REMOVAL_LOCK ] ) && false !== strpos( $GLOBALS['options'][ BLUEWORX_COMMENTS_REMOVAL_LOCK ], ':newer-request' ), true );
-check( 'and cannot take it back by asking for it', blueworx_comments_removal_lock(), false );
+check( 'the newer request still holds the lock', substr( $GLOBALS['options'][ BLUEWORX_COMMENTS_REMOVAL_LOCK ], -strlen( 'newer-request' ) ), 'newer-request' );
 
 // The same, part way through deleting: the batch in hand finishes, no more are started.
 fresh_removal( $wpdb );
-$GLOBALS['filters']['blueworx_comments_removal_batch_size'] = static function () {
-	return 1;
+one_at_a_time();
+$GLOBALS['filters']['blueworx_comments_removal_time_budget'] = static function () {
+	return 1000;
 };
 $token                = blueworx_comments_removal_lock();
 $GLOBALS['on_delete'] = static function () {
 	$GLOBALS['options'][ BLUEWORX_COMMENTS_REMOVAL_LOCK ] = time() . ':newer-request';
 };
 $answer = blueworx_comments_removal_run( $token );
-unset( $GLOBALS['on_delete'], $GLOBALS['filters']['blueworx_comments_removal_batch_size'] );
+unset( $GLOBALS['on_delete'] );
+all_at_once();
 check( 'it stops part way through deleting', stopped_with( $answer ), 'lock_lost' );
 check( 'only the batch in hand went', array_keys( $wpdb->rows ), array( 32, 33 ) );
-check( 'and the record still says the copy is saved, for the newer request', get_option( BLUEWORX_COMMENTS_REMOVED_OPTION )['saved'], true );
+check( 'and the record still says where it had got to, for the newer request', get_option( BLUEWORX_COMMENTS_REMOVED_OPTION )['stage'], 'deleting' );
 
 echo "\nA request that waited for the lock does not run it again\n";
 fresh_removal( $wpdb );
@@ -659,7 +851,7 @@ unset( $GLOBALS['fail_read'] );
 check( 'it stops with a reason', stopped_with( $answer ), 'not_read' );
 check( 'every comment is still in the database', array_keys( $wpdb->rows ), array( 31, 32, 33 ) );
 check( 'nothing is recorded as done', blueworx_comments_removal_done(), false );
-$answer = blueworx_comments_removal_run();
+$answer = run_to_the_end();
 check( 'the next try, with the database back, finishes', stopped_with( $answer ), 'ok' );
 check( 'all three are in the one file', array( count( saved_files() ), substr_count( (string) file_get_contents( saved_files()[0] ), 'safe-' ) ), array( 1, 3 ) );
 check( 'and gone from the database', $wpdb->rows, array() );
@@ -714,7 +906,7 @@ check( 'the error is kept for the notice', is_string( get_transient( BLUEWORX_CO
 echo "\nThe handlers are registered\n";
 check( 'the first admin visit runs it', $GLOBALS['registered']['admin_init'], 'blueworx_comments_removal_maybe_run' );
 check( 'the notice is shown', $GLOBALS['registered']['admin_notices'], 'blueworx_comments_removal_notice' );
-check( 'the download is registered', $GLOBALS['registered']['admin_post_blueworx_comments_backup_download'], 'blueworx_comments_removal_download' );
+check( 'the scheduled task carries it on', $GLOBALS['registered'][ BLUEWORX_COMMENTS_REMOVAL_CRON ], 'blueworx_comments_removal_cron' );
 
 echo "\nA read-only support account never starts the removal\n";
 $GLOBALS['options'] = array();

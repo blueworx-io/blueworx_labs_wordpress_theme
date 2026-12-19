@@ -6,6 +6,8 @@
  * the removal did. tests/php/comments-removal-test.php covers the rules.
  */
 
+/* global window */
+
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -78,6 +80,14 @@ test.describe('Comments are off, and old ones are removed once', () => {
     await notice.getByRole('link', { name: 'Dismiss' }).click();
     await page.goto('/wp-admin/index.php');
     await expect(page.locator('.bw-notice', { hasText: 'were removed' })).toHaveCount(0);
+
+    // The copy is still on offer, with a fresh link, from its own screen under Tools.
+    await page.goto('/wp-admin/tools.php?page=blueworx-comments-backup');
+    await expect(page.getByRole('heading', { name: 'Comments backup' })).toBeVisible();
+    const again = await page.getByRole('link', { name: 'Download the copy' }).getAttribute('href');
+    const second = await page.request.get(again);
+    expect(second.status()).toBe(200);
+    expect(await second.text()).toContain('seed-one');
   });
 
   test('a visitor without admin rights cannot download the copy', async ({ page, browser }) => {
@@ -112,6 +122,44 @@ test.describe('Comments are off, and old ones are removed once', () => {
     expect(post.status()).toBe(403);
     expect((await post.json()).code).toBe('rest_comment_closed');
     expect(commentsState('state')).toBe('2|none|0');
+  });
+
+  test('the editor keeps its private notes, and the removal leaves them', async ({ page }) => {
+    commentsState('seed');
+    const id = commentsState('make-post');
+
+    await login(page);
+    await page.goto('/wp-admin/post.php?post=' + id + '&action=edit');
+    await page.waitForFunction(() => window.wp && window.wp.apiFetch && window.wp.data);
+
+    // What the block editor does: write a note on the post, then read the post's notes back.
+    const made = await page.evaluate(async (postId) => {
+      const note = await window.wp.apiFetch({
+        path: '/wp/v2/comments',
+        method: 'POST',
+        data: { post: postId, content: 'private note to self', type: 'note', status: 'hold' },
+      });
+      const list = await window.wp.apiFetch({ path: '/wp/v2/comments?post=' + postId + '&type=note&status=all&per_page=100&context=edit' });
+      return { id: note.id, listed: list.map((c) => c.id) };
+    }, id);
+    expect(made.id).toBeGreaterThan(0);
+    expect(made.listed).toContain(made.id);
+
+    // The removal runs on the next admin visit, and the note is not a comment on the page.
+    await page.goto('/wp-admin/index.php');
+    await expect(page.locator('.bw-notice', { hasText: 'were removed' })).toContainText('2 comments were removed');
+
+    await page.goto('/wp-admin/post.php?post=' + id + '&action=edit');
+    await page.waitForFunction(() => window.wp && window.wp.apiFetch);
+    const still = await page.evaluate(async (postId) => {
+      const list = await window.wp.apiFetch({ path: '/wp/v2/comments?post=' + postId + '&type=note&status=all&per_page=100&context=edit' });
+      return list.map((c) => c.id);
+    }, id);
+    expect(still).toContain(made.id);
+
+    // Visitors still see no comments through the public list.
+    const publicList = await page.request.get('/wp-json/wp/v2/comments?post=' + id);
+    expect(await publicList.json()).toEqual([]);
   });
 
   test('saving a post does not change its own comment setting', async () => {

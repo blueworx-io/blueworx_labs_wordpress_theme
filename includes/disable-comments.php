@@ -61,6 +61,17 @@ function blueworx_comments_allowed_for( $post ) {
 }
 
 /**
+ * The comment types the block editor uses for private notes on a page, and the reactions to them.
+ *
+ * Visitors never see them, and "Comments disabled" leaves them working.
+ *
+ * @return string[] Comment types.
+ */
+function blueworx_comments_note_types() {
+	return array( 'note', 'reaction' );
+}
+
+/**
  * Closes comments on the front end, except where they are left alone.
  *
  * @param bool             $open    Whether comments are open.
@@ -311,6 +322,12 @@ function blueworx_disable_comments_rest_guard( $result, $server, $request ) { //
 
 	$id = isset( $found[1] ) ? (int) $found[1] : 0;
 
+	// The block editor's private notes (and the reactions to them) are kept in the comments table,
+	// but are not comments on the page. WordPress checks who may write and read them.
+	if ( 0 === $id && in_array( $request->get_param( 'type' ), blueworx_comments_note_types(), true ) ) {
+		return $result;
+	}
+
 	if ( 0 === $id && 'POST' === $request->get_method() ) {
 		if ( ! blueworx_comments_allowed_for( (int) $request->get_param( 'post' ) ) ) {
 			return new WP_Error( 'rest_comment_closed', __( 'Comments are switched off on this site.', 'blueworx-labs-wordpress' ), array( 'status' => 403 ) );
@@ -322,7 +339,7 @@ function blueworx_disable_comments_rest_guard( $result, $server, $request ) { //
 	if ( $id > 0 ) {
 		$comment = get_comment( $id );
 
-		if ( $comment && ! blueworx_comments_allowed_for( (int) $comment->comment_post_ID ) ) {
+		if ( $comment && ! in_array( $comment->comment_type, blueworx_comments_note_types(), true ) && ! blueworx_comments_allowed_for( (int) $comment->comment_post_ID ) ) {
 			return new WP_Error( 'rest_comment_invalid_id', __( 'Invalid comment ID.', 'blueworx-labs-wordpress' ), array( 'status' => 404 ) );
 		}
 	}
@@ -337,6 +354,11 @@ function blueworx_disable_comments_rest_guard( $result, $server, $request ) { //
  * @return array
  */
 function blueworx_disable_comments_rest_query( $args ) {
+	// A list of the editor's private notes is not a list of comments: WordPress decides who may see it.
+	if ( ! empty( $args['type'] ) && ! array_diff( (array) $args['type'], blueworx_comments_note_types() ) ) {
+		return $args;
+	}
+
 	$types = blueworx_comments_allowed_post_types();
 
 	$args['post_type'] = $types ? $types : array( 'blueworx-no-such-type' );
