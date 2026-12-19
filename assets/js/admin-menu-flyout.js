@@ -73,14 +73,16 @@
 
 		submenu.classList.toggle( 'bw-flyout-scrolls', tall );
 
-		var height = tall ? room : submenu.offsetHeight;
+		// The real height, rounded up: offsetHeight rounds to the nearest pixel,
+		// which can leave the last item a sliver below the window.
+		var height = tall ? room : Math.ceil( submenu.getBoundingClientRect().height );
 
 		// Near the foot of the screen, lift it so its last item stays on screen.
 		if ( top + height > window.innerHeight ) {
 			top = window.innerHeight - height;
 		}
 
-		top = Math.max( floor, top );
+		top = Math.max( floor, Math.floor( top ) );
 
 		submenu.style.setProperty( '--blueworx-flyout-top', Math.round( top ) + 'px' );
 	}
