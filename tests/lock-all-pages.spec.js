@@ -54,7 +54,8 @@ test.describe('Lock all pages', () => {
     const ids = [];
     let userId = 0;
     let context = null;
-    let runToken = '';
+    // Set just before the lock button is pressed: the test checks no undo record exists before that, so any record left later is this test's.
+    let lockPressed = false;
     const marker = path.join(wpFolder, 'wp-content', `bw-lock-all-marker-${stamp}.txt`);
     const probeFile = path.join(wpFolder, 'wp-content', 'mu-plugins', `bw-lock-all-probe-${stamp}.php`);
 
@@ -174,7 +175,15 @@ add_action( 'init', function () {
       ids.push(brokenId);
       const brokenOff = await page.request.post(`/wp-json/wp/v2/pages/${brokenId}`, { headers, data: { meta: { _blueworx_page_lock: false } } });
       expect(brokenOff.ok(), await brokenOff.text()).toBe(true);
-      const waiting = [classicId, emptyId, brokenId];
+      // Blocks with loose classic text between them: the lock cannot hold that text, so it must be left alone too.
+      const mixedTitle = `Lock-all mixed ${stamp}`;
+      const mixed = await page.request.post('/wp-json/wp/v2/pages', { headers, data: { title: mixedTitle, status: 'publish', content: ONE + '<p>Loose classic words.</p>' + TWO } });
+      expect(mixed.ok(), await mixed.text()).toBe(true);
+      const mixedId = (await mixed.json()).id;
+      ids.push(mixedId);
+      const mixedOff = await page.request.post(`/wp-json/wp/v2/pages/${mixedId}`, { headers, data: { meta: { _blueworx_page_lock: false } } });
+      expect(mixedOff.ok(), await mixedOff.text()).toBe(true);
+      const waiting = [classicId, emptyId, brokenId, mixedId];
       const blockIds = ids.slice(0, 3);
 
       // A client account: an editor, which is as much as any client gets.
@@ -226,11 +235,10 @@ add_action( 'init', function () {
       }
 
       // Locking.
+      lockPressed = true;
       await page.getByRole('button', { name: /^Lock \d+ pages?$/ }).click();
       await expect(page.locator('.bw-notice').first()).toContainText(/Locked \d+ pages?/);
       await expect(page.getByRole('button', { name: 'Undo these locks' })).toBeVisible();
-      // Which run this is, so cleanup undoes this one and never somebody else's.
-      runToken = await page.locator('input[name="record"]').inputValue();
       for (const id of ids) {
         const read = await page.request.get(`/wp-json/wp/v2/pages/${id}?context=edit`, { headers });
         expect((await read.json()).meta._blueworx_page_lock).toBe(!waiting.includes(id));
@@ -248,7 +256,7 @@ add_action( 'init', function () {
         expect(reworded.ok(), await reworded.text()).toBe(true);
       }
 
-      // Everything that could be is locked now, so the screen lists only the two that cannot be, still waiting.
+      // Everything that could be is locked now, so the screen lists only the ones that cannot be, still waiting.
       await page.goto(SCREEN);
       for (const title of titles) {
         await expect(page.getByText(title)).toHaveCount(0);
@@ -289,9 +297,8 @@ add_action( 'init', function () {
         expect(manual.ok(), await manual.text()).toBe(true);
       }
 
-      // Undo puts the other two back as they were. The hand change altered the record, so note it again for cleanup.
+      // Undo puts the other two back as they were.
       await page.goto(SCREEN);
-      runToken = await page.locator('input[name="record"]').inputValue();
       await page.getByRole('button', { name: 'Undo these locks' }).click();
       await expect(page.locator('.bw-notice').first()).toContainText(/back as/);
       for (const id of blockIds) {
@@ -313,11 +320,10 @@ add_action( 'init', function () {
       rmSync(probeFile, { force: true });
       if (context) await context.close();
       // If the test stopped half-way, put back what the screen locked, so the site is as it was.
-      if (runToken) {
+      if (lockPressed) {
         await page.goto(SCREEN).catch(() => {});
         const undo = page.getByRole('button', { name: 'Undo these locks' });
-        const current = (await undo.count()) ? await page.locator('input[name="record"]').inputValue() : '';
-        if (current === runToken) await undo.click().catch(() => {});
+        if (await undo.count()) await undo.click().catch(() => {});
       }
       for (const id of ids) await page.request.delete(`/wp-json/wp/v2/pages/${id}?force=true`, { headers });
       if (userId) await page.request.delete(`/wp-json/wp/v2/users/${userId}?force=true&reassign=1`, { headers });

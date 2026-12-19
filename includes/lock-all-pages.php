@@ -109,6 +109,13 @@ function blueworx_lock_all_blocker( $post_id ) {
 		return __( 'Has a classic block. Convert it to blocks first.', 'blueworx-labs-wordpress' );
 	}
 
+	// Loose text between blocks is classic content with no block around it: the lock cannot hold it.
+	foreach ( parse_blocks( $content ) as $block ) {
+		if ( empty( $block['blockName'] ) && '' !== trim( (string) $block['innerHTML'] ) ) {
+			return __( 'Has classic text between its blocks. Convert it to blocks first.', 'blueworx-labs-wordpress' );
+		}
+	}
+
 	// Ask the lock itself: a broken block comment passes has_blocks() but gives the lock nothing to hold.
 	if ( ! \Blueworx\PageLock\v1\Lock::shape( $content ) ) {
 		return __( 'Its blocks cannot be read. Rebuild it in blocks first.', 'blueworx-labs-wordpress' );
@@ -307,6 +314,18 @@ function blueworx_lock_all_claim( $value ) {
 }
 
 /**
+ * Whether a lock or undo is running now: the claim is held and was renewed in the last two minutes.
+ *
+ * @return bool
+ */
+function blueworx_lock_all_running_now() {
+	$held = (string) blueworx_lock_all_flag();
+	$when = (int) substr( $held, (int) strrpos( $held, '|' ) + 1 );
+
+	return '' !== $held && $when >= time() - 120;
+}
+
+/**
  * Takes the one place at a time that a lock or an undo may run, so two
  * administrators cannot overlap.
  *
@@ -333,12 +352,11 @@ function blueworx_lock_all_acquire() {
 		return true;
 	}
 
-	$held = (string) blueworx_lock_all_flag();
-	$when = (int) substr( $held, (int) strrpos( $held, '|' ) + 1 );
-
-	if ( '' !== $held && $when >= time() - 120 ) {
+	if ( blueworx_lock_all_running_now() ) {
 		return false;
 	}
+
+	$held = (string) blueworx_lock_all_flag();
 
 	if ( '' !== $held ) {
 		$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name = %s AND option_value = %s", $name, $held ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Removes only the exact dead claim seen above.
@@ -424,6 +442,11 @@ function blueworx_lock_all_guard( $check, $post_id, $meta_key ) {
 	blueworx_lock_all_hand_finish();
 
 	$id = (int) $post_id;
+
+	// A run is going on: it may be about to write this page, so a hand change waits, whether or not the page is in the record yet.
+	if ( blueworx_lock_all_running_now() ) {
+		return false;
+	}
 
 	if ( ! isset( blueworx_lock_all_undo_record()['pages'][ $id ] ) ) {
 		return $check;
@@ -753,7 +776,9 @@ function blueworx_lock_all_run_locked( $ids, $user_id ) {
 
 		// An administrator may have changed this page since it was listed: it is theirs, so leave it as they set it.
 		wp_cache_delete( $id, 'post_meta' );
-		if ( blueworx_lock_all_state( $id ) !== $eligible[ $id ] ) {
+		clean_post_cache( $id );
+		$now = get_post( $id );
+		if ( ! $now || ! in_array( $now->post_status, blueworx_lock_all_statuses(), true ) || '' !== blueworx_lock_all_blocker( $id ) || blueworx_lock_all_state( $id ) !== $eligible[ $id ] ) {
 			$skipped[] = $id;
 			continue;
 		}
