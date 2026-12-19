@@ -75,7 +75,7 @@ function get_post_types() {
 	return array( 'post', 'page', 'portal', 'community-post', 'community-content', 'product' );
 }
 function post_type_supports( $post_type, $feature ) {
-	return true;
+	return ! in_array( $post_type . ':' . $feature, $GLOBALS['supports'], true );
 }
 function remove_post_type_support( $post_type, $feature ) {
 	$GLOBALS['supports'][] = $post_type . ':' . $feature;
@@ -153,6 +153,19 @@ $quick_product = blueworx_disable_comments_close_on_save(
 	array( 'ID' => 45 )
 );
 check( 'but a product keeps the review setting chosen in Quick Edit, where its checkbox is shown', array( $quick_product['comment_status'], $quick_product['ping_status'] ), array( 'closed', 'closed' ) );
+// A shop with reviews switched off storewide: the product has no review field in Quick Edit.
+$GLOBALS['supports'][] = 'product:comments';
+$GLOBALS['supports'][] = 'product:trackbacks';
+$quick_price           = blueworx_disable_comments_close_on_save(
+	array(
+		'post_type'      => 'product',
+		'comment_status' => 'closed',
+		'ping_status'    => 'closed',
+	),
+	array( 'ID' => 45 )
+);
+check( 'a product whose review field is hidden gets its own setting back, so a change of price keeps its reviews', array( $quick_price['comment_status'], $quick_price['ping_status'] ), array( 'open', 'closed' ) );
+array_splice( $GLOBALS['supports'], -2 );
 $quick_space = blueworx_disable_comments_close_on_save(
 	array(
 		'post_type'      => 'portal',

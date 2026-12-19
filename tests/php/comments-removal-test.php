@@ -294,6 +294,19 @@ class Fake_Wpdb {
 		if ( ! empty( $GLOBALS['fail_delete'] ) && is_array( $q ) && 0 === strpos( $q[0], 'DELETE c, m FROM wp_comments' ) ) {
 			return false;
 		}
+		// The two plain deletes SQLite is given instead of the joined one.
+		if ( is_array( $q ) && 0 === strpos( $q[0], 'DELETE FROM wp_comments' ) ) {
+			foreach ( $q[1] as $id ) {
+				unset( $this->rows[ $id ] );
+			}
+			return 1;
+		}
+		if ( is_array( $q ) && 0 === strpos( $q[0], 'DELETE FROM wp_commentmeta' ) ) {
+			foreach ( $q[1] as $id ) {
+				unset( $this->meta[ $id ] );
+			}
+			return 1;
+		}
 		if ( is_array( $q ) && 0 === strpos( $q[0], 'DELETE c, m FROM wp_comments' ) ) {
 			// One statement takes the comments and their meta together.
 			foreach ( $q[1] as $id ) {
@@ -929,7 +942,7 @@ $answer                 = blueworx_comments_removal_run();
 unset( $GLOBALS['fail_commit'] );
 check( 'a commit that fails stops it', stopped_with( $answer ), 'not_deleted' );
 check( 'and the comments and their meta are back', array( array_keys( $wpdb->rows ), isset( $wpdb->meta[32] ) ), array( array( 31, 32, 33 ), true ) );
-check( 'the comments were not taken out of the cache as if they were gone', $GLOBALS['cleaned'], array() );
+check( 'the comments are taken out of the cache all the same, as the reply may have been lost after the commit held', $GLOBALS['cleaned'], array( 31, 32, 33 ) );
 
 // The commit goes through, and the connection is found replaced just after.
 fresh_removal( $wpdb );
@@ -948,6 +961,26 @@ $wpdb->log = array();
 blueworx_comments_removal_run();
 $marks = array_values( array_filter( $wpdb->log, static fn( $q ) => 'COMMIT' === $q || 'CLEAN' === $q ) );
 check( 'the comments leave the cache after the commit, never before', $marks, array( 'COMMIT', 'CLEAN' ) );
+
+echo "\nOn SQLite the comment and its meta go in two statements, in the transaction\n";
+fresh_removal( $wpdb );
+$GLOBALS['filters']['blueworx_comments_removal_is_sqlite'] = static function () {
+	return true;
+};
+$GLOBALS['engines']                                        = array( 'MyISAM', 'MyISAM' ); // Nothing to say on SQLite: the engine is not asked.
+$wpdb->log = array();
+$answer    = blueworx_comments_removal_run();
+unset( $GLOBALS['filters']['blueworx_comments_removal_is_sqlite'], $GLOBALS['engines'] );
+$sql = array_map(
+	static function ( $q ) {
+		return is_array( $q ) ? $q[0] : $q;
+	},
+	$wpdb->log
+);
+check( 'it finishes', array( stopped_with( $answer ), $wpdb->rows ), array( 'ok', array() ) );
+check( 'with no joined delete, which some SQLite drivers cannot do', (bool) array_filter( $sql, static fn( $q ) => 0 === strpos( $q, 'DELETE c, m' ) ), false );
+check( 'a plain delete of the comments and of their meta, between the begin and the commit', array_values( array_filter( $sql, static fn( $q ) => 'START TRANSACTION' === $q || 'COMMIT' === $q || 0 === strpos( $q, 'DELETE FROM' ) ) ), array( 'START TRANSACTION', 'DELETE FROM wp_comments WHERE comment_ID IN (%d,%d,%d)', 'DELETE FROM wp_commentmeta WHERE comment_id IN (%d,%d,%d)', 'COMMIT' ) );
+check( 'a database that only has an SQLite file left over is not taken for SQLite', blueworx_comments_removal_is_sqlite(), false );
 
 echo "\nA connection that was replaced part way deletes nothing\n";
 fresh_removal( $wpdb );

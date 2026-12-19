@@ -253,11 +253,39 @@ function blueworx_comments_removal_delete( $ids ) {
 	$ids   = array_values( array_map( 'intval', $ids ) );
 	$marks = implode( ',', array_fill( 0, count( $ids ), '%d' ) );
 
-	if ( false === $wpdb->query( $wpdb->prepare( "DELETE c, m FROM {$wpdb->comments} c LEFT JOIN {$wpdb->commentmeta} m ON m.comment_id = c.comment_ID WHERE c.comment_ID IN ({$marks})", $ids ) ) ) {
+	if ( blueworx_comments_removal_is_sqlite() ) {
+		// SQLite is in the same process, so a statement is never run again on a new connection,
+		// and some versions of its WordPress driver cannot do the joined delete. Two statements
+		// in the transaction are all or nothing there.
+		$failed = false === $wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->comments} WHERE comment_ID IN ({$marks})", $ids ) ) || false === $wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->commentmeta} WHERE comment_id IN ({$marks})", $ids ) );
+	} else {
+		$failed = false === $wpdb->query( $wpdb->prepare( "DELETE c, m FROM {$wpdb->comments} c LEFT JOIN {$wpdb->commentmeta} m ON m.comment_id = c.comment_ID WHERE c.comment_ID IN ({$marks})", $ids ) );
+	}
+
+	if ( $failed ) {
 		return new WP_Error( 'not_deleted', __( 'The saved comments could not be removed from the database yet.', 'blueworx-labs-wordpress' ) );
 	}
 
 	return true;
+}
+
+/**
+ * Whether the database WordPress is running on is SQLite.
+ *
+ * Judged by the database object in use, not by a file the SQLite plugin may
+ * have left behind: a site can fall back to MySQL with that file still there.
+ *
+ * @return bool
+ */
+function blueworx_comments_removal_is_sqlite() {
+	global $wpdb;
+
+	/**
+	 * Filters whether the database is SQLite.
+	 *
+	 * @param bool $is_sqlite Whether it is.
+	 */
+	return (bool) apply_filters( 'blueworx_comments_removal_is_sqlite', $wpdb instanceof WP_SQLite_DB );
 }
 
 /**
@@ -274,7 +302,7 @@ function blueworx_comments_removal_delete( $ids ) {
 function blueworx_comments_removal_tables_safe() {
 	global $wpdb;
 
-	if ( defined( 'SQLITE_DB_DROPIN_VERSION' ) ) {
+	if ( blueworx_comments_removal_is_sqlite() ) {
 		return true;
 	}
 
@@ -1051,6 +1079,8 @@ function blueworx_comments_removal_delete_batch( $rows ) {
 	}
 
 	if ( false === $wpdb->query( 'COMMIT' ) ) {
+		// A commit whose reply was lost may have gone through: the comments leave the cache either way.
+		clean_comment_cache( $delete );
 		$wpdb->query( 'ROLLBACK' );
 		return new WP_Error( 'not_deleted', __( 'The saved comments could not be removed from the database yet.', 'blueworx-labs-wordpress' ) );
 	}
