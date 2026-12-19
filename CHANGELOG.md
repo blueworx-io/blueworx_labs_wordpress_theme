@@ -8,6 +8,16 @@ Versions 1.x were the BlueWorx Labs | WordPress Enhancements plugin. Their
 history is in the plugin's own repository,
 [blueworx-io/blueworx_labs_wordpress](https://github.com/blueworx-io/blueworx_labs_wordpress/blob/main/CHANGELOG.md).
 
+## [2.58.0] - 2026-12-19
+
+### Added
+- On a locked page, the top of the Block tab now tells a client in one line what they can change and where.
+
+## [2.55.0] - 2026-12-19
+
+### Changed
+- The Page tab in the page editor is tidier for clients. They keep the title, featured image, excerpt and publish settings (status and date); the template, discussion, author, slug and page order (including the Order action in the page menu) are hidden. A Client Admin gets the same tidy tab as a client; only BlueWorx staff and Administrators see everything.
+
 ## [2.52.0] - 2026-12-17
 
 ### Changed
