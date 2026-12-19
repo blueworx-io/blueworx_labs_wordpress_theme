@@ -227,10 +227,10 @@ function blueworx_page_tab_enqueue() {
 		'blueworx-editor-page-tab',
 		'blueworxPageTab',
 		array(
-			'panels' => blueworx_page_tab_hidden_panels(),
+			'panels'     => blueworx_page_tab_hidden_panels(),
 			'rows'       => blueworx_page_tab_hidden_row_labels(),
-				'rowClasses' => blueworx_page_tab_hidden_row_classes(),
-			'items'  => blueworx_page_tab_hidden_menu_items(),
+			'rowClasses' => blueworx_page_tab_hidden_row_classes(),
+			'items'      => blueworx_page_tab_hidden_menu_items(),
 			'arg'        => blueworx_page_tab_request_arg(),
 		)
 	);
