@@ -161,8 +161,7 @@ class Fake_Wpdb {
 		$this->last_error = '';
 		if ( is_string( $q ) && false !== strpos( $q, 'CONNECTION_ID' ) ) {
 			$GLOBALS['connection_calls'] = ( isset( $GLOBALS['connection_calls'] ) ? $GLOBALS['connection_calls'] : 0 ) + 1;
-			// A check sets this to show a connection that was replaced after that many looks.
-			return ( isset( $GLOBALS['reconnect_after'] ) && $GLOBALS['connection_calls'] > $GLOBALS['reconnect_after'] ) ? '8' : '7';
+			return empty( $GLOBALS['connection_unknown'] ) ? $this->connection() : null;
 		}
 		if ( ! empty( $GLOBALS['fail_count'] ) && false === strpos( $q[0], 'SELECT option_value' ) ) {
 			$this->last_error = 'Lost connection';
@@ -176,6 +175,16 @@ class Fake_Wpdb {
 			return array_key_exists( $q[1][0], $GLOBALS['options'] ) ? maybe_serialize( $GLOBALS['options'][ $q[1][0] ] ) : null;
 		}
 		return count( $this->in_scope( 0 ) );
+	}
+	/**
+	 * The connection now in use.
+	 *
+	 * A check sets reconnect_after to show one that was replaced after that many looks.
+	 *
+	 * @return string
+	 */
+	private function connection() {
+		return ( isset( $GLOBALS['reconnect_after'] ) && $GLOBALS['connection_calls'] > $GLOBALS['reconnect_after'] ) ? '8' : '7';
 	}
 	public function get_results( $q, $output = OBJECT ) {
 		$this->last_error = '';
@@ -308,8 +317,13 @@ class Fake_Wpdb {
 			return 1;
 		}
 		if ( is_array( $q ) && 0 === strpos( $q[0], 'DELETE c, m FROM wp_comments' ) ) {
+			$ids = $q[1];
+			// The last value is the connection the statement may run on: on any other it matches nothing.
+			if ( false !== strpos( $q[0], 'AND CONNECTION_ID() = %d' ) && (int) array_pop( $ids ) !== (int) $this->connection() ) {
+				return 0;
+			}
 			// One statement takes the comments and their meta together.
-			foreach ( $q[1] as $id ) {
+			foreach ( $ids as $id ) {
 				unset( $this->rows[ $id ], $this->meta[ $id ] );
 			}
 			// A statement that did its work and then failed, as one cut off by a lost connection does.
@@ -845,7 +859,7 @@ $sql = array_map(
 	},
 	$wpdb->log
 );
-check( 'it is begun, then the comments are deleted, then it is made final', array_values( array_filter( $sql, static fn( $q ) => in_array( $q, array( 'START TRANSACTION', 'COMMIT', 'ROLLBACK' ), true ) || 0 === strpos( $q, 'DELETE c, m FROM wp_comments' ) ) ), array( 'START TRANSACTION', 'DELETE c, m FROM wp_comments c LEFT JOIN wp_commentmeta m ON m.comment_id = c.comment_ID WHERE c.comment_ID IN (%d,%d,%d)', 'COMMIT' ) );
+check( 'it is begun, then the comments are deleted, then it is made final', array_values( array_filter( $sql, static fn( $q ) => in_array( $q, array( 'START TRANSACTION', 'COMMIT', 'ROLLBACK' ), true ) || 0 === strpos( $q, 'DELETE c, m FROM wp_comments' ) ) ), array( 'START TRANSACTION', 'DELETE c, m FROM wp_comments c LEFT JOIN wp_commentmeta m ON m.comment_id = c.comment_ID WHERE c.comment_ID IN (%d,%d,%d) AND CONNECTION_ID() = %d', 'COMMIT' ) );
 fresh_removal( $wpdb );
 $wpdb->log              = array();
 $GLOBALS['fail_delete'] = true;
@@ -981,6 +995,37 @@ check( 'it finishes', array( stopped_with( $answer ), $wpdb->rows ), array( 'ok'
 check( 'with no joined delete, which some SQLite drivers cannot do', (bool) array_filter( $sql, static fn( $q ) => 0 === strpos( $q, 'DELETE c, m' ) ), false );
 check( 'a plain delete of the comments and of their meta, between the begin and the commit', array_values( array_filter( $sql, static fn( $q ) => 'START TRANSACTION' === $q || 'COMMIT' === $q || 0 === strpos( $q, 'DELETE FROM' ) ) ), array( 'START TRANSACTION', 'DELETE FROM wp_comments WHERE comment_ID IN (%d,%d,%d)', 'DELETE FROM wp_commentmeta WHERE comment_id IN (%d,%d,%d)', 'COMMIT' ) );
 check( 'a database that only has an SQLite file left over is not taken for SQLite', blueworx_comments_removal_is_sqlite(), false );
+
+echo "\nA delete WordPress runs again on a new connection deletes nothing\n";
+fresh_removal( $wpdb );
+$all                  = array( $wpdb->rows, $wpdb->meta );
+$GLOBALS['on_delete'] = static function () {
+	// The connection drops as the delete is sent. The locks and the transaction go with it.
+	$GLOBALS['reconnect_after'] = 0;
+	$GLOBALS['wpdb']->snapshot  = null;
+};
+$answer               = blueworx_comments_removal_run();
+check( 'it stops', stopped_with( $answer ), 'not_deleted' );
+check( 'every comment and its meta are still there', array( $wpdb->rows, $wpdb->meta ), $all );
+unset( $GLOBALS['on_delete'], $GLOBALS['reconnect_after'] );
+$answer = blueworx_comments_removal_run();
+check( 'the next visit finishes', array( stopped_with( $answer ), $wpdb->rows ), array( 'ok', array() ) );
+
+echo "\nA database that does not say which connection this is deletes nothing\n";
+fresh_removal( $wpdb );
+$all                           = $wpdb->rows;
+$GLOBALS['connection_unknown'] = true;
+$answer                        = blueworx_comments_removal_run();
+check( 'it stops, with every comment there', array( stopped_with( $answer ), $wpdb->rows ), array( 'not_deleted', $all ) );
+unset( $GLOBALS['connection_unknown'] );
+
+echo "\nA commit that fails is taken back before the cache is cleared\n";
+fresh_removal( $wpdb );
+$wpdb->log              = array();
+$GLOBALS['fail_commit'] = true;
+blueworx_comments_removal_run();
+unset( $GLOBALS['fail_commit'] );
+check( 'rolled back, then cleared', array_values( array_filter( $wpdb->log, static fn( $q ) => in_array( $q, array( 'COMMIT', 'ROLLBACK', 'CLEAN' ), true ) ) ), array( 'COMMIT', 'ROLLBACK', 'CLEAN' ) );
 
 echo "\nA connection that was replaced part way deletes nothing\n";
 fresh_removal( $wpdb );

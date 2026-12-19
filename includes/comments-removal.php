@@ -241,13 +241,16 @@ function blueworx_comments_removal_store( $record ) {
  * One statement does both. WordPress can run a statement again on a new
  * connection when the first one drops, outside the transaction, and two
  * statements could then be split: the meta gone for good and the comments back.
- * One statement runs whole or not at all, however often it is run. The comment
- * cache is cleared by the caller, once the delete is final.
+ * One statement runs whole or not at all, however often it is run. It also names
+ * the connection that locked and checked the comments, so run again on a new one,
+ * where the locks are gone, it matches nothing. The comment cache is cleared by
+ * the caller, once the delete is final.
  *
- * @param int[] $ids Comment ids.
+ * @param int[]  $ids        Comment ids.
+ * @param string $connection The connection the comments were checked on; not used on SQLite.
  * @return true|WP_Error True when the delete ran.
  */
-function blueworx_comments_removal_delete( $ids ) {
+function blueworx_comments_removal_delete( $ids, $connection ) {
 	global $wpdb;
 
 	$ids   = array_values( array_map( 'intval', $ids ) );
@@ -259,7 +262,7 @@ function blueworx_comments_removal_delete( $ids ) {
 		// in the transaction are all or nothing there.
 		$failed = false === $wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->comments} WHERE comment_ID IN ({$marks})", $ids ) ) || false === $wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->commentmeta} WHERE comment_id IN ({$marks})", $ids ) );
 	} else {
-		$failed = false === $wpdb->query( $wpdb->prepare( "DELETE c, m FROM {$wpdb->comments} c LEFT JOIN {$wpdb->commentmeta} m ON m.comment_id = c.comment_ID WHERE c.comment_ID IN ({$marks})", $ids ) );
+		$failed = false === $wpdb->query( $wpdb->prepare( "DELETE c, m FROM {$wpdb->comments} c LEFT JOIN {$wpdb->commentmeta} m ON m.comment_id = c.comment_ID WHERE c.comment_ID IN ({$marks}) AND CONNECTION_ID() = %d", array_merge( $ids, array( (int) $connection ) ) ) );
 	}
 
 	if ( $failed ) {
@@ -1026,12 +1029,19 @@ function blueworx_comments_removal_delete_batch( $rows ) {
 	$marks = implode( ',', array_fill( 0, count( $ids ), '%d' ) );
 	$fail  = new WP_Error( 'not_read', __( 'The comments could not be read from the database.', 'blueworx-labs-wordpress' ) );
 
+	// Asked before the transaction begins, so one replaced at any point after this is noticed.
+	$connection = blueworx_comments_removal_connection();
+
+	// Without it a replaced connection would go unseen. SQLite has no connection to lose.
+	if ( '' === $connection && ! blueworx_comments_removal_is_sqlite() ) {
+		return new WP_Error( 'not_deleted', __( 'The saved comments could not be removed from the database yet.', 'blueworx-labs-wordpress' ) );
+	}
+
 	if ( false === $wpdb->query( 'START TRANSACTION' ) ) {
 		return new WP_Error( 'not_deleted', __( 'The saved comments could not be removed from the database yet.', 'blueworx-labs-wordpress' ) );
 	}
 
-	$connection = blueworx_comments_removal_connection();
-	$in_scope   = blueworx_comments_removal_in_scope( $ids, true );
+	$in_scope = blueworx_comments_removal_in_scope( $ids, true );
 
 	// Locks the comments' meta too, so nothing is added to a comment that is about to go.
 	$wpdb->get_col( $wpdb->prepare( "SELECT meta_id FROM {$wpdb->commentmeta} WHERE comment_id IN ({$marks}) FOR UPDATE", $ids ) );
@@ -1070,7 +1080,7 @@ function blueworx_comments_removal_delete_batch( $rows ) {
 	}
 
 	if ( $delete ) {
-		$deleted = blueworx_comments_removal_delete( $delete );
+		$deleted = blueworx_comments_removal_delete( $delete, $connection );
 
 		if ( is_wp_error( $deleted ) ) {
 			$wpdb->query( 'ROLLBACK' );
@@ -1079,9 +1089,10 @@ function blueworx_comments_removal_delete_batch( $rows ) {
 	}
 
 	if ( false === $wpdb->query( 'COMMIT' ) ) {
+		// Taken back first, so nothing the cache clearing sets off can read, and keep, a list with the delete half done.
+		$wpdb->query( 'ROLLBACK' );
 		// A commit whose reply was lost may have gone through: the comments leave the cache either way.
 		clean_comment_cache( $delete );
-		$wpdb->query( 'ROLLBACK' );
 		return new WP_Error( 'not_deleted', __( 'The saved comments could not be removed from the database yet.', 'blueworx-labs-wordpress' ) );
 	}
 
