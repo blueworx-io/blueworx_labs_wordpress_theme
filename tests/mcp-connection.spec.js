@@ -200,16 +200,18 @@ test.describe('Connect Claude', () => {
       // BlueWorx's development rules reach the client at connection, and in full as a resource.
       const RULES_URI = 'blueworx://rules/development';
       expect(init.body.result.capabilities.resources).toBeTruthy();
-      expect(init.body.result.instructions).toContain('BlueWorx development rules');
-      expect(init.body.result.instructions).toContain('Page building order');
+      expect(init.body.result.instructions).toMatch(/^BlueWorx development rules/);
       expect(init.body.result.instructions).toContain('SureForms');
+      expect(init.body.result.instructions).toContain(RULES_URI);
+      expect(init.body.result.instructions).toContain('Tools for reading and editing');
       const listed = await rpc(request, token, 'resources/list');
       expect(listed.body.result.resources.map((resource) => resource.uri)).toContain(RULES_URI);
       const rules = await rpc(request, token, 'resources/read', { uri: RULES_URI });
       expect(rules.body.result.contents[0].mimeType).toBe('text/markdown');
       expect(rules.body.result.contents[0].text).toContain('Pages are locked');
       expect(rules.body.result.contents[0].text).toContain('Site CSS rules');
-      expect(rules.body.result.contents[0].text).toBe(init.body.result.instructions.split('\n\nTools for reading')[0]);
+      expect(rules.body.result.contents[0].text).toContain('Use only the plugins on this site');
+      expect(rules.body.result.contents[0].text).not.toContain('{{');
       const missing = await rpc(request, token, 'resources/read', { uri: 'blueworx://rules/nothing' });
       expect(missing.body.error.code).toBe(-32002);
 

@@ -28,20 +28,86 @@ function blueworx_mcp_rules_uri() {
 }
 
 /**
+ * Where the rules file is. A filter lets a test point it elsewhere.
+ *
+ * @return string Path.
+ */
+function blueworx_mcp_rules_file() {
+	return (string) apply_filters( 'blueworx_mcp_rules_file', __DIR__ . '/rules.md' );
+}
+
+/**
+ * Describes the plugins this site approves, for the rules.
+ *
+ * Taken from the same list the Plugin check screen uses, so the rules follow it
+ * (including a site's own filters) rather than a copy that goes stale.
+ *
+ * @return string Plain words.
+ */
+function blueworx_mcp_rules_approved_plugins() {
+	$fallback = 'the plugins on the Plugin check screen of this site (BlueWorx\'s own plugins and the plugins BlueWorx has approved)';
+
+	if ( ! function_exists( 'blueworx_plugin_check_list' ) ) {
+		return $fallback;
+	}
+
+	$list = blueworx_plugin_check_list();
+
+	if ( empty( $list['plugins'] ) || ! is_array( $list['plugins'] ) ) {
+		return $fallback;
+	}
+
+	$names = array();
+
+	foreach ( $list['plugins'] as $slug => $entry ) {
+		$names[] = is_array( $entry ) && ! empty( $entry['name'] ) ? (string) $entry['name'] : (string) $slug;
+	}
+
+	$text = implode( ', ', $names );
+
+	foreach ( isset( $list['rules']['prefixes'] ) ? (array) $list['rules']['prefixes'] : array() as $prefix ) {
+		$text .= ', and any plugin whose folder name starts with "' . $prefix . '"';
+	}
+
+	return $text;
+}
+
+/**
  * Reads the rules from the theme.
  *
  * @return string The rules, as Markdown. Never empty: if the file cannot be read,
  *                a short notice says the rules could not be loaded.
  */
 function blueworx_mcp_rules_text() {
-	$file  = __DIR__ . '/rules.md';
+	$file  = blueworx_mcp_rules_file();
 	$rules = is_readable( $file ) ? file_get_contents( $file ) : false; // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- A file inside the theme.
 
 	if ( ! is_string( $rules ) || '' === trim( $rules ) ) {
 		return 'BlueWorx development rules could not be loaded from this site. Do not build or change pages until an administrator has checked the BlueWorx Enhance theme.';
 	}
 
-	return trim( str_replace( "\r\n", "\n", $rules ) );
+	$rules = trim( str_replace( "\r\n", "\n", $rules ) );
+
+	return str_replace( '{{APPROVED_PLUGINS}}', blueworx_mcp_rules_approved_plugins(), $rules );
+}
+
+/**
+ * The short version of the rules, for the server's instructions.
+ *
+ * Some clients shorten long instructions, so the short version goes first and
+ * the tool guidance follows it; the whole rules are in the resource.
+ *
+ * @return string The "In short" part of the rules, with a pointer to the rest.
+ */
+function blueworx_mcp_rules_summary() {
+	$rules = blueworx_mcp_rules_text();
+
+	if ( 1 !== preg_match( '/^## In short\n(.*?)(?=^## )/ms', $rules, $found ) ) {
+		// No summary to be found: send the whole of it rather than nothing.
+		return $rules;
+	}
+
+	return 'BlueWorx development rules, which apply to everyone who connects to this site:' . "\n" . trim( $found[1] ) . "\n" . 'Read the full rules (page building order, page lock, approved plugins, forms, site CSS) in the resource ' . blueworx_mcp_rules_uri() . ' before building or changing pages.';
 }
 
 /**

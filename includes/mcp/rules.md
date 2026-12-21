@@ -2,6 +2,15 @@
 
 These are BlueWorx's rules for building and editing a site. They apply to anyone who connects an AI client to this site, however it was connected. They are taken from BlueWorx's Foundation rules and arrive with each release of the BlueWorx Enhance theme, so read them again when the theme updates. If a request would break a rule, do not do it: say which rule stops it and suggest what to do instead.
 
+## In short
+
+- Build in this order and stop at the first step that can do it: standard WordPress blocks, Spectra Blocks, Spectra Pro, site CSS, and only last a new generic theme block. No page builders.
+- Every page is locked: you can change words, images, links and list items, but never add, move, remove or restyle a section. Do not try to get round the lock.
+- Use only approved plugins. Never install, switch on or delete a plugin or theme.
+- Every form is a SureForms form.
+- Site CSS goes in Additional CSS, uses the theme's named styles only (no typed-in values, no !important), and every class carries the site's prefix.
+- New content is a draft until you are asked to publish it.
+
 ## 1. Page building order
 
 Work down this list for every part of a design. Stop at the first step that can do it.
@@ -27,7 +36,7 @@ Every page is locked by the shared page lock. Build the page first, then it stay
 
 ## 3. Approved plugins only
 
-Use only the plugins on BlueWorx's approved list: SureCart, SureCookie, SureRank, Breeze, LatePoint, Clubhouse V2, SureForms, Object Cache Pro, Spectra Blocks and Spectra Blocks Pro, and BlueWorx's own plugins (names starting "blueworx-"). Never install, switch on, switch off or delete a plugin or theme. If a job seems to need a plugin that is not on the list, stop and ask for it to be approved first.
+Use only the plugins on this site's approved list: {{APPROVED_PLUGINS}}. Never install, switch on, switch off or delete a plugin or theme. If a job seems to need a plugin that is not on the list, stop and ask for it to be approved first.
 
 ## 4. Forms use SureForms
 

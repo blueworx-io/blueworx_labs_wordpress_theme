@@ -72,6 +72,25 @@ function blueworx_sections() {
 	return array( 'hero-home' => array() );
 }
 
+/**
+ * The site's approved list, as the Plugin check screen builds it.
+ *
+ * @param bool $force Unused here.
+ * @return array
+ */
+function blueworx_plugin_check_list( $force = false ) {
+	return array(
+		'plugins' => $GLOBALS['approved'],
+		'rules'   => array( 'prefixes' => array( 'blueworx-' ) ),
+		'fetched' => 1,
+	);
+}
+
+$GLOBALS['approved'] = array(
+	'sureforms' => array( 'name' => 'SureForms' ),
+	'surerank'  => array( 'name' => 'SureRank' ),
+);
+
 define( 'BLUEWORX_LABS_VERSION', '9.9.9' );
 
 require dirname( __DIR__, 2 ) . '/includes/mcp/rules.php';
@@ -87,9 +106,17 @@ foreach ( array( 'Page building order', 'Pages are locked', 'Approved plugins on
 	check( "the rules cover: $heading", false !== strpos( $rules, $heading ), true );
 }
 check( 'the order starts with standard blocks and ends with a new theme block', 1 === preg_match( '/1\. Standard WordPress blocks.*5\. A new block in the BlueWorx theme/s', $rules ), true );
+check( 'the approved plugins come from the site own list', false !== strpos( $rules, 'SureForms, SureRank, and any plugin whose folder name starts with "blueworx-"' ), true );
+check( 'and are not left as a placeholder', false === strpos( $rules, '{{' ), true );
+$GLOBALS['approved'] = array( 'surecart' => array( 'name' => 'SureCart' ) );
+check( 'a change to the list shows in the rules at once', false !== strpos( blueworx_mcp_rules_text(), 'approved list: SureCart, and any' ), true );
+$GLOBALS['approved'] = array(
+	'sureforms' => array( 'name' => 'SureForms' ),
+	'surerank'  => array( 'name' => 'SureRank' ),
+);
 check( 'the rules ban !important in site CSS', false !== strpos( $rules, '!important' ), true );
 
-$init = blueworx_mcp_handle_message(
+$init         = blueworx_mcp_handle_message(
 	array(
 		'jsonrpc' => '2.0',
 		'id'      => 1,
@@ -98,8 +125,12 @@ $init = blueworx_mcp_handle_message(
 	),
 	array()
 );
-check( 'the server instructions open with the rules', 0 === strpos( $init['result']['instructions'], $rules ), true );
-check( 'and still describe the tools', false !== strpos( $init['result']['instructions'], 'Tools for reading and editing' ), true );
+$summary      = blueworx_mcp_rules_summary();
+$instructions = $init['result']['instructions'];
+check( 'the server instructions open with the short rules', 0 === strpos( $instructions, $summary ), true );
+check( 'which name every rule area and point to the full rules', 1 === preg_match( '/order.*locked.*approved plugins.*SureForms.*CSS.*' . preg_quote( $uri, '/' ) . '/s', $summary ), true );
+check( 'the short rules fit where a client cuts instructions short', strlen( $summary ) < 1800, true );
+check( 'and the tool guidance follows them', strpos( $instructions, 'Tools for reading and editing' ) > strlen( $summary ), true );
 check( 'the server says it offers resources', isset( $init['result']['capabilities']['resources'] ), true );
 
 $list = blueworx_mcp_handle_message(
@@ -134,6 +165,14 @@ $unknown = blueworx_mcp_handle_message(
 	array()
 );
 check( 'any other address is not found', $unknown['error']['code'], -32002 );
+
+// A rules file that cannot be read says so, rather than going out empty.
+$GLOBALS['filters']['blueworx_mcp_rules_file'] = function () {
+	return __DIR__ . '/no-such-rules.md';
+};
+check( 'a missing rules file says the rules could not be loaded', 0 === strpos( blueworx_mcp_rules_text(), 'BlueWorx development rules could not be loaded' ), true );
+check( 'and the instructions still carry that notice', 0 === strpos( blueworx_mcp_rules_summary(), 'BlueWorx development rules could not be loaded' ), true );
+unset( $GLOBALS['filters']['blueworx_mcp_rules_file'] );
 
 $tools = blueworx_mcp_tool_definitions();
 foreach ( array( 'create_content', 'update_content', 'trash_content', 'insert_section', 'site_request' ) as $name ) {

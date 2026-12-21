@@ -11,7 +11,7 @@ history is in the plugin's own repository,
 ## [2.60.0] - 2026-12-21
 
 ### Added
-- Anyone who connects an AI client to a site through the Connect Claude (MCP) connection is now given BlueWorx's development rules: the page building order, the page lock, approved plugins, forms use SureForms and the site CSS rules. They arrive in the server's instructions when the client connects, and can be read in full as the MCP resource `blueworx://rules/development`. The rules are kept in one file in the theme, `includes/mcp/rules.md`, so they update with each release. The tools that create, change or bin content, add sections or call site routes point to them.
+- Anyone who connects an AI client to a site through the Connect Claude (MCP) connection is now given BlueWorx's development rules: the page building order, the page lock, approved plugins, forms use SureForms and the site CSS rules. A short version comes first in the server's instructions when the client connects (ahead of the tool guidance, so a client that shortens long instructions keeps both), and the rules can be read in full as the MCP resource `blueworx://rules/development`. The rules are kept in one file in the theme, `includes/mcp/rules.md`, so they update with each release; the list of approved plugins in them is the site's own live list. The tools that create, change or bin content, add sections or call site routes point to them.
 
 ## [2.59.0] - 2026-12-21
 
