@@ -590,13 +590,14 @@ function blueworx_mcp_prune_clients( $clients ) {
  * Counts a registration against the caller's address, and says whether it
  * is within the limit.
  *
- * REMOTE_ADDR only: a forwarded-for header is whatever the caller wrote, so
- * counting by it would let anyone pick a fresh address for every request.
+ * By blueworx_throttle_address(): a forwarded-for header is whatever the caller
+ * wrote, so it is believed only from a proxy the site trusts. Anything else
+ * would let anyone pick a fresh address for every request.
  *
  * @return bool True when this registration may go ahead.
  */
 function blueworx_mcp_registration_allowed() {
-	$ip    = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '';
+	$ip    = blueworx_throttle_address();
 	$key   = 'blueworx_mcp_reg_' . md5( $ip );
 	$count = (int) get_transient( $key );
 

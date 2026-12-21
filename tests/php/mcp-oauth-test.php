@@ -165,6 +165,15 @@ $GLOBALS['sites']             = array(
 	1 => array( 'path_no_slash' => '' ),
 );
 
+/**
+ * The address the server saw, as the real helper falls back to.
+ *
+ * @return string
+ */
+function blueworx_throttle_address() {
+	return isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '';
+}
+
 require __DIR__ . '/../../includes/mcp/oauth.php';
 
 echo "Which addresses are claimed\n";
