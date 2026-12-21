@@ -31,24 +31,81 @@ function blueworx_page_editor_hint_text() {
 }
 
 /**
+ * Whether the shared page lock is there to ask.
+ *
+ * @return bool
+ */
+function blueworx_page_editor_hint_has_lock() {
+	return class_exists( '\Blueworx\PageLock\v1\Lock' );
+}
+
+/**
  * Whether the hint script is loaded for this page.
  *
  * Asks the shared page lock itself, so the two stay in step: a post type the
  * lock covers, locked, for someone who cannot manage the lock. Whether the page
- * has its sections yet, and whether it is still locked, is read live in the
- * editor (assets/js/page-editor-hint.js), so a new page and a page unlocked
- * while it is open both stay free of the hint.
+ * has its sections yet, and whether it is still locked, can change while the
+ * editor is open, so assets/js/page-editor-hint.js asks the server again (see
+ * blueworx_page_editor_hint_has_layout()).
  *
  * @param WP_Post|null $post The page being edited.
  * @return bool
  */
 function blueworx_page_editor_hint_applies( $post ) {
-	if ( ! $post || ! class_exists( '\Blueworx\PageLock\v1\Lock' ) ) {
+	if ( ! $post || ! blueworx_page_editor_hint_has_lock() ) {
 		return false;
 	}
 
 	return \Blueworx\PageLock\v1\Lock::applies( $post->ID );
 }
+
+/**
+ * Whether the hint should show right now: the page is locked for this person
+ * and the shared lock finds real sections on it.
+ *
+ * This is the lock's own "frozen" test, so a page with only classic text, or
+ * text that merely looks like a block comment, is not counted. It is sent to
+ * the editor when it opens and read again from the REST API as the page
+ * changes.
+ *
+ * @param WP_Post|null $post The page.
+ * @return bool
+ */
+function blueworx_page_editor_hint_has_layout( $post ) {
+	if ( ! $post || ! blueworx_page_editor_hint_has_lock() ) {
+		return false;
+	}
+
+	return (bool) \Blueworx\PageLock\v1\Lock::frozen( $post );
+}
+
+/**
+ * Adds the hint's yes or no to the REST API, for the post types the lock covers.
+ *
+ * @return void
+ */
+function blueworx_page_editor_hint_register_field() {
+	if ( ! blueworx_page_editor_hint_has_lock() ) {
+		return;
+	}
+
+	register_rest_field(
+		\Blueworx\PageLock\v1\Lock::post_types(),
+		'blueworx_page_hint',
+		array(
+			'get_callback' => static function ( $prepared ) {
+				return blueworx_page_editor_hint_has_layout( get_post( (int) $prepared['id'] ) );
+			},
+			'schema'       => array(
+				'description' => __( 'Whether the page editor shows a client the hint about picking a section.', 'blueworx-labs-wordpress' ),
+				'type'        => 'boolean',
+				'context'     => array( 'edit' ),
+				'readonly'    => true,
+			),
+		)
+	);
+}
+add_action( 'rest_api_init', 'blueworx_page_editor_hint_register_field' );
 
 /**
  * Loads the hint script in the block editor, for clients on locked pages.
@@ -72,7 +129,7 @@ function blueworx_enqueue_page_editor_hint() {
 		'blueworxPageEditorHint',
 		array(
 			'text'     => blueworx_page_editor_hint_text(),
-			'metaKey'  => \Blueworx\PageLock\v1\Lock::META,
+			'active'   => blueworx_page_editor_hint_has_layout( get_post() ),
 			'restPath' => rest_get_route_for_post( get_post() ),
 		)
 	);

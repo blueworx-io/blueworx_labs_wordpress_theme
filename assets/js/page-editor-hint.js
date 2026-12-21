@@ -2,15 +2,14 @@
  * A one-line hint at the top of the Block tab, for clients on a locked page.
  *
  * The server loads this only for people who cannot manage the lock, on a post
- * the lock covers. Whether the line shows is then worked out here, live:
- *
- * - the page must already have its sections saved. A new page is locked from
- *   the start but still lets the client add its first sections, so it shows
- *   nothing until the first layout is saved;
- * - the page must still be locked on the server. The editor only knows the
- *   lock as it was when it opened, so the server is asked again every so
- *   often and when the window is returned to, and the line goes soon after an
- *   administrator unlocks the page in another session.
+ * the lock covers. Whether the line shows is then the server's answer, asked
+ * again as things change: the shared lock says yes only when the page is
+ * locked for this person and really has sections (its own test, so classic
+ * text that merely looks like a block comment does not count). The editor only
+ * knows what was true when it opened, so the question is asked again every so
+ * often, when the window is returned to, and when the saved content changes
+ * (a new page gets its first layout). The line goes soon after an administrator
+ * unlocks the page in another session.
  *
  * The line is put straight into the Block tab, above whatever it holds, so it
  * is there before a block is picked (when the tab says "No block selected")
@@ -27,14 +26,12 @@
 
 	var config = window.blueworxPageEditorHint;
 	var CLASS = 'blueworx-block-hint';
-	var serverLocked = true;
+	var active = !! config.active;
+	var lastContent = null;
+	var asked = 0;
+	var answered = 0;
 	var hint = null;
 	var queued = false;
-
-	function layoutSaved() {
-		var editor = wp.data.select( 'core/editor' );
-		return !! editor && /<!--\s+wp:/.test( editor.getCurrentPostAttribute( 'content' ) || '' );
-	}
 
 	// The Block tab's contents: the settings of the picked block, or the line
 	// saying none is picked. Its parent is the tab's panel.
@@ -49,7 +46,7 @@
 	function sync() {
 		queued = false;
 		var tab = blockTab();
-		var wanted = serverLocked && layoutSaved();
+		var wanted = active;
 
 		if ( ! wanted || ! tab ) {
 			if ( hint && hint.parentNode ) {
@@ -77,19 +74,34 @@
 		}
 	}
 
+	// Asks the server. Answers can come back out of order, so only the newest
+	// question's answer, or a later one, is kept.
 	function refreshLock() {
 		if ( document.hidden || ! config.restPath ) {
 			return;
 		}
-		wp.apiFetch( { path: config.restPath + '?context=edit&_fields=meta' } ).then( function ( post ) {
-			if ( post && post.meta && config.metaKey in post.meta ) {
-				serverLocked = !! post.meta[ config.metaKey ];
+		var mine = ++asked;
+		wp.apiFetch( { path: config.restPath + '?context=edit&_fields=blueworx_page_hint' } ).then( function ( post ) {
+			if ( mine > answered && post && typeof post.blueworx_page_hint === 'boolean' ) {
+				answered = mine;
+				active = post.blueworx_page_hint;
 				queue();
 			}
 		}, function () {} );
 	}
 
-	wp.data.subscribe( queue );
+	// A save changes what the page holds: ask again.
+	function onChange() {
+		var editor = wp.data.select( 'core/editor' );
+		var content = editor ? editor.getCurrentPostAttribute( 'content' ) : null;
+		if ( null !== lastContent && content !== lastContent ) {
+			refreshLock();
+		}
+		lastContent = content;
+		queue();
+	}
+
+	wp.data.subscribe( onChange );
 	new window.MutationObserver( queue ).observe( document.body, { childList: true, subtree: true } );
 	window.setInterval( refreshLock, config.refreshEvery || 15000 );
 	window.addEventListener( 'focus', refreshLock );

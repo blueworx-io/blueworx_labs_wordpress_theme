@@ -88,6 +88,7 @@ test.describe('Locked pages', () => {
     let pageId = 0;
     let userId = 0;
     let freshId = 0;
+    let lookalikeId = 0;
 
     try {
       // The admin makes a page and locks it.
@@ -217,11 +218,28 @@ test.describe('Locked pages', () => {
       const freshPost = await fresh.json();
       freshId = freshPost.id;
       expect(freshPost.meta._blueworx_page_lock).toBe(true);
+      // Text that only looks like a block comment is not a section, so the page lock's own check finds none.
+      const hintFor = async (id) => (await (await client.request.get(`/wp-json/wp/v2/pages/${id}?context=edit&_fields=blueworx_page_hint`, { headers: clientHeaders })).json()).blueworx_page_hint;
+      expect(await hintFor(freshId)).toBe(false);
+      const lookalike = await client.request.post('/wp-json/wp/v2/pages', {
+        headers: clientHeaders,
+        data: { title: `Look-alike page ${stamp}`, status: 'draft', content: 'Plain words <!-- wp:Notes -->' },
+      });
+      expect(lookalike.ok(), await lookalike.text()).toBe(true);
+      lookalikeId = (await lookalike.json()).id;
+      expect(await hintFor(lookalikeId)).toBe(false);
+      expect(await hintFor(pageId)).toBe(true);
       const second = await context.newPage();
       await second.emulateMedia({ reducedMotion: 'reduce' });
       await openEditor(second, freshId);
-      await second.evaluate(() => wp.data.dispatch('core/block-editor').insertBlock(wp.blocks.createBlock(wp.data.select('core/block-editor').getInserterItems()[0].name)));
-      // Whichever section the page lock offers first: a new page may use them.
+      // A block the site's own code registers, so the page lock offers it.
+      const inserted = await second.evaluate(() => {
+        const editor = wp.data.select('core/block-editor');
+        if (!editor.canInsertBlockType('blueworx/header-actions')) return false;
+        wp.data.dispatch('core/block-editor').insertBlock(wp.blocks.createBlock('blueworx/header-actions'));
+        return true;
+      });
+      expect(inserted).toBe(true);
       await second.getByRole('tab', { name: 'Block', exact: true }).click();
       await expect(second.locator('.block-editor-block-inspector')).toBeVisible();
       await expect(second.locator('.blueworx-block-hint')).toHaveCount(0);
@@ -246,6 +264,7 @@ test.describe('Locked pages', () => {
       await context.close();
     } finally {
       if (pageId) await page.request.delete(`/wp-json/wp/v2/pages/${pageId}?force=true`, { headers });
+      if (lookalikeId) await page.request.delete(`/wp-json/wp/v2/pages/${lookalikeId}?force=true`, { headers });
       if (freshId) await page.request.delete(`/wp-json/wp/v2/pages/${freshId}?force=true`, { headers });
       if (userId) await page.request.delete(`/wp-json/wp/v2/users/${userId}?force=true&reassign=1`, { headers });
     }
