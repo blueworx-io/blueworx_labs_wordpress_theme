@@ -8,6 +8,13 @@ Versions 1.x were the BlueWorx Labs | WordPress Enhancements plugin. Their
 history is in the plugin's own repository,
 [blueworx-io/blueworx_labs_wordpress](https://github.com/blueworx-io/blueworx_labs_wordpress/blob/main/CHANGELOG.md).
 
+## [2.52.0] - 2026-12-21
+
+### Added
+- Private and thank-you pages are kept out of Google on every site, with nothing to set up page by page. SureCart's checkout, cart, customer account and order confirmation pages, any page below the account page, and a page called "saved-items" now carry a "noindex" tag and are left out of the sitemap. They are found from SureCart's own page settings, so a page the site moves to a new address is still covered.
+- A "Google" panel in the editor's sidebar for any page or post: "Show in Google", "Hide from Google" or "Thank-you page (hidden from Google)". A hidden page stays open to visitors. On a store page the panel says it is always hidden.
+- It works with SureRank: the tag goes through SureRank's own robots tag, so there is still only one, a page SureRank already marks noindex stays as it is, and the pages are removed from SureRank's sitemap. SureRank is asked to rebuild its sitemap when the store's pages change. A site without SureRank gets the same tag and sitemap treatment from WordPress itself. The manual noindex settings made in SureRank for the thank-you, order confirmation and welcome pages on Padlx can now be cleared.
+
 ## [2.51.0] - 2026-12-17
 
 ### Added
