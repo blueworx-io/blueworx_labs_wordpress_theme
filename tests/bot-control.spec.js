@@ -254,7 +254,9 @@ test.describe('Bot control', () => {
       // The pages the store is set up with (the stand-in puts them on /sample-page/ and
       // /checkout-fixture/), not the usual /cart/ and /checkout/ that it never made.
       expect(text).toContain('Disallow: /sample-page/');
-      expect(text).toContain('Disallow: /checkout-fixture/');
+      // The stand-in's checkout is also SureCart's checkout on this site, which the theme hides
+      // from Google with a noindex tag, so it is left open: a crawler shut out would never read it.
+      expect(text).not.toContain('Disallow: /checkout-fixture/');
       expect(text).not.toContain('Disallow: /cart/');
       expect(text).not.toContain('Disallow: /checkout/');
       expect(text).toContain('Disallow: /*?*orderby=');

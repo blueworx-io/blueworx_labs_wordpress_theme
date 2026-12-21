@@ -281,6 +281,12 @@ foreach ( array( 'options-general.php', 'options-reading.php', 'options-discussi
 $GLOBALS['current_user'] = $client;
 check( 'the Custom HTML block is taken away', in_array( 'core/html', blueworx_client_admin_allowed_blocks( array( 'core/paragraph', 'core/html' ) ), true ), false );
 check( 'the others stay', blueworx_client_admin_allowed_blocks( array( 'core/paragraph', 'core/html' ) ), array( 'core/paragraph' ) );
+// On pages and posts the editor guard handles Custom HTML (it lets an existing block be pasted back).
+function blueworx_editor_clients_apply( $context ) {
+	return ! empty( $context->post->post_type );
+}
+check( 'on a page the list is left for the editor guard', blueworx_client_admin_allowed_blocks( array( 'core/paragraph', 'core/html' ), (object) array( 'post' => (object) array( 'post_type' => 'page' ) ) ), array( 'core/paragraph', 'core/html' ) );
+check( 'in a synced pattern the block is still taken away', blueworx_client_admin_allowed_blocks( array( 'core/paragraph', 'core/html' ), (object) array( 'post' => null ) ), array( 'core/paragraph' ) );
 check( 'the code view is closed', blueworx_client_admin_editor_settings( array( 'codeEditingEnabled' => true ) )['codeEditingEnabled'], false );
 $GLOBALS['current_user'] = $boss;
 check( 'an administrator keeps the Custom HTML block', blueworx_client_admin_allowed_blocks( array( 'core/html' ) ), array( 'core/html' ) );

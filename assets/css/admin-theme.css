@@ -2468,8 +2468,10 @@ body.bw-fullbleed .bw-page > div.error {
 		height: auto;
 	}
 
+	/* No display here: WordPress hides the top row of controls on a phone
+	   (.tablenav.top .actions), and setting display would bring it back. Where
+	   the row is shown, the rule above already makes it a flex row. */
 	.wp-admin .tablenav .actions {
-		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
 		gap: var(--bw-space-3);

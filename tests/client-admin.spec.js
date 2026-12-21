@@ -35,6 +35,15 @@ const REDIRECT = 'https://mcp-client.invalid/callback';
 const PARAGRAPH = (text) => `<!-- wp:paragraph --><p>${text}</p><!-- /wp:paragraph -->`;
 const CONTENT = PARAGRAPH('First words.') + PARAGRAPH('Second words.');
 
+// A page with the things WordPress cleans out of a Client Admin's save: a highlight, a drawing, a map,
+// a script and a Spectra block's own CSS. Only the words given change.
+const ATTRS = (attrs) => JSON.stringify(attrs).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026').replace(/\\"/g, '\\u0022');
+const HIGHLIGHT = '<mark style="background-color:rgba(0, 0, 0, 0);color:#ff0000" class="has-inline-color">red</mark>';
+const DESIGNED = (words, spectraWords = 'Spectra words') =>
+  PARAGRAPH(`${words} ${HIGHLIGHT}`) +
+  `<!-- wp:spectra/content ${ATTRS({ text: `${spectraWords} ${HIGHLIGHT}`, spectraCustomCSS: 'a > b{color:red}' })} /-->` +
+  '<!-- wp:html --><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24"><path d="M1 1h2" fill="currentColor"/></svg><iframe src="https://example.test/map?a=1&b=2"></iframe><script>var bwTest = 1;</script><!-- /wp:html -->';
+
 const b64url = (buf) => buf.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
 function fixture(script, ...args) {
@@ -448,7 +457,7 @@ test.describe('Client Admin', () => {
     const editor = await client.page.evaluate(() => {
       const data = wp.data.select('core/block-editor');
       return {
-        html: data.canInsertBlockType('core/html'),
+        html: data.getInserterItems().some((item) => item.name === 'core/html'),
         paragraph: data.canInsertBlockType('core/paragraph'),
         code: data.getSettings().codeEditingEnabled,
       };
@@ -578,6 +587,61 @@ test.describe('Client Admin', () => {
     expect((await state.json()).meta._blueworx_page_lock).toBe(true);
   });
 
+  test('changing words on a locked page saves them, and leaves the design and code an Administrator built', async () => {
+    const created = await admin.page.request.post('/wp-json/wp/v2/pages', {
+      headers: admin.headers,
+      data: { title: `Designed for client ${stamp}`, status: 'publish', content: DESIGNED('First words.'), meta: { _blueworx_page_lock: true } },
+    });
+    expect(created.ok(), await created.text()).toBe(true);
+    const id = (await created.json()).id;
+    pages.push(id);
+    const stored = async () => {
+      const response = await admin.page.request.get(`/wp-json/wp/v2/pages/${id}?context=edit`, { headers: admin.headers });
+      return (await response.json()).content.raw;
+    };
+    const save = (content) => client.page.request.post(`/wp-json/wp/v2/pages/${id}`, { headers: client.headers, data: { content } });
+    expect(await stored()).toBe(DESIGNED('First words.'));
+
+    const reworded = await save(DESIGNED('New words.', 'New Spectra words'));
+    expect(reworded.ok(), await reworded.text()).toBe(true);
+    expect(await stored()).toBe(DESIGNED('New words.', 'New Spectra words'));
+
+    // A formula from the editor's Math button leaves the rest as it was.
+    const formula = await save(DESIGNED('Sum <math><mi>x</mi><mo>+</mo><mn>1</mn></math>', 'New Spectra words'));
+    expect(formula.ok(), await formula.text()).toBe(true);
+    expect((await stored()).split('<!-- /wp:paragraph -->')[1]).toBe(DESIGNED('', 'New Spectra words').split('<!-- /wp:paragraph -->')[1]);
+
+    // Code of their own is still taken out, or the save is refused.
+    await save(DESIGNED('Evil <script>bwEvil()</script><b onclick="bwEvil()">x</b>', 'New Spectra words'));
+    expect(await stored()).not.toMatch(/<script>bwEvil|onclick/);
+    expect(await stored()).toContain('<script>var bwTest = 1;</script>');
+  });
+
+  test('changing words in the editor on a locked page keeps a highlight as built', async () => {
+    const highlighted = (words) => PARAGRAPH(`${words} ${HIGHLIGHT}`) + PARAGRAPH('Plain words.');
+    const created = await admin.page.request.post('/wp-json/wp/v2/pages', {
+      headers: admin.headers,
+      data: { title: `Highlight for client ${stamp}`, status: 'publish', content: highlighted('Kept'), meta: { _blueworx_page_lock: true } },
+    });
+    expect(created.ok(), await created.text()).toBe(true);
+    const id = (await created.json()).id;
+    pages.push(id);
+
+    await openEditor(client.page, id);
+    const plain = client.page.frameLocator('iframe[name="editor-canvas"]').getByText('Plain words.');
+    await plain.click();
+    await client.page.keyboard.press('End');
+    await client.page.keyboard.type(' And more.');
+    const saved = client.page.waitForResponse((response) => response.url().includes(`/wp/v2/pages/${id}`) && response.request().method() === 'POST');
+    await client.page.keyboard.press('ControlOrMeta+S');
+    expect((await saved).status()).toBe(200);
+
+    const response = await admin.page.request.get(`/wp-json/wp/v2/pages/${id}?context=edit`, { headers: admin.headers });
+    const raw = (await response.json()).content.raw;
+    expect(raw).toContain('Plain words. And more.');
+    expect(raw).toContain(HIGHLIGHT);
+  });
+
   test('the shop, forms, SEO and popup rights follow the Administrator, and nothing else does', async () => {
     test.skip(!isHarness, 'Needs the fixture on the same machine as the site.');
 
@@ -667,6 +731,18 @@ test.describe('Client Admin', () => {
         const blocked = await callTool(request, token, 'update_content', { type: 'page', id: lockedId, content: CONTENT + PARAGRAPH('A third block.') });
         expect(blocked.isError).toBe(true);
         expect(blocked.content[0].text).toContain('locked');
+
+        // Claude's change of words is saved, and the design round them stays as built.
+        const designed = await admin.page.request.post('/wp-json/wp/v2/pages', {
+          headers: admin.headers,
+          data: { title: `Designed for Claude ${stamp}`, status: 'publish', content: DESIGNED('First words.'), meta: { _blueworx_page_lock: true } },
+        });
+        const designedId = (await designed.json()).id;
+        pages.push(designedId);
+        const reworded = await callTool(request, token, 'update_content', { type: 'page', id: designedId, content: DESIGNED('Words from Claude.') });
+        expect(reworded.isError, JSON.stringify(reworded)).not.toBe(true);
+        const designedNow = await admin.page.request.get(`/wp-json/wp/v2/pages/${designedId}?context=edit`, { headers: admin.headers });
+        expect((await designedNow.json()).content.raw).toBe(DESIGNED('Words from Claude.'));
 
         // Deleting is for Administrators: the bin tool, a DELETE route, and a delete ability.
         const binned = await callTool(request, token, 'trash_content', { type: 'page', id: addedId });

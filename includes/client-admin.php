@@ -762,9 +762,14 @@ add_action( 'admin_menu', 'blueworx_client_admin_trim_menu', 999 );
  * @return bool|string[]
  */
 function blueworx_client_admin_allowed_blocks( $allowed, $context = null ) {
-	unset( $context );
-
 	if ( ! blueworx_user_is_client_admin() ) {
+		return $allowed;
+	}
+
+	// On pages and posts the editor guard (includes/editor-clients.php) keeps new
+	// Custom HTML out and lets an existing block be cut and pasted back, which a
+	// list without the block would refuse. Everywhere else the block is taken out.
+	if ( function_exists( 'blueworx_editor_clients_apply' ) && blueworx_editor_clients_apply( $context ) ) {
 		return $allowed;
 	}
 

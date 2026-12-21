@@ -132,6 +132,31 @@ test.describe('the screens fit on a phone', () => {
     }
   });
 
+  test('the top row of list controls stays hidden on a phone, as WordPress has it', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await login(page);
+
+    for (const url of ['/wp-admin/users.php', '/wp-admin/edit.php?post_type=page']) {
+      await page.goto(url);
+
+      const display = await page.evaluate(() => ({
+        top: [...document.querySelectorAll('.tablenav.top .actions')].map(
+          (el) => getComputedStyle(el).display
+        ),
+        bottom: [...document.querySelectorAll('.tablenav.bottom .actions')].map(
+          (el) => getComputedStyle(el).display
+        ),
+      }));
+
+      // Core hides the top row on a phone; the wrapping rules must not bring it back.
+      expect(display.top.length, `${url} has a top row`).toBeGreaterThan(0);
+      expect(display.top.every((d) => d === 'none'), `${url} top row: ${display.top}`).toBe(true);
+      expect(display.bottom.every((d) => d !== 'none'), `${url} bottom row: ${display.bottom}`).toBe(true);
+    }
+  });
+
   test('a shut menu drawer casts no shadow and cannot be tabbed into', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await login(page);
