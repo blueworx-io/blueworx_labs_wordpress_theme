@@ -34,7 +34,7 @@ one of those.
 | Cannot | How |
 |---|---|
 | Plugins and themes: install, switch on, update, delete, edit files | Capabilities never given and forced off (`blueworx_client_admin_denied_caps`), and the screens closed. |
-| Code view, Custom HTML block, unfiltered HTML | `codeEditingEnabled` off, `core/html` removed, `unfiltered_html` off. |
+| Code view, Custom HTML block, unfiltered HTML | `codeEditingEnabled` off, `core/html` removed, `unfiltered_html` off. On pages and posts the block is left in the allowed list (so one already there can be cut and pasted back) but hidden from the inserter, and Custom HTML already there shows read-only (`includes/editor-clients.php`, which asks for staff, not `manage_options`). |
 | Spectra global settings, Design System and other theme settings | Staff-only screens. Spectra's settings screen is closed; its settings are not guarded further. |
 | Support access, Plugin check | Staff-only screens. |
 | Tools, permalinks, Writing, Media and Privacy settings | Screens closed (`blueworx_client_admin_denied_screens`). |

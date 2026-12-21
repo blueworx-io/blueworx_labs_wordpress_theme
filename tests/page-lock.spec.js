@@ -87,6 +87,7 @@ test.describe('Locked pages', () => {
     const stamp = Date.now();
     let pageId = 0;
     let userId = 0;
+    let freshId = 0;
 
     try {
       // The admin makes a page and locks it.
@@ -195,6 +196,31 @@ test.describe('Locked pages', () => {
       await expect(hint).toBeVisible();
       await expect(hint).toContainText('Pick a section in the list on the left');
 
+      // The hint reads the lock live: if the page stops being locked in the
+      // open editor, the line goes. (Saving that change is the client's to
+      // refuse; this only shows the line follows the editor, not the page load.)
+      await client.evaluate(() => wp.data.dispatch('core/editor').editPost({ meta: { _blueworx_page_lock: false } }));
+      await expect(hint).toHaveCount(0);
+      await client.evaluate(() => wp.data.dispatch('core/editor').editPost({ meta: { _blueworx_page_lock: true } }));
+      await expect(hint).toBeVisible();
+
+      // A new page is locked from the start but has no sections yet, so the
+      // client is still adding them: no hint about picking one from the list.
+      const fresh = await client.request.post('/wp-json/wp/v2/pages', {
+        headers: clientHeaders,
+        data: { title: `New client page ${stamp}`, status: 'draft' },
+      });
+      expect(fresh.ok(), await fresh.text()).toBe(true);
+      const freshPost = await fresh.json();
+      freshId = freshPost.id;
+      expect(freshPost.meta._blueworx_page_lock).toBe(true);
+      await openEditor(client, freshId);
+      await client.evaluate(() => wp.data.dispatch('core/block-editor').insertBlock(wp.blocks.createBlock(wp.data.select('core/block-editor').getInserterItems()[0].name)));
+      // Whichever section the page lock offers first: a new page may use them.
+      await client.getByRole('tab', { name: 'Block', exact: true }).click();
+      await expect(client.locator('.block-editor-block-inspector')).toBeVisible();
+      await expect(client.locator('.blueworx-block-hint')).toHaveCount(0);
+
       // The admin unlocks, and the client's block goes in.
       const unlocked = await page.request.post(`/wp-json/wp/v2/pages/${pageId}`, {
         headers,
@@ -211,6 +237,7 @@ test.describe('Locked pages', () => {
       await context.close();
     } finally {
       if (pageId) await page.request.delete(`/wp-json/wp/v2/pages/${pageId}?force=true`, { headers });
+      if (freshId) await page.request.delete(`/wp-json/wp/v2/pages/${freshId}?force=true`, { headers });
       if (userId) await page.request.delete(`/wp-json/wp/v2/users/${userId}?force=true&reassign=1`, { headers });
     }
   });

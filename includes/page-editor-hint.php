@@ -6,7 +6,8 @@
  * word of help they hunt for the buttons that are not there. This puts one
  * plain line at the top of the Block tab: what they can change, and where to
  * pick the part to change. It is only for people who cannot manage the lock,
- * on a page that is locked; administrators and unlocked pages see nothing new.
+ * on a locked page once it has its sections; administrators, new pages and
+ * unlocked pages see nothing new.
  * assets/js/page-editor-hint.js draws it.
  *
  * It lives in the theme, not in the shared page lock's own folder: that folder
@@ -30,24 +31,23 @@ function blueworx_page_editor_hint_text() {
 }
 
 /**
- * Whether the current person should see the hint on this page.
+ * Whether the hint script is loaded for this page.
  *
- * Same test the page lock uses: a locked page, and a person who is not allowed
- * to manage the lock.
+ * Asks the shared page lock itself, so the two stay in step: a post type the
+ * lock covers, locked, for someone who cannot manage the lock. Whether the page
+ * has its sections yet, and whether it is still locked, is read live in the
+ * editor (assets/js/page-editor-hint.js), so a new page and a page unlocked
+ * while it is open both stay free of the hint.
  *
  * @param WP_Post|null $post The page being edited.
  * @return bool
  */
 function blueworx_page_editor_hint_applies( $post ) {
-	if ( ! $post || 'page' !== $post->post_type ) {
+	if ( ! $post || ! class_exists( '\Blueworx\PageLock\v1\Lock' ) ) {
 		return false;
 	}
 
-	if ( current_user_can( apply_filters( 'blueworx_page_lock_capability', 'manage_options' ) ) ) {
-		return false;
-	}
-
-	return (bool) get_post_meta( $post->ID, '_blueworx_page_lock', true );
+	return \Blueworx\PageLock\v1\Lock::applies( $post->ID );
 }
 
 /**
@@ -70,7 +70,10 @@ function blueworx_enqueue_page_editor_hint() {
 	wp_localize_script(
 		'blueworx-page-editor-hint',
 		'blueworxPageEditorHint',
-		array( 'text' => blueworx_page_editor_hint_text() )
+		array(
+			'text'    => blueworx_page_editor_hint_text(),
+			'metaKey' => \Blueworx\PageLock\v1\Lock::META,
+		)
 	);
 }
 add_action( 'enqueue_block_editor_assets', 'blueworx_enqueue_page_editor_hint' );

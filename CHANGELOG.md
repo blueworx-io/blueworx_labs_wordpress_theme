@@ -8,10 +8,20 @@ Versions 1.x were the BlueWorx Labs | WordPress Enhancements plugin. Their
 history is in the plugin's own repository,
 [blueworx-io/blueworx_labs_wordpress](https://github.com/blueworx-io/blueworx_labs_wordpress/blob/main/CHANGELOG.md).
 
-## [2.54.0] - 2026-12-21
+## [2.56.0] - 2026-12-21
 
 ### Added
-- A one-line hint at the top of the Block tab for clients editing a locked page: pick a section in the list on the left, then change its words, pictures and links. Administrators and unlocked pages see nothing new.
+- A one-line hint at the top of the Block tab for clients editing a locked page that already has its sections: pick a section in the list on the left, then change its words, pictures and links. Administrators, new pages and unlocked pages see nothing new, and the hint goes away if the page is unlocked while it is open.
+
+## [2.55.0] - 2026-12-21
+
+### Changed
+- The Page tab in the page editor is tidier for clients. They keep the title, featured image, excerpt and publish settings (status and date); the template, discussion, author, slug and page order (including the Order action in the page menu) are hidden. A Client Admin gets the same tidy tab as a client; only BlueWorx staff and Administrators see everything.
+
+## [2.54.0] - 2026-12-21
+
+### Changed
+- Client logins no longer get the code editor or the Custom HTML block in the page and post editor, on every page and post, blog posts included. A Custom HTML block already on a page stays and shows as it looks (with a plain note where it holds blocks the site draws itself); clients cannot add, copy or change one, but can still move or delete it. Administrators keep both. A Client Admin is covered too, because the rule goes by BlueWorx staff rather than by "can manage options".
 
 ## [2.53.0] - 2026-12-19
 

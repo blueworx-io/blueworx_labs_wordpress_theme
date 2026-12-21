@@ -448,7 +448,7 @@ test.describe('Client Admin', () => {
     const editor = await client.page.evaluate(() => {
       const data = wp.data.select('core/block-editor');
       return {
-        html: data.canInsertBlockType('core/html'),
+        html: data.getInserterItems().some((item) => item.name === 'core/html'),
         paragraph: data.canInsertBlockType('core/paragraph'),
         code: data.getSettings().codeEditingEnabled,
       };
