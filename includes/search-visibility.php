@@ -34,6 +34,12 @@ if ( ! defined( 'ABSPATH' ) ) {
 const BLUEWORX_SEARCH_VISIBILITY_META = '_blueworx_search_visibility';
 
 /**
+ * Which set of rules the sitemap was last built under. Raised when what is left out changes, so a
+ * site that already has a sitemap is told to rebuild it once even when its store pages are the same.
+ */
+const BLUEWORX_SEARCH_RULES_VERSION = '2';
+
+/**
  * The choices a page can be marked with, besides the default of being shown.
  *
  * @return string[]
@@ -125,11 +131,17 @@ function blueworx_search_system_pages() {
 		}
 	}
 
-	foreach ( blueworx_search_system_slugs() as $slug ) {
-		$page = get_page_by_path( $slug );
+	// The saved items address is only a fallback, for a site where SureCart's own setting
+	// names no page that exists. When it does, a page that merely has that address is not it.
+	$saved = (int) get_option( 'surecart_saved_items_page_id', 0 );
 
-		if ( $page && isset( $page->ID ) && ! isset( $pages[ (int) $page->ID ] ) ) {
-			$pages[ (int) $page->ID ] = __( 'the saved items page', 'blueworx-labs-wordpress' );
+	if ( $saved <= 0 || ! get_post_type( $saved ) ) {
+		foreach ( blueworx_search_system_slugs() as $slug ) {
+			$page = get_page_by_path( $slug );
+
+			if ( $page && isset( $page->ID ) && ! isset( $pages[ (int) $page->ID ] ) ) {
+				$pages[ (int) $page->ID ] = __( 'the saved items page', 'blueworx-labs-wordpress' );
+			}
 		}
 	}
 
@@ -145,8 +157,9 @@ function blueworx_search_system_pages() {
 function blueworx_search_descendants( $parents ) {
 	$found = array();
 
-	// Until no new page turns up. The count only stops a loop of pages that point at each other.
-	for ( $round = 0; $round < 100 && $parents; $round++ ) {
+	// Until no new page turns up. A page already found is never looked at again, so a loop
+	// of pages that point at each other ends too.
+	while ( $parents ) {
 		$children = get_posts(
 			array(
 				'post_type'        => 'page',
@@ -356,7 +369,7 @@ add_filter( 'wp_sitemaps_posts_query_args', 'blueworx_search_core_sitemap', 20 )
  */
 function blueworx_search_refresh_sitemap() {
 	$ids       = array_keys( blueworx_search_system_pages() );
-	$signature = md5( implode( ',', $ids ) );
+	$signature = md5( BLUEWORX_SEARCH_RULES_VERSION . ':' . implode( ',', $ids ) );
 
 	if ( get_option( 'blueworx_search_hidden_signature', '' ) === $signature ) {
 		return;
@@ -378,19 +391,35 @@ function blueworx_search_refresh_sitemap() {
 				return;
 			}
 		} else {
-			$pages = get_posts(
-				array(
-					'post_type'   => 'page',
-					'post_status' => 'publish',
-					'fields'      => 'ids',
-					'numberposts' => 1,
-				)
-			);
-			$page  = $ids ? (int) reset( $ids ) : ( $pages ? (int) reset( $pages ) : 0 );
+			// Any page that exists will do: SureRank rebuilds the whole kind. A setting that
+			// still names a page that was deleted must not be the one picked.
+			$page = 0;
 
-			if ( $page > 0 && method_exists( 'SureRank\Inc\Sitemap\Invalidator', 'get_instance' ) && method_exists( 'SureRank\Inc\Sitemap\Invalidator', 'queue_post' ) ) {
-				\SureRank\Inc\Sitemap\Invalidator::get_instance()->queue_post( $page );
+			foreach ( $ids as $id ) {
+				if ( 'page' === get_post_type( $id ) ) {
+					$page = (int) $id;
+					break;
+				}
 			}
+
+			if ( $page <= 0 ) {
+				$pages = get_posts(
+					array(
+						'post_type'   => 'page',
+						'post_status' => 'publish',
+						'fields'      => 'ids',
+						'numberposts' => 1,
+					)
+				);
+				$page  = $pages ? (int) reset( $pages ) : 0;
+			}
+
+			// With no page, or no way to ask, nothing is recorded, so it is tried again next time.
+			if ( $page <= 0 || ! method_exists( 'SureRank\Inc\Sitemap\Invalidator', 'get_instance' ) || ! method_exists( 'SureRank\Inc\Sitemap\Invalidator', 'queue_post' ) ) {
+				return;
+			}
+
+			\SureRank\Inc\Sitemap\Invalidator::get_instance()->queue_post( $page );
 		}
 	}
 

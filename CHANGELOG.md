@@ -11,12 +11,12 @@ history is in the plugin's own repository,
 ## [2.52.0] - 2026-12-21
 
 ### Added
-- Private and thank-you pages are kept out of Google on every site, with nothing to set up page by page. SureCart's checkout, cart, customer account and order confirmation pages, the saved items page (from SureCart's setting, or a page called "saved-items"), and any page below the account page, however deep, now carry a "noindex" tag and are left out of the sitemap. They are found from SureCart's own page settings, so a page the site moves to a new address is still covered.
+- Private and thank-you pages are kept out of Google on every site, with nothing to set up page by page. SureCart's checkout, cart, customer account and order confirmation pages, the saved items page (from SureCart's setting, or a page called "saved-items" when that setting names no page), and any page below the account page, however deep, now carry a "noindex" tag and are left out of the sitemap. They are found from SureCart's own page settings, so a page the site moves to a new address is still covered.
 - A "Google" panel in the editor's sidebar for any page or post: "Show in Google", "Hide from Google" or "Thank-you page (hidden from Google)". A hidden page stays open to visitors. On a store page the panel says it is always hidden.
 - It works with SureRank: the tag goes through SureRank's own robots tag, so there is still only one, a page SureRank already marks noindex stays as it is, and the pages are removed from SureRank's sitemap. SureRank is asked to rebuild its sitemap when the store's pages change. A site without SureRank gets the same tag and sitemap treatment from WordPress itself. The page set as the posts page under Settings > Reading is covered too. The manual noindex settings made in SureRank for the thank-you, order confirmation and welcome pages on Padlx can now be cleared.
 
 ### Changed
-- The robots.txt rules no longer keep crawlers off the SureCart checkout and account pages. A page blocked in robots.txt can never be read by Google, so its noindex tag would never be seen and a page already in search results would stay there. The WooCommerce cart, checkout and account rules and the rules for filtered shop addresses are unchanged.
+- The robots.txt rules no longer keep crawlers off the SureCart checkout and account pages. A page blocked in robots.txt can never be read by Google, so its noindex tag would never be seen and a page already in search results would stay there. A WooCommerce page that is also a SureCart page is opened up the same way. The other WooCommerce cart, checkout and account rules and the rules for filtered shop addresses are unchanged.
 
 ## [2.51.0] - 2026-12-17
 

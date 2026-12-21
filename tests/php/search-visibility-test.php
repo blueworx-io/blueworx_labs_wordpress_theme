@@ -20,6 +20,7 @@ $GLOBALS['meta']     = array();
 $GLOBALS['paths']    = array();
 $GLOBALS['parents']  = array();
 $GLOBALS['marked']   = array();
+$GLOBALS['missing']  = array();
 
 function add_action( $hook, $callback, $priority = 10, $args = 1 ) {
 	return true;
@@ -72,6 +73,10 @@ function get_post_types( $args = array() ) {
 
 function get_post_meta( $post_id, $key, $single = false ) {
 	return isset( $GLOBALS['meta'][ $post_id ] ) ? $GLOBALS['meta'][ $post_id ] : '';
+}
+
+function get_post_type( $post_id ) {
+	return in_array( $post_id, $GLOBALS['missing'], true ) ? false : 'page';
 }
 
 function get_post_ancestors( $post_id ) {
@@ -135,13 +140,29 @@ check( 'attachments cannot be marked', blueworx_search_visibility_post_types(), 
 // --- Which pages are hidden by themselves ----------------------------------------------
 
 $system = blueworx_search_system_pages();
-check( 'the store pages and saved items are found, the saved items by the SureCart setting and by its address', array_keys( $system ), array( 11, 12, 13, 14, 16, 15 ) );
+check( 'the store pages and the saved items page from the SureCart setting are found', array_keys( $system ), array( 11, 12, 13, 14, 16 ) );
+check( 'an unrelated page that has the saved items address is not hidden', isset( $system[15] ), false );
+$GLOBALS['missing'] = array( 16 );
+check( 'when the setting names a page that is gone, the address is the fallback', isset( blueworx_search_system_pages()[15] ), true );
+$GLOBALS['missing'] = array();
+$saved_option       = $GLOBALS['options']['surecart_saved_items_page_id'];
+unset( $GLOBALS['options']['surecart_saved_items_page_id'] );
+check( 'and so it is when the setting is empty', isset( blueworx_search_system_pages()[15] ), true );
+$GLOBALS['options']['surecart_saved_items_page_id'] = $saved_option;
+$deep = array( 13 );
+for ( $level = 100; $level < 260; $level++ ) {
+	$GLOBALS['parents'][ $level ] = array_merge( array( $level > 100 ? $level - 1 : 13 ), array( 13 ) );
+}
+check( 'the sub-pages are found however many levels there are', count( blueworx_search_descendants( array( 13 ) ) ), 167 );
+for ( $level = 100; $level < 260; $level++ ) {
+	unset( $GLOBALS['parents'][ $level ] );
+}
 check( 'a page below the account page is hidden too, however deep', blueworx_search_descendants( array( 13 ) ), array( 21, 22, 23, 24, 25, 26, 27 ) );
 
 $GLOBALS['marked'] = array( 30, 31 );
 $hidden            = blueworx_search_hidden_ids();
 sort( $hidden );
-check( 'the sitemap list holds the store pages, the sub-pages of the account and the marked pages, and not a page below the checkout', $hidden, array( 11, 12, 13, 14, 15, 16, 21, 22, 23, 24, 25, 26, 27, 30, 31 ) );
+check( 'the sitemap list holds the store pages, the sub-pages of the account and the marked pages, and not a page below the checkout', $hidden, array( 11, 12, 13, 14, 16, 21, 22, 23, 24, 25, 26, 27, 30, 31 ) );
 
 $GLOBALS['options'] = array();
 $GLOBALS['paths']   = array();

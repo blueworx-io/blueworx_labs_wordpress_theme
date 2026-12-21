@@ -1153,6 +1153,13 @@ function blueworx_crawler_rules() {
 			$page_id = (int) wc_get_page_id( $key );
 			$url     = $page_id > 0 && 'publish' === get_post_status( $page_id ) ? get_permalink( $page_id ) : '';
 
+			// A page the store also shares with SureCart carries a noindex tag, and a crawler
+			// kept out by robots.txt would never read it.
+			if ( function_exists( 'blueworx_search_hidden_reason' ) && '' !== blueworx_search_hidden_reason( $page_id ) ) {
+				$has_store = true;
+				continue;
+			}
+
 			if ( is_string( $url ) && '' !== $url ) {
 				$has_store = true;
 				$out       = array_merge( $out, blueworx_crawler_rules_for_url( $url, $base ) );

@@ -50,6 +50,9 @@ function get_permalink( $id ) {
 function get_post_status( $id ) {
 	return in_array( $id, $GLOBALS['unpublish'], true ) ? 'trash' : 'publish';
 }
+function blueworx_search_hidden_reason( $id ) {
+	return ! empty( $GLOBALS['shared_page'] ) && 12 === $id ? 'This is the checkout page, so it is always hidden from Google.' : '';
+}
 function wp_unslash( $value ) {
 	return $value;
 }
@@ -766,6 +769,26 @@ $GLOBALS['permalinks'] = array( 31 => 'https://example.test/?foo=bar' );
 check( 'an unknown query adds nothing', in_array( 'Disallow: /?foo=bar$', blueworx_crawler_rules(), true ), false );
 $GLOBALS['wc_pages']   = array();
 $GLOBALS['permalinks'] = array();
+
+// A page WooCommerce and SureCart share carries noindex, so crawlers must be able to read it.
+$GLOBALS['shared_page'] = true;
+$GLOBALS['wc_pages']    = array(
+	'cart'      => 11,
+	'checkout'  => 12,
+	'myaccount' => 13,
+);
+$GLOBALS['permalinks']  = array(
+	11 => 'https://example.test/cart/',
+	12 => 'https://example.test/checkout/',
+	13 => 'https://example.test/my-account/',
+);
+$rules                  = blueworx_crawler_rules();
+check( 'a page shared with the store that hides it from Google is left open to crawlers', in_array( 'Disallow: /checkout/', $rules, true ), false );
+check( 'while the other WooCommerce pages are still kept off', in_array( 'Disallow: /cart/', $rules, true ) && in_array( 'Disallow: /my-account/', $rules, true ), true );
+check( 'and the shop filters stay', in_array( 'Disallow: /*?*orderby=', $rules, true ), true );
+$GLOBALS['shared_page'] = false;
+$GLOBALS['wc_pages']    = array();
+$GLOBALS['permalinks']  = array();
 
 // A store that keeps its pages elsewhere: the usual addresses are ordinary pages.
 $GLOBALS['wc_pages']   = array(
