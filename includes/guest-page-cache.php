@@ -15,6 +15,12 @@
  * - never for a search, a login, a preview, a form post or a page that already
  *   said "do not cache" (nocache_headers(), DONOTCACHEPAGE, its own Cache-Control).
  *
+ * A page with a SureForms form is kept too, for a signed-out visitor (cache-never.php
+ * decides, and the checks above still apply). SureForms sends WordPress's usual
+ * no-cache headers; they are replaced here by the public ones, kept for one hour at
+ * most so the form's nonce, good for twelve to twenty-four, is still valid when a kept
+ * copy is shown. Breeze, which keeps pages for a day, is told not to store it.
+ *
  * The page cache is emptied by the cache refresh (cache-refresh.php) when a
  * post, comment, menu, widget, theme or plugin changes, and this
  * only runs while that automatic refresh (cache_auto) is on. A change the
@@ -73,10 +79,17 @@ function blueworx_guest_cache_browser_ttl() {
 /**
  * The Cache-Control value a cacheable guest page is sent.
  *
+ * @param bool $form_page True for a page with a form: kept for one hour at most.
  * @return string Header value.
  */
-function blueworx_guest_cache_control_value() {
-	return sprintf( 'public, max-age=%d, s-maxage=%d', blueworx_guest_cache_browser_ttl(), blueworx_guest_cache_ttl() );
+function blueworx_guest_cache_control_value( $form_page = false ) {
+	$ttl = blueworx_guest_cache_ttl();
+
+	if ( $form_page ) {
+		$ttl = min( $ttl, HOUR_IN_SECONDS );
+	}
+
+	return sprintf( 'public, max-age=%d, s-maxage=%d', blueworx_guest_cache_browser_ttl(), $ttl );
 }
 
 /**
@@ -231,19 +244,50 @@ function blueworx_guest_cache_shows_browsing_history() {
 }
 
 /**
+ * The Cache-Control value WordPress's nocache_headers() sends.
+ *
+ * @return string Header value.
+ */
+function blueworx_guest_cache_wp_nocache_value() {
+	$headers = function_exists( 'wp_get_nocache_headers' ) ? wp_get_nocache_headers() : array();
+
+	return isset( $headers['Cache-Control'] ) ? (string) $headers['Cache-Control'] : 'no-cache, must-revalidate, max-age=0, no-store, private';
+}
+
+/**
  * Whether a header list already carries a Cache-Control line.
  *
- * @param string[] $headers Lines such as "Cache-Control: no-store", from headers_list().
+ * @param string[] $headers   Lines such as "Cache-Control: no-store", from headers_list().
+ * @param bool     $form_page True on a page with a form, where WordPress's own no-cache line does not count.
  * @return bool True when something has already said how the page may be cached.
  */
-function blueworx_guest_cache_has_cache_control( $headers ) {
+function blueworx_guest_cache_has_cache_control( $headers, $form_page = false ) {
 	foreach ( (array) $headers as $line ) {
-		if ( 0 === stripos( ltrim( (string) $line ), 'cache-control:' ) ) {
-			return true;
+		$line = ltrim( (string) $line );
+
+		if ( 0 !== stripos( $line, 'cache-control:' ) ) {
+			continue;
 		}
+
+		if ( $form_page && strtolower( trim( substr( $line, 14 ) ) ) === strtolower( blueworx_guest_cache_wp_nocache_value() ) ) {
+			continue;
+		}
+
+		return true;
 	}
 
 	return false;
+}
+
+/**
+ * Takes WordPress's no-cache headers off a page so the public one can go out.
+ *
+ * @return void
+ */
+function blueworx_guest_cache_drop_nocache_headers() {
+	foreach ( array( 'Cache-Control', 'Expires', 'Pragma' ) as $name ) {
+		header_remove( $name );
+	}
 }
 
 /**
@@ -322,8 +366,20 @@ function blueworx_guest_cache_allowed() {
  * @return string The page, unchanged.
  */
 function blueworx_guest_cache_finish( $buffer ) {
-	if ( blueworx_guest_cache_finish_wants_header( headers_sent(), headers_list(), http_response_code() ) ) {
-		header( 'Cache-Control: ' . blueworx_guest_cache_control_value() );
+	$form_page = function_exists( 'blueworx_cache_never_guest_form_page' ) && blueworx_cache_never_guest_form_page();
+
+	if ( blueworx_guest_cache_finish_wants_header( headers_sent(), headers_list(), http_response_code(), $form_page ) ) {
+		if ( $form_page ) {
+			blueworx_guest_cache_drop_nocache_headers();
+
+			// Breeze keeps a page for a day, longer than a form's nonce is safe. It reads
+			// this as its own buffer closes, after this one.
+			if ( ! defined( 'DONOTCACHEPAGE' ) ) {
+				define( 'DONOTCACHEPAGE', true ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- Standard page-cache opt-out constant.
+			}
+		}
+
+		header( 'Cache-Control: ' . blueworx_guest_cache_control_value( $form_page ) );
 	}
 
 	return $buffer;
@@ -335,10 +391,11 @@ function blueworx_guest_cache_finish( $buffer ) {
  * @param bool      $headers_sent Whether output has already started.
  * @param string[]  $headers      Header lines so far.
  * @param int|false $status       Response status; false on the command line.
+ * @param bool      $form_page    True on a page with a SureForms form, where WordPress's own no-cache line is replaced.
  * @return bool False when the page said "do not cache" or set a cookie while it was built, or has gone out already.
  */
-function blueworx_guest_cache_finish_wants_header( $headers_sent, $headers, $status ) {
-	if ( $headers_sent || ( defined( 'DONOTCACHEPAGE' ) && DONOTCACHEPAGE ) || blueworx_guest_cache_has_cache_control( $headers ) || blueworx_guest_cache_sets_cookie( $headers ) ) {
+function blueworx_guest_cache_finish_wants_header( $headers_sent, $headers, $status, $form_page = false ) {
+	if ( $headers_sent || ( defined( 'DONOTCACHEPAGE' ) && DONOTCACHEPAGE ) || blueworx_guest_cache_has_cache_control( $headers, $form_page ) || blueworx_guest_cache_sets_cookie( $headers ) ) {
 		return false;
 	}
 
@@ -355,7 +412,9 @@ function blueworx_guest_cache_finish_wants_header( $headers_sent, $headers, $sta
  * @return void
  */
 function blueworx_guest_cache_send() {
-	if ( headers_sent() || blueworx_guest_cache_has_cache_control( headers_list() ) || ! blueworx_guest_cache_allowed() ) {
+	$form_page = function_exists( 'blueworx_cache_never_guest_form_page' ) && blueworx_cache_never_guest_form_page();
+
+	if ( headers_sent() || blueworx_guest_cache_has_cache_control( headers_list(), $form_page ) || ! blueworx_guest_cache_allowed() ) {
 		return;
 	}
 

@@ -8,6 +8,11 @@ Versions 1.x were the BlueWorx Labs | WordPress Enhancements plugin. Their
 history is in the plugin's own repository,
 [blueworx-io/blueworx_labs_wordpress](https://github.com/blueworx-io/blueworx_labs_wordpress/blob/main/CHANGELOG.md).
 
+## [2.52.0] - 2026-12-21
+
+### Changed
+- A page with a SureForms form can now be kept by the server's page cache (Cloudways Varnish) for a signed-out visitor. It was sent WordPress's "no-cache, no-store, private" headers, so Varnish never kept it and every visit waited for the page to be built. It is now sent the same public header as any other page, kept for one hour at most (the form's security token lasts twelve to twenty-four hours, so a kept copy still works). Anybody signed in, a form post, the cart, checkout and account pages, and a page with a LatePoint form or a SureCart checkout or account block are still sent the no-cache headers. Breeze, which keeps pages for a day, is still told not to store a SureForms page. This needs the guest page cache and the automatic cache refresh to be on, as for every other page.
+
 ## [2.51.0] - 2026-12-17
 
 ### Added

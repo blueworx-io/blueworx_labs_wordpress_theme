@@ -44,4 +44,22 @@ check( 'SureCart form shortcode in content', blueworx_cache_never_content( 'Buy 
 check( 'plain content', blueworx_cache_never_content( '<!-- wp:paragraph --><p>Hello</p><!-- /wp:paragraph -->' ), false );
 check( 'empty content', blueworx_cache_never_content( '' ), false );
 
+echo "
+Forms a signed-out visitor's page may be kept with
+";
+check( 'a SureForms block is one', blueworx_cache_never_guest_block( 'srfm/form' ), true );
+check( 'a LatePoint shortcode is not', blueworx_cache_never_guest_shortcode( 'latepoint_book_form' ), false );
+check( 'the SureForms shortcode is one', blueworx_cache_never_guest_shortcode( 'sureforms' ), true );
+check( 'the SureCart checkout is not', blueworx_cache_never_guest_block( 'surecart/checkout-form' ), false );
+$sureforms = '<!-- wp:srfm/form {"id":12} /-->';
+check( 'a SureForms page still counts as a form page', blueworx_cache_never_content( $sureforms ), true );
+check( 'but not once the keepable forms are left out', blueworx_cache_never_content( $sureforms, true ), false );
+check( 'the SureForms shortcode is left out too', blueworx_cache_never_content( '[sureforms id="3"]', true ), false );
+check( 'a LatePoint form stays, whatever else is left out', blueworx_cache_never_content( $sureforms . '[latepoint_book_form]', true ), true );
+check( 'a SureCart checkout block stays', blueworx_cache_never_content( $sureforms . '<!-- wp:surecart/checkout-form /-->', true ), true );
+check( 'no page is a form page until one is found', blueworx_cache_never_guest_form_page(), false );
+check( 'without the guest cache loaded, no page is kept', blueworx_cache_never_guest_keepable(), false );
+blueworx_cache_never_guest_form_page( true );
+check( 'once found, it is remembered', blueworx_cache_never_guest_form_page(), true );
+
 finish();

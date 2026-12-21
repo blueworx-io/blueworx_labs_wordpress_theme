@@ -215,6 +215,23 @@ check( 'the header name is read in any case', blueworx_guest_cache_finish_wants_
 check( 'a header that only mentions cookie in its value is not a cookie', blueworx_guest_cache_finish_wants_header( false, array( 'X-Note: Set-Cookie: no' ), 200 ), true );
 check( 'one already sent is not', blueworx_guest_cache_finish_wants_header( true, array(), 200 ), false );
 check( 'one that turned into an error is not', blueworx_guest_cache_finish_wants_header( false, array(), 500 ), false );
+
+// A page with a SureForms form: WordPress's own no-cache line is replaced, any other is not.
+$wp_nocache = 'Cache-Control: no-cache, must-revalidate, max-age=0, no-store, private';
+check( 'WordPress no-cache headers stop an ordinary page', blueworx_guest_cache_finish_wants_header( false, array( $wp_nocache ), 200 ), false );
+check( 'but not a page with a SureForms form', blueworx_guest_cache_finish_wants_header( false, array( $wp_nocache ), 200, true ), true );
+check( 'the same line in another case and spacing counts as WordPress own line', blueworx_guest_cache_has_cache_control( array( 'cache-control:  No-Cache, Must-Revalidate, Max-Age=0, No-Store, Private' ), true ), false );
+check( 'another plugin no-store still stops a form page', blueworx_guest_cache_finish_wants_header( false, array( 'Cache-Control: no-store' ), 200, true ), false );
+check( 'a form page that set a cookie is not kept', blueworx_guest_cache_finish_wants_header( false, array( $wp_nocache, 'Set-Cookie: a=b' ), 200, true ), false );
+check( 'a form page that turned into an error is not kept', blueworx_guest_cache_finish_wants_header( false, array( $wp_nocache ), 404, true ), false );
+check( 'a form page is kept for an hour', blueworx_guest_cache_control_value( true ), 'public, max-age=0, s-maxage=3600' );
+$GLOBALS['filters']['blueworx_guest_cache_ttl'] = function () {
+	return 6 * 3600;
+};
+check( 'a site that lengthens the lifetime keeps an ordinary page longer', blueworx_guest_cache_control_value(), 'public, max-age=0, s-maxage=21600' );
+check( 'but a form page never beyond an hour, so its nonce is safe', blueworx_guest_cache_control_value( true ), 'public, max-age=0, s-maxage=3600' );
+unset( $GLOBALS['filters'] );
+
 define( 'DONOTCACHEPAGE', true );
 check( 'a page that said DONOTCACHEPAGE is not cacheable', decide( array() ), false );
 check( 'and a finished page that said so late gets no header', blueworx_guest_cache_finish_wants_header( false, array(), 200 ), false );
