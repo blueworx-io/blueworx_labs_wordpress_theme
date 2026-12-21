@@ -261,20 +261,39 @@ test.describe('Code view and Custom HTML', () => {
           `wp-autosave-block-editor-post-${post}`,
           JSON.stringify({ post_title: 'Backup', excerpt: '', content: '<!-- wp:paragraph --><p>Only words</p><!-- /wp:paragraph -->' })
         );
+        // The editor's offer to restore the backup, and waiting for a new one to go up.
+        const offer = () => wp.data.select('core/notices').getNotices().find((notice) => 'wpEditorAutosaveRestore' === notice.id);
+        const newOffer = async (than) => {
+          for (let tries = 0; tries < 100; tries++) {
+            const now = offer();
+            if (now && now !== than) return true;
+            await new Promise((resolve) => setTimeout(resolve, 100));
+          }
+          return false;
+        };
+        const offered = await newOffer(undefined);
         const asOpened = await restore('First');
         // A later backup takes its place in storage, but the editor still offers the first.
         wordsOnly();
         const replaced = await restore('Second');
         // Leaving for another page and coming back makes the editor look again.
+        const before = offer();
         await wp.data.resolveSelect('core').getEntityRecord('postType', 'page', away);
         editor.setEditedPost('page', away);
         await new Promise((resolve) => setTimeout(resolve, 500));
         wordsOnly();
         editor.setEditedPost('page', post);
+        const offeredAgain = await newOffer(before);
         const cameBack = await restore('Third');
-        return { asOpened, replaced, cameBack };
+        return { offered, asOpened, replaced, offeredAgain, cameBack };
       }, [id, other]);
-      expect.soft(backup, 'only the backup the editor is offering is judged').toEqual({ asOpened: false, replaced: false, cameBack: true });
+      expect.soft(backup, 'only the backup the editor is offering is judged').toEqual({
+        offered: true,
+        asOpened: false,
+        replaced: false,
+        offeredAgain: true,
+        cameBack: true,
+      });
 
       // The older version goes back in while the page still has its Custom HTML. Once
       // that is deleted and saved, the same version is refused, although the editor

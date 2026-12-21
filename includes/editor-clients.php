@@ -233,22 +233,43 @@ function blueworx_editor_clients_guard_html() {
 
 	// Whether the browser's backup of this page (kept in the session by the editor)
 	// holds Custom HTML the page may not have.
-	// The editor looks for a backup each time a page opens in it, coming back to a page
-	// included, and goes on offering that one even if a later one replaces it in the
-	// browser's storage. So the backup is read at the same moments and no others.
-	var backup = { key: null, content: null };
+	// The editor reads the backup when it puts up its offer to restore it, and the
+	// offer keeps that copy even if a later one replaces it in the browser's storage.
+	// So the backup is read the moment an offer goes up, every time one does: when a
+	// page opens, when the person comes back to it, or whenever the editor looks
+	// again. An offer still showing keeps the copy it was made with.
+	var OFFER = 'wpEditorAutosaveRestore';
+	var backup = { key: null, offer: null, content: null };
 
-	function noteBackup( post ) {
+	function backupKey( post ) {
 		// The editor keeps a new post's backup under "auto-draft", any other under its id.
 		var isNew = post.isEditedPostNew && post.isEditedPostNew();
-		var key = 'wp-autosave-block-editor-post-' + ( isNew ? 'auto-draft' : post.getCurrentPostId() );
-		if ( key === backup.key ) { return; }
-		backup = { key: key, content: null };
-		try {
-			var found = JSON.parse( window.sessionStorage.getItem( key ) );
-			if ( found && 'string' === typeof found.content ) { backup.content = found.content; }
-		} catch ( error ) {
-			return;
+		return 'wp-autosave-block-editor-post-' + ( isNew ? 'auto-draft' : post.getCurrentPostId() );
+	}
+
+	function offerShown() {
+		var notices = wp.data.select( 'core/notices' );
+		var all = notices && notices.getNotices ? notices.getNotices() : [];
+		for ( var i = 0; i < all.length; i++ ) {
+			if ( all[ i ] && OFFER === all[ i ].id ) { return all[ i ]; }
+		}
+		return null;
+	}
+
+	function noteBackup( post ) {
+		var key = post ? backupKey( post ) : null;
+		var offer = offerShown();
+		if ( offer && offer !== backup.offer && key ) {
+			backup = { key: key, offer: offer, content: null };
+			try {
+				var found = JSON.parse( window.sessionStorage.getItem( key ) );
+				if ( found && 'string' === typeof found.content ) { backup.content = found.content; }
+			} catch ( error ) {
+				return;
+			}
+		} else if ( ! offer && key !== backup.key ) {
+			// Another page and nothing on offer: no backup can be restored here.
+			backup = { key: key, offer: null, content: null };
 		}
 	}
 
@@ -373,10 +394,8 @@ function blueworx_editor_clients_guard_html() {
 		var post = currentPost();
 		if ( post ) {
 			sync( post );
-			noteBackup( post );
-		} else {
-			backup.key = null;
 		}
+		noteBackup( post );
 	} );
 }() );
 JS;
