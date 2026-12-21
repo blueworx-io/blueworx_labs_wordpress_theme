@@ -8,6 +8,12 @@ Versions 1.x were the BlueWorx Labs | WordPress Enhancements plugin. Their
 history is in the plugin's own repository,
 [blueworx-io/blueworx_labs_wordpress](https://github.com/blueworx-io/blueworx_labs_wordpress/blob/main/CHANGELOG.md).
 
+## [2.64.0] - 2026-12-21
+
+### Changed
+- Clients now hide a section with one switch: WordPress's own "Hide" in the block's options menu. A hidden section stays in the editor, where it can be shown again, but it does not show on the live page. The hide window now says so in plain words. The page lock lets it through, because hiding changes a setting, not the layout.
+- Spectra's own "Hide on Desktop / Tablet / Mobile" switches (under Responsive Conditions) now stay with BlueWorx staff on WordPress 6.9 and newer (where WordPress has its own Hide), so a client sees one way to hide a section, not two. A section staff hid on one device still shows as hidden in that device preview. Anything staff already set stays on the page, and a client saving the page does not lose it. Administrators see no change.
+
 ## [2.63.0] - 2026-12-21
 
 ### Added
@@ -16,9 +22,6 @@ history is in the plugin's own repository,
 ## [2.62.0] - 2026-12-21
 
 ### Changed
-- Clients now hide a section with one switch: WordPress's own "Hide" in the block's options menu. A hidden section stays in the editor, where it can be shown again, but it does not show on the live page. The hide window now says so in plain words. The page lock lets it through, because hiding changes a setting, not the layout.
-- Spectra's own "Hide on Desktop / Tablet / Mobile" switches (under Responsive Conditions) now stay with BlueWorx staff on WordPress 6.9 and newer (where WordPress has its own Hide), so a client sees one way to hide a section, not two. A section staff hid on one device still shows as hidden in that device preview. Anything staff already set stays on the page, and a client saving the page does not lose it. Administrators see no change.
-
 - The admin screens use the new BlueWorx admin look: the BlueWorx menu pages, Design, Plugin check and the dashboard now have the updated colours, spacing, buttons, tabs and form fields. Your settings are kept.
 - The admin works on a phone: long addresses, tables and bulk-action rows on lists (Pages, Users and the like) now fit the screen instead of running off the right edge, and the menu panel no longer leaves a grey shadow down the left side while it is shut.
 
