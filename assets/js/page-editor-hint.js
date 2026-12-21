@@ -9,7 +9,8 @@
  * knows what was true when it opened, so the question is asked again every so
  * often, when the window is returned to, and when the saved content changes
  * (a new page gets its first layout). The line goes soon after an administrator
- * unlocks the page in another session.
+ * unlocks the page in another session. It also waits until the open editor
+ * itself shows sections, so it never points at an empty list.
  *
  * The line is put straight into the Block tab, above whatever it holds, so it
  * is there before a block is picked (when the tab says "No block selected")
@@ -46,7 +47,11 @@
 	function sync() {
 		queued = false;
 		var tab = blockTab();
-		var wanted = active;
+		// The server's yes, and sections really loaded in this open editor: if an
+		// administrator adds the first sections while a client has the empty page
+		// open, the list here is still empty until the page is reloaded.
+		var blocks = wp.data.select( 'core/block-editor' );
+		var wanted = active && !! blocks && blocks.getBlockCount() > 0;
 
 		if ( ! wanted || ! tab ) {
 			if ( hint && hint.parentNode ) {

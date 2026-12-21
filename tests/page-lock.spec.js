@@ -232,14 +232,17 @@ test.describe('Locked pages', () => {
       const second = await context.newPage();
       await second.emulateMedia({ reducedMotion: 'reduce' });
       await openEditor(second, freshId);
-      // A block the site's own code registers, so the page lock offers it.
+      // A section block the page lock offers this client: the theme's own header
+      // block when the site has it, otherwise the first one on offer.
       const inserted = await second.evaluate(() => {
         const editor = wp.data.select('core/block-editor');
-        if (!editor.canInsertBlockType('blueworx/header-actions')) return false;
-        wp.data.dispatch('core/block-editor').insertBlock(wp.blocks.createBlock('blueworx/header-actions'));
-        return true;
+        const offered = editor.getInserterItems().map((item) => item.name);
+        const name = offered.includes('blueworx/header-actions') ? 'blueworx/header-actions' : offered[0];
+        if (!name) return '';
+        wp.data.dispatch('core/block-editor').insertBlock(wp.blocks.createBlock(name));
+        return name;
       });
-      expect(inserted).toBe(true);
+      expect(inserted, 'the page lock offers this client at least one section block').not.toBe('');
       await second.getByRole('tab', { name: 'Block', exact: true }).click();
       await expect(second.locator('.block-editor-block-inspector')).toBeVisible();
       await expect(second.locator('.blueworx-block-hint')).toHaveCount(0);
