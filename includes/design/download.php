@@ -32,26 +32,37 @@ function blueworx_design_download_folder( $site_name ) {
 }
 
 /**
- * The file on this site behind a URL in the theme or wp-content.
+ * The file on this site behind a URL in the theme, wp-content or the uploads folder.
  *
- * Only ever a file inside those two folders, so a crafted URL cannot reach
- * anything else on the server.
+ * Only ever a file inside those folders, so a crafted URL cannot reach
+ * anything else on the server. The uploads folder is asked for separately
+ * because it can sit outside wp-content, and http and https are treated as the
+ * same address, since the site and its admin do not always agree on which.
  *
  * @param string $url A URL.
  * @return string The absolute path, or an empty string.
  */
 function blueworx_design_local_path( $url ) {
-	$roots = array(
+	$roots   = array(
 		BLUEWORX_LABS_URL                => BLUEWORX_LABS_PATH,
 		trailingslashit( content_url() ) => trailingslashit( WP_CONTENT_DIR ),
 	);
+	$uploads = wp_upload_dir( null, false );
+
+	if ( is_array( $uploads ) && empty( $uploads['error'] ) && ! empty( $uploads['baseurl'] ) && ! empty( $uploads['basedir'] ) ) {
+		$roots[ trailingslashit( $uploads['baseurl'] ) ] = trailingslashit( $uploads['basedir'] );
+	}
+
+	$url = (string) preg_replace( '#^https?:#i', '', (string) $url );
 
 	foreach ( $roots as $base_url => $base_path ) {
-		if ( 0 !== strpos( (string) $url, $base_url ) ) {
+		$base_url = (string) preg_replace( '#^https?:#i', '', (string) $base_url );
+
+		if ( 0 !== strpos( $url, $base_url ) ) {
 			continue;
 		}
 
-		$relative = substr( (string) $url, strlen( $base_url ) );
+		$relative = substr( $url, strlen( $base_url ) );
 
 		if ( false !== strpos( $relative, '..' ) || false !== strpos( $relative, '?' ) ) {
 			return '';

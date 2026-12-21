@@ -193,6 +193,88 @@ check( 'removing what is not there does nothing', blueworx_design_font_remove( '
 check( 'a path cannot be removed', blueworx_design_font_remove( 'aero-matics', '../../x.woff2' ), false );
 check( 'a removed font is no longer chosen', blueworx_design_sanitize( array( 'body_font' => 'upload-rubik' ) )['body_font'], 'inter' );
 
+// --- A family with only italic files cannot be chosen. ---
+blueworx_design_font_add( 'Slanted', 400, true, font_upload( 'wOF2' ), 's.woff2' );
+check( 'an italic-only family is not on offer', isset( blueworx_design_fonts()['upload-slanted'] ), false );
+check( 'an italic-only family cannot be chosen', blueworx_design_sanitize( array( 'body_font' => 'upload-slanted' ) )['body_font'], 'inter' );
+check( 'but it is still listed so it can be removed', isset( blueworx_design_uploaded_fonts_list()['slanted'] ), true );
+blueworx_design_font_add( 'Slanted', 400, false, font_upload( 'wOF2' ), 's2.woff2' );
+check( 'with an upright file it can be chosen', blueworx_design_sanitize( array( 'body_font' => 'upload-slanted' ) )['body_font'], 'upload-slanted' );
+$slanted = blueworx_design_uploaded_fonts_list()['slanted']['files'];
+foreach ( $slanted as $file ) {
+	if ( ! $file['italic'] ) {
+		blueworx_design_font_remove( 'slanted', $file['file'] );
+	}
+}
+check( 'removing the upright files takes it off offer again', isset( blueworx_design_fonts()['upload-slanted'] ), false );
+check( 'and a choice that used it falls back', blueworx_design_sanitize( array( 'body_font' => 'upload-slanted' ) )['body_font'], 'inter' );
+foreach ( blueworx_design_uploaded_fonts_list()['slanted']['files'] as $file ) {
+	blueworx_design_font_remove( 'slanted', $file['file'] );
+}
+
+// --- The limit on files. ---
+$full = array();
+for ( $i = 0; $i < blueworx_design_font_max_files(); $i++ ) {
+	$full[ 'f' . $i ] = array(
+		'family' => 'F' . $i,
+		'files'  => array(
+			array(
+				'file'   => 'f' . $i . '-400.woff2',
+				'weight' => 400,
+				'italic' => false,
+			),
+		),
+	);
+}
+$before                                         = $GLOBALS['options']['blueworx_design_uploaded_fonts'];
+$GLOBALS['options']['blueworx_design_uploaded_fonts'] = $full;
+$over = blueworx_design_font_add( 'Brand New', 400, false, font_upload( 'wOF2' ), 'n.woff2' );
+check( 'at the limit a new file is refused', is_wp_error( $over ), true );
+check( 'at the limit a file for a weight already held is taken', is_wp_error( blueworx_design_font_add( 'F7', 400, false, font_upload( 'wOF2' ), 'r.woff2' ) ), false );
+check( 'replacing keeps the count', array_sum( array_map( function ( $e ) { return count( $e['files'] ); }, blueworx_design_uploaded_fonts_list() ) ), blueworx_design_font_max_files() );
+check( 'at the limit an italic of a held family is a new file and is refused', is_wp_error( blueworx_design_font_add( 'F7', 400, true, font_upload( 'wOF2' ), 'i.woff2' ) ), true );
+$GLOBALS['options']['blueworx_design_uploaded_fonts'] = $before;
+foreach ( glob( $dir . '/f7-*' ) ?: array() as $file ) {
+	unlink( $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink -- Scratch file.
+}
+
+// --- What a save of the Design screen asks of the fonts. ---
+$yes = function () {
+	return true;
+};
+$no  = function () {
+	return false;
+};
+$up  = function ( $head, $name, $code = 0 ) {
+	return array(
+		'name'     => $name,
+		'tmp_name' => font_upload( $head ),
+		'error'    => $code,
+	);
+};
+check( 'nothing asked, nothing said', blueworx_design_fonts_apply( array(), array( 'error' => UPLOAD_ERR_NO_FILE ), '', 0, false, $yes ), array() );
+check( 'no upload array, nothing said', blueworx_design_fonts_apply( array(), array(), '', 0, false, $yes ), array() );
+$res = blueworx_design_fonts_apply( array(), $up( 'wOF2', 'x.woff2' ), 'Via Save', 500, true, $yes );
+check( 'an upload is added', $res, array( 'added' => 'Via Save' ) );
+check( 'with the weight and style asked', array( blueworx_design_uploaded_fonts_list()['via-save']['files'][0]['weight'], blueworx_design_uploaded_fonts_list()['via-save']['files'][0]['italic'] ), array( 500, true ) );
+$res = blueworx_design_fonts_apply( array(), $up( 'wOF2', 'x.woff2' ), 'Other', 400, false, $no );
+check( 'a file PHP did not receive is refused', isset( $res['error'] ) && ! isset( $res['added'] ), true );
+check( 'and is not stored', isset( blueworx_design_uploaded_fonts_list()['other'] ), false );
+$res = blueworx_design_fonts_apply( array(), array( 'error' => UPLOAD_ERR_INI_SIZE ), 'Other', 400, false, $yes );
+check( 'a file too big for the server says so', false !== strpos( $res['error'], 'too big' ), true );
+$res = blueworx_design_fonts_apply( array(), array( 'error' => UPLOAD_ERR_PARTIAL, 'tmp_name' => '' ), 'Other', 400, false, $yes );
+check( 'a broken upload says to try again', false !== strpos( $res['error'], 'did not upload' ), true );
+$res = blueworx_design_fonts_apply( array(), $up( '<?ph', 'x.woff2' ), 'Other', 400, false, $yes );
+check( 'a file that is not a font gives the reason', false !== strpos( $res['error'], 'not a font' ), true );
+$file = blueworx_design_uploaded_fonts_list()['via-save']['files'][0]['file'];
+$res  = blueworx_design_fonts_apply( array( 'via-save|' . $file, 'via-save|' . $file, 'nope|x.woff2', 'bad', array( 'x' ) ), array( 'error' => UPLOAD_ERR_NO_FILE ), '', 0, false, $yes );
+check( 'a ticked file is removed, once, and junk is ignored', $res, array( 'removed' => 1 ) );
+check( 'the family went with its last file', isset( blueworx_design_uploaded_fonts_list()['via-save'] ), false );
+$res = blueworx_design_fonts_apply( array(), $up( 'wOF2', 'y.woff2' ), 'Both', 400, false, $yes );
+$file = blueworx_design_uploaded_fonts_list()['both']['files'][0]['file'];
+$res  = blueworx_design_fonts_apply( array( 'both|' . $file ), $up( 'wOF2', 'z.woff2' ), 'Both', 700, false, $yes );
+check( 'removing and adding in one save says both', $res, array( 'removed' => 1, 'added' => 'Both' ) );
+
 // Tidy the scratch folder.
 foreach ( glob( $dir . '/*' ) ?: array() as $file ) {
 	unlink( $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink -- Scratch file.

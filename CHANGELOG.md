@@ -8,7 +8,7 @@ Versions 1.x were the BlueWorx Labs | WordPress Enhancements plugin. Their
 history is in the plugin's own repository,
 [blueworx-io/blueworx_labs_wordpress](https://github.com/blueworx-io/blueworx_labs_wordpress/blob/main/CHANGELOG.md).
 
-## [2.62.0] - 2026-12-21
+## [2.63.0] - 2026-12-21
 
 ### Added
 - A site can upload its own fonts on the Design screen (Your own fonts): .woff2, .woff, .ttf or .otf files, one for each weight, with an italic option. They are kept on that site in the uploads folder, never in the theme (some client fonts are licensed and the theme's code is public), and are removed there too. An uploaded font can be chosen for headings, body text, labels and the new intro text, shows on every page before cookies are accepted, in the block editor and in the design download, and nothing is requested from Google.
@@ -17,6 +17,12 @@ history is in the plugin's own repository,
 
 ### Changed
 - The Design screen's form takes file uploads, so a font file is stored when the screen is saved. A font that is removed while chosen puts that choice back to its default.
+
+## [2.62.0] - 2026-12-21
+
+### Changed
+- The admin screens use the new BlueWorx admin look: the BlueWorx menu pages, Design, Plugin check and the dashboard now have the updated colours, spacing, buttons, tabs and form fields. Your settings are kept.
+- The admin works on a phone: long addresses, tables and bulk-action rows on lists (Pages, Users and the like) now fit the screen instead of running off the right edge, and the menu panel no longer leaves a grey shadow down the left side while it is shut.
 
 ## [2.61.0] - 2026-12-21
 

@@ -157,58 +157,15 @@ add_action( 'admin_post_blueworx_save_design', 'blueworx_design_handle_save' );
  * @return array Notices for the screen: 'added' (family), 'removed' (count) and 'error' (text). Empty when nothing was asked.
  */
 function blueworx_design_handle_fonts() {
-	$notice = array();
-
 	// phpcs:disable WordPress.Security.NonceVerification.Missing -- Checked in blueworx_design_check_request().
-	$remove = isset( $_POST['blueworx_font_remove'] ) && is_array( $_POST['blueworx_font_remove'] ) ? wp_unslash( $_POST['blueworx_font_remove'] ) : array(); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Each is matched against the stored list below, never used as sent.
-	$count  = 0;
-
-	foreach ( $remove as $pair ) {
-		$pair = is_string( $pair ) ? explode( '|', $pair, 2 ) : array();
-
-		if ( 2 === count( $pair ) && blueworx_design_font_remove( $pair[0], $pair[1] ) ) {
-			++$count;
-		}
-	}
-
-	if ( $count ) {
-		$notice['removed'] = $count;
-	}
-
-	$upload = isset( $_FILES['blueworx_font_file'] ) && is_array( $_FILES['blueworx_font_file'] ) ? $_FILES['blueworx_font_file'] : array(); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Its parts are checked one by one below.
-	$code   = isset( $upload['error'] ) && is_int( $upload['error'] ) ? $upload['error'] : UPLOAD_ERR_NO_FILE;
-
-	if ( UPLOAD_ERR_NO_FILE === $code ) {
-		// phpcs:enable WordPress.Security.NonceVerification.Missing
-		return $notice;
-	}
-
-	$tmp = isset( $upload['tmp_name'] ) && is_string( $upload['tmp_name'] ) ? $upload['tmp_name'] : '';
-
-	if ( UPLOAD_ERR_OK !== $code || '' === $tmp || ! is_uploaded_file( $tmp ) ) {
-		$notice['error'] = in_array( $code, array( UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE ), true )
-			? __( 'That font file is too big for this server to take.', 'blueworx-labs-wordpress' )
-			: __( 'The font file did not upload. Try again.', 'blueworx-labs-wordpress' );
-
-		return $notice;
-	}
-
-	$added = blueworx_design_font_add(
+	return blueworx_design_fonts_apply(
+		isset( $_POST['blueworx_font_remove'] ) && is_array( $_POST['blueworx_font_remove'] ) ? wp_unslash( $_POST['blueworx_font_remove'] ) : array(), // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Each is matched against the stored list, never used as sent.
+		isset( $_FILES['blueworx_font_file'] ) && is_array( $_FILES['blueworx_font_file'] ) ? array_merge( $_FILES['blueworx_font_file'], array( 'name' => isset( $_FILES['blueworx_font_file']['name'] ) && is_string( $_FILES['blueworx_font_file']['name'] ) ? sanitize_file_name( wp_unslash( $_FILES['blueworx_font_file']['name'] ) ) : '' ) ) : array(), // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- The name is cleaned here; the rest is checked one by one by blueworx_design_fonts_apply().
 		isset( $_POST['blueworx_font_family'] ) ? sanitize_text_field( wp_unslash( $_POST['blueworx_font_family'] ) ) : '',
 		isset( $_POST['blueworx_font_weight'] ) ? absint( $_POST['blueworx_font_weight'] ) : 0,
-		! empty( $_POST['blueworx_font_italic'] ),
-		$tmp,
-		isset( $upload['name'] ) && is_string( $upload['name'] ) ? sanitize_file_name( wp_unslash( $upload['name'] ) ) : ''
+		! empty( $_POST['blueworx_font_italic'] )
 	);
 	// phpcs:enable WordPress.Security.NonceVerification.Missing
-
-	if ( is_wp_error( $added ) ) {
-		$notice['error'] = $added->get_error_message();
-	} else {
-		$notice['added'] = $added;
-	}
-
-	return $notice;
 }
 
 /**
@@ -493,10 +450,17 @@ function blueworx_design_fonts_card() {
 			);
 		}
 
+		$upright = false;
+
+		foreach ( $entry['files'] as $file ) {
+			$upright = $upright || ! $file['italic'];
+		}
+
 		$held .= blueworx_ds_field(
 			array(
 				'label'   => $entry['family'],
 				'control' => '<div class="bw-fields" data-testid="blueworx-font-files">' . $checks . '</div>',
+				'help'    => $upright ? '' : __( 'This font has only italic files, so it cannot be chosen yet. Add an upright file for it, or remove it.', 'blueworx-labs-wordpress' ),
 				'wide'    => true,
 			)
 		);

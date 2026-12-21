@@ -1094,7 +1094,7 @@ function blueworx_render_mcp_changelog_page() {
 		return;
 	}
 
-	echo '<div style="overflow-x:auto"><table class="bw-table" data-testid="bw-mcp-changelog-table"><thead><tr>';
+	echo '<div class="bw-tablescroll"><table class="bw-table" data-testid="bw-mcp-changelog-table"><thead><tr>';
 	echo '<th scope="col">' . esc_html__( 'When', 'blueworx-labs-wordpress' ) . '</th>';
 	echo '<th scope="col">' . esc_html__( 'Who', 'blueworx-labs-wordpress' ) . '</th>';
 	echo '<th scope="col">' . esc_html__( 'What', 'blueworx-labs-wordpress' ) . '</th>';

@@ -222,6 +222,10 @@ function blueworx_design_font_dir() {
  * font reads these: files (weight => address) for the upright faces, and
  * italic_files for the italic ones.
  *
+ * A family with no upright file is left out: chosen for text, it would make all
+ * of it italic, because a browser has no upright face to use. Its files stay
+ * listed on the Design screen so they can be removed, or an upright one added.
+ *
  * @return array Font id => font.
  */
 function blueworx_design_uploaded_fonts() {
@@ -247,6 +251,10 @@ function blueworx_design_uploaded_fonts() {
 		foreach ( $entry['files'] as $file ) {
 			$key                             = $file['italic'] ? 'italic_files' : 'files';
 			$font[ $key ][ $file['weight'] ] = $dir['url'] . '/' . $file['file'];
+		}
+
+		if ( ! $font['files'] ) {
+			continue;
 		}
 
 		ksort( $font['files'] );
@@ -343,7 +351,19 @@ function blueworx_design_font_add( $family, $weight, $italic, $tmp, $name ) {
 		$have += count( $entry['files'] );
 	}
 
-	if ( $have >= blueworx_design_font_max_files() ) {
+	// A file for a weight and style the family already has takes its place, so
+	// it does not count against the limit.
+	$replaces = false;
+
+	if ( isset( $list[ $slug ] ) ) {
+		foreach ( $list[ $slug ]['files'] as $existing ) {
+			if ( $existing['weight'] === $weight && $existing['italic'] === (bool) $italic ) {
+				$replaces = true;
+			}
+		}
+	}
+
+	if ( ! $replaces && $have >= blueworx_design_font_max_files() ) {
 		return new WP_Error( 'limit', __( 'This site already holds as many font files as it can. Remove one first.', 'blueworx-labs-wordpress' ) );
 	}
 
@@ -466,4 +486,63 @@ function blueworx_design_font_remove( $slug, $file ) {
 	}
 
 	return true;
+}
+
+/**
+ * Does what a save of the Design screen asked of the site's fonts.
+ *
+ * Removes the files ticked for removal, then adds the one uploaded. The
+ * request has already been checked (nonce and capability) by the caller, which
+ * also passes in what the request held, so this can be tested on its own.
+ *
+ * @param array         $remove      Entries as "slug|file name".
+ * @param array         $upload      One entry of $_FILES, or an empty array.
+ * @param string        $family      Family name as typed.
+ * @param int           $weight      The weight picked.
+ * @param bool          $italic      Whether the italic box was ticked.
+ * @param callable|null $is_uploaded Tells whether a path is a file PHP received from this request; defaults to is_uploaded_file().
+ * @return array What to tell the user: 'removed' (count), 'added' (family name) and 'error' (text). Empty when nothing was asked.
+ */
+function blueworx_design_fonts_apply( $remove, $upload, $family, $weight, $italic, $is_uploaded = null ) {
+	$notice = array();
+	$count  = 0;
+
+	foreach ( (array) $remove as $pair ) {
+		$pair = is_string( $pair ) ? explode( '|', $pair, 2 ) : array();
+
+		if ( 2 === count( $pair ) && blueworx_design_font_remove( $pair[0], $pair[1] ) ) {
+			++$count;
+		}
+	}
+
+	if ( $count ) {
+		$notice['removed'] = $count;
+	}
+
+	$code = isset( $upload['error'] ) && is_int( $upload['error'] ) ? $upload['error'] : UPLOAD_ERR_NO_FILE;
+
+	if ( UPLOAD_ERR_NO_FILE === $code ) {
+		return $notice;
+	}
+
+	$tmp         = isset( $upload['tmp_name'] ) && is_string( $upload['tmp_name'] ) ? $upload['tmp_name'] : '';
+	$is_uploaded = null === $is_uploaded ? 'is_uploaded_file' : $is_uploaded;
+
+	if ( UPLOAD_ERR_OK !== $code || '' === $tmp || ! call_user_func( $is_uploaded, $tmp ) ) {
+		$notice['error'] = in_array( $code, array( UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE ), true )
+			? __( 'That font file is too big for this server to take.', 'blueworx-labs-wordpress' )
+			: __( 'The font file did not upload. Try again.', 'blueworx-labs-wordpress' );
+
+		return $notice;
+	}
+
+	$added = blueworx_design_font_add( $family, $weight, $italic, $tmp, isset( $upload['name'] ) && is_string( $upload['name'] ) ? $upload['name'] : '' );
+
+	if ( is_wp_error( $added ) ) {
+		$notice['error'] = $added->get_error_message();
+	} else {
+		$notice['added'] = $added;
+	}
+
+	return $notice;
 }

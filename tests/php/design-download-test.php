@@ -81,6 +81,19 @@ function content_url( $path = '' ) {
 	return 'https://site.test/wp-content/' . ltrim( $path, '/' );
 }
 
+// The uploads folder: set by the check that uses it, an error until then.
+function wp_upload_dir( $time = null, $create = true ) {
+	return isset( $GLOBALS['uploads'] ) ? $GLOBALS['uploads'] : array( 'error' => 'No uploads folder.' );
+}
+
+function wp_mkdir_p( $dir ) {
+	return is_dir( $dir ) || mkdir( $dir, 0777, true ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_mkdir -- Stub.
+}
+
+function wp_delete_file( $path ) {
+	unlink( $path ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink -- Stub.
+}
+
 function wp_date( $format ) {
 	return '28 October 2026';
 }
@@ -172,6 +185,62 @@ check( 'the README names a font it left out', false !== strpos( $remote['README.
 check( 'a theme URL maps to its file', blueworx_design_local_path( BLUEWORX_LABS_URL . 'assets/fonts/inter-400.woff2' ), BLUEWORX_LABS_PATH . 'assets/fonts/inter-400.woff2' );
 check( 'a URL elsewhere maps to nothing', blueworx_design_local_path( 'https://evil.test/x.woff2' ), '' );
 check( 'a path that climbs out maps to nothing', blueworx_design_local_path( BLUEWORX_LABS_URL . '../../../wp-config.php' ), '' );
+
+// --- The site's own uploaded fonts, in the download. ---
+// The uploads folder sits outside wp-content, and is served over http while content_url() says https.
+unset( $GLOBALS['filters']['blueworx_design_fonts'] );
+$scratch = dirname( __DIR__, 2 ) . '/.wp-test/php-download-fonts-' . getmypid();
+mkdir( $scratch . '/in', 0777, true ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_mkdir -- A scratch folder for this check only.
+mkdir( $scratch . '/uploads', 0777, true ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_mkdir -- As above.
+$GLOBALS['uploads'] = array(
+	'basedir' => $scratch . '/uploads',
+	'baseurl' => 'http://site.test/files',
+	'error'   => false,
+);
+$make = function ( $head, $name ) use ( $scratch ) {
+	file_put_contents( $scratch . '/in/' . $name, $head . str_repeat( 'x', 32 ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- Scratch file.
+	return $scratch . '/in/' . $name;
+};
+blueworx_design_font_add( 'Aero Matics', 700, false, $make( 'wOF2', 'a.woff2' ), 'a.woff2' );
+blueworx_design_font_add( 'Aero Matics', 700, true, $make( 'wOFF', 'b.woff' ), 'b.woff' );
+blueworx_design_font_add( 'Aero Matics', 400, false, $make( "\x00\x01\x00\x00", 'c.ttf' ), 'c.ttf' );
+blueworx_design_font_add( 'Aero Matics', 400, true, $make( 'OTTO', 'd.otf' ), 'd.otf' );
+
+$own   = blueworx_design_download_manifest(
+	array_merge(
+		blueworx_design_defaults(),
+		array(
+			'heading_font' => 'upload-aero-matics',
+			'intro_font'   => 'upload-aero-matics',
+		)
+	)
+);
+$faces = $own['fonts/fonts.css']['content'];
+check( 'every uploaded file goes in the zip', count( preg_grep( '#^fonts/aero-matics-#', array_keys( $own ) ) ), 4 );
+check( 'the files are the ones on this site', is_file( $own[ array_values( preg_grep( '#^fonts/aero-matics-700-italic-#', array_keys( $own ) ) )[0] ]['file'] ), true );
+check( 'the italic files are declared italic', substr_count( $faces, 'font-style: italic' ), 2 );
+check( 'the upright files are declared normal', substr_count( $faces, 'font-style: normal' ) >= 2, true );
+check( 'a woff gets its format', false !== strpos( $faces, 'format("woff")' ), true );
+check( 'a truetype file gets its format', false !== strpos( $faces, 'format("truetype")' ), true );
+check( 'an opentype file gets its format', false !== strpos( $faces, 'format("opentype")' ), true );
+check( 'a woff2 gets its format', false !== strpos( $faces, 'format("woff2")' ), true );
+check( 'the font is not reported missing', false === strpos( $own['README.md']['content'], 'Not included' ), true );
+check( 'the README names the intro font', false !== strpos( $own['README.md']['content'], '- Intro text: Aero Matics' ), true );
+check( 'an uploaded file is found when the address says https and the uploads say http', '' !== blueworx_design_local_path( 'https://site.test/files/blueworx-fonts/' . basename( $own[ array_values( preg_grep( '#^fonts/aero-matics-700-italic-#', array_keys( $own ) ) )[0] ]['file'] ) ), true );
+check( 'a path climbing out of the uploads folder maps to nothing', blueworx_design_local_path( 'http://site.test/files/../secret.woff2' ), '' );
+
+foreach ( array_merge( glob( $scratch . '/*/*' ) ?: array(), glob( $scratch . '/*/*/*' ) ?: array() ) as $file ) {
+	if ( is_file( $file ) ) {
+		unlink( $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink -- Scratch file.
+	}
+}
+foreach ( glob( $scratch . '/uploads/blueworx-fonts' ) ?: array() as $folder ) {
+	rmdir( $folder ); // phpcs:ignore WordPress.WP.AlternativeFunctions.rmdir_rmdir -- Scratch folder.
+}
+rmdir( $scratch . '/uploads' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.rmdir_rmdir -- Scratch folder.
+rmdir( $scratch . '/in' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.rmdir_rmdir -- Scratch folder.
+rmdir( $scratch ); // phpcs:ignore WordPress.WP.AlternativeFunctions.rmdir_rmdir -- Scratch folder.
+unset( $GLOBALS['uploads'] );
 
 $palette = blueworx_design_palette();
 check( 'the palette has its three groups', array_keys( $palette ), array( 'brand', 'neutrals', 'messages' ) );

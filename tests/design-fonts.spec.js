@@ -72,6 +72,11 @@ test.describe('BlueWorx > Design: the site\'s own fonts', () => {
     await uploadFont(page, { family: 'Exo Test', weight: '400', italic: true, name: 'exo-italic.woff2' });
     await expect(page.locator('.bw-notice--success')).toContainText('Exo Test is added');
 
+    // A family with only an italic file cannot be chosen: all its text would come out italic.
+    await expect(page.locator('#blueworx_design_body_font option', { hasText: 'Exo Test' })).toHaveCount(0);
+    await expect(page.locator('body')).toContainText('only italic files');
+    await uploadFont(page, { family: 'Exo Test', weight: '400', name: 'exo-upright.woff2' });
+
     // Both are on offer for all three choices.
     for (const select of ['heading_font', 'body_font', 'intro_font']) {
       await expect(page.locator(`#blueworx_design_${select} option`, { hasText: 'Aero Matics' })).toHaveCount(1);
@@ -92,7 +97,7 @@ test.describe('BlueWorx > Design: the site\'s own fonts', () => {
 
     const faces = html.match(/@font-face\{[^}]+\}/g) || [];
     const aero = faces.find((face) => face.includes('"Aero Matics"'));
-    const exo = faces.find((face) => face.includes('"Exo Test"'));
+    const exo = faces.find((face) => face.includes('"Exo Test"') && face.includes('font-style:italic'));
     expect(aero, 'a face for the upright font').toContain('font-style:normal;font-weight:700');
     expect(exo, 'a face for the italic font').toContain('font-style:italic;font-weight:400');
     expect(exo).toContain('format("woff2")');

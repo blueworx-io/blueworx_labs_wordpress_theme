@@ -27,7 +27,7 @@ const SHARED_TOKENS = [
   ['--bw-success', '#00A32A'],
   ['--bw-warning', '#DBA617'],
   ['--bw-info', '#2271B1'],
-  ['--bw-line', '#ECEDF3'],
+  ['--bw-line', '#E5E7EB'],
 ];
 
 /** The four the login screen's stylesheet also used to redeclare. */
