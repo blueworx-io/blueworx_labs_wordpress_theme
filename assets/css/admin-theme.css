@@ -2222,7 +2222,26 @@ body.latepoint-admin #wpcontent {
 		   of the panel rather than a child scrolling with the menu. */
 		padding-top: 58px;
 		background: var(--bw-ink);
+	}
+
+	/* Shut, the drawer is parked off-screen. Its shadow reaches 50px past its
+	   own edge, so it is only drawn while the drawer is open — otherwise a grey
+	   smear runs down the left edge of every phone screen. Hidden while shut so
+	   the keyboard cannot tab into a menu nobody can see. */
+	html.bw-drawer-ready #adminmenumain,
+	html.bw-drawer-ready .bw-brand {
+		visibility: hidden;
+		transition: transform 240ms ease, visibility 0s linear 240ms;
+	}
+
+	html.bw-drawer-open #adminmenumain {
 		box-shadow: 0 20px 50px color-mix(in srgb, var(--bw-ink) 35%, transparent);
+	}
+
+	html.bw-drawer-open #adminmenumain,
+	html.bw-drawer-open .bw-brand {
+		visibility: visible;
+		transition: transform 240ms ease, visibility 0s;
 	}
 
 	html.bw-drawer-ready .bw-brand {
@@ -2406,5 +2425,97 @@ body.bw-fullbleed .bw-page > div.error {
 @media only screen and (min-width: 783px) {
 	:root {
 		--bwt-shell-top: var(--bwt-topbar-h);
+	}
+}
+
+/* ─── Phone: nothing is wider than the screen ───
+   The admin shell clips anything wider than the screen rather than letting the
+   page scroll sideways, which hides the problem and cuts the control off. These
+   rules make the content fit instead. Only below 783px, where WordPress itself
+   switches to its phone layout; the desktop screens are untouched. */
+@media only screen and (max-width: 782px) {
+	/* A flex child will not shrink below its content unless told it may, so one
+	   long address or code line used to make the whole column wider than the
+	   page. */
+	.bw-admin .bw-panels,
+	.bw-admin .bw-panels-row,
+	.bw-admin .bw-page__body > * {
+		min-width: 0;
+		max-width: 100%;
+	}
+
+	.bw-admin code,
+	.bw-admin .bw-code,
+	.bw-admin .description {
+		overflow-wrap: anywhere;
+	}
+
+	/* Tables on our own screens give back some padding so most of them fit
+	   without scrolling; a wide one scrolls inside its own box (.bw-tablescroll),
+	   never the page. */
+	.bw-admin .bw-table thead th,
+	.bw-admin .bw-table tbody td {
+		padding-left: var(--bw-space-4);
+		padding-right: var(--bw-space-4);
+	}
+
+	/* WordPress's own list screens: the bulk-action row (a menu, its button, a
+	   role menu, a page counter) is one unbroken line in core and runs off the
+	   right edge. Let it wrap. */
+	.wp-admin .tablenav {
+		flex-wrap: wrap;
+		gap: var(--bw-space-3);
+		height: auto;
+	}
+
+	.wp-admin .tablenav .actions {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--bw-space-3);
+		float: none;
+		max-width: 100%;
+		margin: 0;
+		padding: 0;
+	}
+
+	.wp-admin .tablenav .actions select {
+		max-width: 100%;
+		margin: 0;
+	}
+
+	.wp-admin .tablenav .tablenav-pages {
+		float: none;
+		max-width: 100%;
+		margin: 0;
+		flex-wrap: wrap;
+	}
+
+	/* Edit screens: fields never outgrow the column. */
+	.wp-admin .form-table input[type="text"],
+	.wp-admin .form-table input[type="email"],
+	.wp-admin .form-table input[type="url"],
+	.wp-admin .form-table input[type="password"],
+	.wp-admin .form-table input[type="search"],
+	.wp-admin .form-table input[type="number"],
+	.wp-admin .form-table select,
+	.wp-admin .form-table textarea,
+	.wp-admin #poststuff input[type="text"],
+	.wp-admin #poststuff select,
+	.wp-admin #poststuff textarea {
+		max-width: 100%;
+	}
+
+	.wp-admin .wp-list-table,
+	.wp-admin table.widefat {
+		max-width: 100%;
+	}
+
+	/* Admin notices wrap their long text rather than stretch. */
+	.wp-admin .notice,
+	.wp-admin div.updated,
+	.wp-admin div.error {
+		max-width: 100%;
+		overflow-wrap: anywhere;
 	}
 }

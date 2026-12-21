@@ -480,7 +480,7 @@ function blueworx_speed_detail_html( $key ) {
 			$list = '<p class="bw-field__help" data-testid="bw-slow-log-empty">' . esc_html__( 'No slow pages in the last seven days.', 'blueworx-labs-wordpress' ) . '</p>';
 		} else {
 			$list = sprintf(
-				'<div style="overflow-x:auto"><table class="bw-table" data-testid="bw-slow-log-table"><thead><tr><th>%1$s</th><th class="bw-table__num">%2$s</th><th class="bw-table__num">%3$s</th><th class="bw-table__num">%4$s</th></tr></thead><tbody>%5$s</tbody></table></div>',
+				'<div class="bw-tablescroll"><table class="bw-table" data-testid="bw-slow-log-table"><thead><tr><th>%1$s</th><th class="bw-table__num">%2$s</th><th class="bw-table__num">%3$s</th><th class="bw-table__num">%4$s</th></tr></thead><tbody>%5$s</tbody></table></div>',
 				esc_html__( 'Page', 'blueworx-labs-wordpress' ),
 				esc_html__( 'Slowest (s)', 'blueworx-labs-wordpress' ),
 				esc_html__( 'Average (s)', 'blueworx-labs-wordpress' ),
