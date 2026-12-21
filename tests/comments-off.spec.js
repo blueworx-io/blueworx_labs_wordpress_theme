@@ -47,7 +47,11 @@ test.describe('Comments are off, and old ones are removed once', () => {
 
     const notice = page.locator('.bw-notice', { hasText: 'were removed' });
     await expect(notice).toContainText('2 comments were removed');
-    await expect(notice).toContainText('uploads/blueworx-comments-backup/comments-');
+    await expect(notice).toContainText('outside the website');
+    await expect(notice).toContainText('blueworx-comments-backup/comments-');
+
+    // Kept outside the folders the web server serves, so no server or CDN can send it by address.
+    expect(commentsState('where')).toBe('private');
 
     // Removed from the site, and the record and the file are there.
     expect(commentsState('state')).toBe('0|2|1');
@@ -66,7 +70,7 @@ test.describe('Comments are off, and old ones are removed once', () => {
     expect(body).not.toContain('__halt_compiler');
     expect(download.headers()['content-disposition']).toMatch(/filename="comments-[^"]+\.csv"/);
 
-    // Asked for by its address, the stored file gives nothing away.
+    // Asked for where an earlier version kept it, in the uploads folder, nothing is given away.
     const stored = commentsState('file');
     const direct = await page.request.get('/wp-content/uploads/blueworx-comments-backup/' + stored);
     expect(await direct.text()).not.toContain('fixture@example.com');

@@ -152,16 +152,33 @@ class Fake_Wpdb {
 	 * @var array|null
 	 */
 	public $snapshot = null;
+	/**
+	 * The mark each connection holds in its session variable, by connection.
+	 *
+	 * @var array
+	 */
+	public $marks = array();
 
+	public function close() {
+		$this->log[]    = 'CLOSE';
+		$this->snapshot = null;
+		$this->marks    = array();
+		return true;
+	}
+	public function check_connection( $allow_bail = true ) {
+		$this->log[] = 'CONNECT';
+		return true;
+	}
 	public function prepare( $sql, ...$args ) {
 		// Like the real one: a list of values, or the values one after another.
 		return array( $sql, ( 1 === count( $args ) && is_array( $args[0] ) ) ? $args[0] : $args );
 	}
 	public function get_var( $q ) {
 		$this->last_error = '';
-		if ( is_string( $q ) && false !== strpos( $q, 'CONNECTION_ID' ) ) {
+		if ( 'SELECT @blueworx_comments_removal' === $q ) {
 			$GLOBALS['connection_calls'] = ( isset( $GLOBALS['connection_calls'] ) ? $GLOBALS['connection_calls'] : 0 ) + 1;
-			return empty( $GLOBALS['connection_unknown'] ) ? $this->connection() : null;
+			$connection                  = $this->connection();
+			return ( empty( $GLOBALS['connection_unknown'] ) && isset( $this->marks[ $connection ] ) ) ? $this->marks[ $connection ] : null;
 		}
 		if ( ! empty( $GLOBALS['fail_count'] ) && false === strpos( $q[0], 'SELECT option_value' ) ) {
 			$this->last_error = 'Lost connection';
@@ -256,9 +273,21 @@ class Fake_Wpdb {
 			return 0;
 		}
 		if ( 'ROLLBACK' === $q ) {
+			// A check sets this to show a rollback that did not go through, leaving the transaction open.
+			if ( ! empty( $GLOBALS['fail_rollback'] ) ) {
+				return false;
+			}
 			if ( $this->snapshot ) {
 				list( $this->rows, $this->meta ) = $this->snapshot;
 				$this->snapshot                  = null;
+			}
+			return 0;
+		}
+
+		// The mark a connection is given, which only that connection holds.
+		if ( is_array( $q ) && 0 === strpos( $q[0], 'SET @blueworx_comments_removal' ) ) {
+			if ( empty( $GLOBALS['connection_unknown'] ) ) {
+				$this->marks[ $this->connection() ] = $q[1][0];
 			}
 			return 0;
 		}
@@ -318,8 +347,9 @@ class Fake_Wpdb {
 		}
 		if ( is_array( $q ) && 0 === strpos( $q[0], 'DELETE c, m FROM wp_comments' ) ) {
 			$ids = $q[1];
-			// The last value is the connection the statement may run on: on any other it matches nothing.
-			if ( false !== strpos( $q[0], 'AND CONNECTION_ID() = %d' ) && (int) array_pop( $ids ) !== (int) $this->connection() ) {
+			// The last value is the mark of the connection the statement may run on: on any other it matches nothing.
+			$mark = array_pop( $ids );
+			if ( false === strpos( $q[0], 'AND @blueworx_comments_removal = %s' ) || ! isset( $this->marks[ $this->connection() ] ) || $this->marks[ $this->connection() ] !== $mark ) {
 				return 0;
 			}
 			// One statement takes the comments and their meta together.
@@ -374,10 +404,16 @@ function comment_row( $id, $type, $content, $extra = array() ) {
 	);
 }
 
-$GLOBALS['uploads']   = sys_get_temp_dir() . '/bw-comments-test-' . getmypid();
-$GLOBALS['cleaned']   = array();
-$GLOBALS['recounted'] = array();
-$GLOBALS['admin']     = true;
+$GLOBALS['uploads'] = sys_get_temp_dir() . '/bw-comments-test-' . getmypid();
+// The website's own files, and the private folder beside them that the copy goes in.
+$GLOBALS['private']                                 = sys_get_temp_dir() . '/bw-comments-private-' . getmypid();
+$_SERVER['DOCUMENT_ROOT']                           = $GLOBALS['uploads'];
+$GLOBALS['filters']['blueworx_comments_backup_dir'] = static function () {
+	return $GLOBALS['private'] . '/blueworx-comments-backup';
+};
+$GLOBALS['cleaned']                                 = array();
+$GLOBALS['recounted']                               = array();
+$GLOBALS['admin']                                   = true;
 
 require __DIR__ . '/../../includes/disable-comments.php';
 require __DIR__ . '/../../includes/comments-removal.php';
@@ -415,6 +451,7 @@ $wpdb->meta[2] = array(
 // phpcs:enable WordPress.DB.SlowDBQuery
 
 $uploads_dir = $GLOBALS['uploads'];
+$private_dir = $GLOBALS['private'];
 
 /**
  * The saved files in the folder, as paths.
@@ -422,7 +459,7 @@ $uploads_dir = $GLOBALS['uploads'];
  * @return string[]
  */
 function saved_files() {
-	return (array) glob( $GLOBALS['uploads'] . '/blueworx-comments-backup/comments-*.csv.php' );
+	return (array) glob( $GLOBALS['private'] . '/blueworx-comments-backup/comments-*.csv.php' );
 }
 
 /**
@@ -599,7 +636,7 @@ check( 'all three comments were in the file on the disk', 3 === substr_count( $G
 check( 'the record already said the copy was checked and the deleting had begun', array( $GLOBALS['at_first_delete']['record']['stage'], $GLOBALS['at_first_delete']['record']['written'] ), array( 'deleting', 3 ) );
 unset( $GLOBALS['at_first_delete'] );
 
-$saved = $GLOBALS['uploads'] . '/blueworx-comments-backup/' . $record['file'];
+$saved = $GLOBALS['private'] . '/blueworx-comments-backup/' . $record['file'];
 check( 'the file exists', is_file( $saved ), true );
 $csv = (string) file_get_contents( $saved );
 check( 'it holds a guard line, a header and all three comments', substr_count( $csv, "\n" ), 5 );
@@ -615,13 +652,14 @@ check( 'it does not hold the SureDash comment', false === strpos( $csv, 'SureDas
 check( 'nor the order note, the review or the editor note', false === strpos( $csv, 'Order paid' ) && false === strpos( $csv, 'five stars' ) && false === strpos( $csv, 'private editor note' ), true );
 check( 'reading it back gives the ids it holds', file_ids( $saved ), array( 1, 2, 4 ) );
 check( 'the lock is let go', array_key_exists( BLUEWORX_COMMENTS_REMOVAL_LOCK, $GLOBALS['options'] ), false );
-check( 'the folder is closed to direct web access', is_file( $GLOBALS['uploads'] . '/blueworx-comments-backup/.htaccess' ), true );
-check( 'and has an index file', is_file( $GLOBALS['uploads'] . '/blueworx-comments-backup/index.php' ), true );
+check( 'the folder is closed to direct web access', is_file( $GLOBALS['private'] . '/blueworx-comments-backup/.htaccess' ), true );
+check( 'and has an index file', is_file( $GLOBALS['private'] . '/blueworx-comments-backup/index.php' ), true );
 
 echo "\nThe notice\n";
 $message = blueworx_comments_removal_message( $record );
 check( 'says how many', 0 === strpos( $message, '3 comments were removed' ), true );
-check( 'says where the copy is', false !== strpos( $message, 'uploads/blueworx-comments-backup/' . $record['file'] ), true );
+check( 'says where the copy is, outside the website', false !== strpos( $message, str_replace( chr( 92 ), '/', $GLOBALS['private'] ) . '/blueworx-comments-backup/' . $record['file'] ), true );
+check( 'and not in the uploads folder', false === strpos( $message, 'uploads' ), true );
 check(
 	'one comment reads in the singular',
 	0 === strpos(
@@ -730,7 +768,7 @@ $half = get_option( BLUEWORX_COMMENTS_REMOVED_OPTION );
 check( 'the record says how much of the copy is whole', array( $half['stage'], $half['written'], $half['last'] ), array( 'saving', 1, 31 ) );
 // The stand-in password is always the same, so the file is given a name of its own to tell it apart.
 $name = 'comments-2026-01-01-000000-abcdefghijklmnop.csv.php';
-$dir  = $GLOBALS['uploads'] . '/blueworx-comments-backup/';
+$dir  = $GLOBALS['private'] . '/blueworx-comments-backup/';
 rename( $dir . $half['file'], $dir . $name ); // phpcs:ignore WordPress.WP.AlternativeFunctions.rename_rename
 $half['file'] = $name;
 update_option( BLUEWORX_COMMENTS_REMOVED_OPTION, $half );
@@ -752,7 +790,7 @@ one_at_a_time();
 blueworx_comments_removal_run();
 blueworx_comments_removal_run();
 $part = get_option( BLUEWORX_COMMENTS_REMOVED_OPTION );
-$dir  = $GLOBALS['uploads'] . '/blueworx-comments-backup/';
+$dir  = $GLOBALS['private'] . '/blueworx-comments-backup/';
 file_put_contents( $dir . $part['file'], 'cut' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
 $answer = run_to_the_end();
 all_at_once();
@@ -859,7 +897,7 @@ $sql = array_map(
 	},
 	$wpdb->log
 );
-check( 'it is begun, then the comments are deleted, then it is made final', array_values( array_filter( $sql, static fn( $q ) => in_array( $q, array( 'START TRANSACTION', 'COMMIT', 'ROLLBACK' ), true ) || 0 === strpos( $q, 'DELETE c, m FROM wp_comments' ) ) ), array( 'START TRANSACTION', 'DELETE c, m FROM wp_comments c LEFT JOIN wp_commentmeta m ON m.comment_id = c.comment_ID WHERE c.comment_ID IN (%d,%d,%d) AND CONNECTION_ID() = %d', 'COMMIT' ) );
+check( 'it is begun, then the comments are deleted, then it is made final', array_values( array_filter( $sql, static fn( $q ) => in_array( $q, array( 'START TRANSACTION', 'COMMIT', 'ROLLBACK' ), true ) || 0 === strpos( $q, 'DELETE c, m FROM wp_comments' ) ) ), array( 'START TRANSACTION', 'DELETE c, m FROM wp_comments c LEFT JOIN wp_commentmeta m ON m.comment_id = c.comment_ID WHERE c.comment_ID IN (%d,%d,%d) AND @blueworx_comments_removal = %s', 'COMMIT' ) );
 fresh_removal( $wpdb );
 $wpdb->log              = array();
 $GLOBALS['fail_delete'] = true;
@@ -1076,6 +1114,7 @@ check( 'and is not marked done, so no incomplete copy is offered', array( bluewo
 
 echo "\nChecking the copy reads one row at a time\n";
 $GLOBALS['uploads'] = $uploads_dir;
+$GLOBALS['private'] = $private_dir;
 fresh_removal( $wpdb );
 $GLOBALS['fail_delete'] = true;
 blueworx_comments_removal_run();
@@ -1241,7 +1280,7 @@ check( 'and nothing is recorded', blueworx_comments_removal_done(), false );
 
 echo "\nIf the file cannot be saved, nothing is deleted\n";
 $GLOBALS['admin']   = true;
-$GLOBALS['uploads'] = $GLOBALS['uploads'] . '/blueworx-comments-backup/index.php/nope'; // A folder under a file: cannot be made.
+$GLOBALS['private'] = $GLOBALS['private'] . '/blueworx-comments-backup/index.php/nope'; // A folder under a file: cannot be made.
 blueworx_comments_removal_maybe_run();
 check( 'the comment is still there', array_keys( $wpdb->rows ), array( 1 ) );
 check( 'nothing is recorded, so it tries again', blueworx_comments_removal_done(), false );
@@ -1256,6 +1295,7 @@ echo "\nA read-only support account never starts the removal\n";
 $GLOBALS['options'] = array();
 $GLOBALS['admin']   = true;
 $GLOBALS['uploads'] = $uploads_dir;
+$GLOBALS['private'] = $private_dir;
 $wpdb->rows         = array( 31 => comment_row( 31, 'post', 'safe-one' ) );
 if ( ! function_exists( 'blueworx_readonly_current_user' ) ) {
 	/**
@@ -1271,14 +1311,186 @@ blueworx_comments_removal_maybe_run();
 check( 'it deletes nothing', array_keys( $wpdb->rows ), array( 31 ) );
 check( 'and records nothing', blueworx_comments_removal_done(), false );
 
-// Tidy the temp folder.
-$base = sys_get_temp_dir() . '/bw-comments-test-' . getmypid();
-foreach ( (array) glob( $base . '/blueworx-comments-backup/{,.}*', GLOB_BRACE ) as $f ) {
-	if ( is_file( $f ) ) {
-		unlink( $f );
+echo "\nThe copy is kept outside the website\n";
+fresh_removal( $wpdb );
+$answer = blueworx_comments_removal_run();
+check( 'it finishes', stopped_with( $answer ), 'ok' );
+check( 'the copy is in the private folder', is_file( $GLOBALS['private'] . '/blueworx-comments-backup/' . $answer['file'] ), true );
+check( 'and nothing is in the uploads folder', glob( $GLOBALS['uploads'] . '/blueworx-comments-backup/comments-*' ), array() );
+foreach ( array(
+	'in the uploads folder'                  => static fn() => $GLOBALS['uploads'] . '/blueworx-comments-backup',
+	'in the document root'                   => static fn() => $GLOBALS['uploads'] . '/private',
+	'the document root itself'               => static fn() => $GLOBALS['uploads'],
+	'in WordPress\'s own folder'             => static fn() => ABSPATH . '/backups',
+	'reached through a ../ that ends inside' => static fn() => $GLOBALS['private'] . '/../' . basename( $GLOBALS['uploads'] ) . '/x',
+) as $what => $folder ) {
+	fresh_removal( $wpdb );
+	$GLOBALS['filters']['blueworx_comments_backup_dir'] = $folder;
+	$answer = blueworx_comments_removal_run();
+	check( "a folder $what is refused, and nothing is deleted", array( stopped_with( $answer ), array_keys( $wpdb->rows ), saved_files() ), array( 'no_folder', array( 31, 32, 33 ), array() ) );
+}
+$GLOBALS['filters']['blueworx_comments_backup_dir'] = static fn() => $GLOBALS['private'] . '/blueworx-comments-backup';
+// A command-line run cannot tell what the web server serves.
+fresh_removal( $wpdb );
+$docroot = $GLOBALS['uploads'];
+unset( $_SERVER['DOCUMENT_ROOT'] );
+$answer                   = blueworx_comments_removal_run();
+$_SERVER['DOCUMENT_ROOT'] = $docroot;
+check( 'with no document root known, no new copy is begun', array( stopped_with( $answer ), array_keys( $wpdb->rows ) ), array( 'no_folder', array( 31, 32, 33 ) ) );
+check( 'the folder name is found the same way every time', blueworx_comments_removal_folder(), str_replace( '\\', '/', $GLOBALS['private'] ) . '/blueworx-comments-backup' );
+
+echo "\nA copy an earlier version left in the uploads folder is moved out of it\n";
+fresh_removal( $wpdb );
+$name   = 'comments-2026-01-01-000000-abcdefghijklmnop.csv.php';
+$legacy = $GLOBALS['uploads'] . '/blueworx-comments-backup';
+wp_mkdir_p( $legacy );
+file_put_contents( $legacy . '/' . $name, BLUEWORX_COMMENTS_REMOVAL_GUARD . "old copy\n" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+update_option(
+	BLUEWORX_COMMENTS_REMOVED_OPTION,
+	array(
+		'count'    => 2,
+		'file'     => $name,
+		'complete' => true,
+	)
+);
+check( 'the copy is still on offer', blueworx_comments_removal_has_copy(), true );
+check( 'it is now in the private folder, whole', (string) @file_get_contents( $GLOBALS['private'] . '/blueworx-comments-backup/' . $name ), BLUEWORX_COMMENTS_REMOVAL_GUARD . "old copy\n" ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+check( 'and gone from the uploads folder', is_file( $legacy . '/' . $name ), false );
+check( 'with no half-moved file left behind', glob( $GLOBALS['private'] . '/blueworx-comments-backup/.*.part' ), array() );
+unlink( $GLOBALS['private'] . '/blueworx-comments-backup/' . $name );
+
+/**
+ * Writes a copy the way the version before the fingerprint column did, and records its deleting as begun.
+ *
+ * @param object $wpdb   The fake database.
+ * @param array  $extra  More of the record.
+ * @return string The copy's path.
+ */
+function legacy_copy( $wpdb, $extra = array() ) {
+	$name    = 'comments-2026-01-02-000000-abcdefghijklmnop.csv.php';
+	$path    = $GLOBALS['private'] . '/blueworx-comments-backup/' . $name;
+	$columns = array_slice( blueworx_comments_removal_columns(), 0, -1 );
+	$head    = BLUEWORX_COMMENTS_REMOVAL_GUARD . "\xEF\xBB\xBF" . blueworx_comments_removal_csv( $columns );
+	$body    = '';
+	foreach ( array_keys( $wpdb->rows ) as $id ) {
+		$body .= blueworx_comments_removal_csv( array_slice( blueworx_comments_removal_cells( blueworx_comments_removal_fetch( $id ) ), 0, -1 ) );
+	}
+	file_put_contents( $path, $head . $body ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+	update_option(
+		BLUEWORX_COMMENTS_REMOVED_OPTION,
+		array_merge(
+			array(
+				'count'     => 0,
+				'file'      => $name,
+				'time'      => 1,
+				'dismissed' => false,
+				'complete'  => false,
+				'stage'     => 'deleting',
+				'start'     => strlen( $head ),
+				'offset'    => strlen( $head ),
+				'bytes'     => strlen( $head . $body ),
+				'last'      => 33,
+				'written'   => count( $wpdb->rows ),
+				'kept'      => 0,
+			),
+			$extra
+		)
+	);
+	return $path;
+}
+
+echo "\nA removal begun with a copy that has no fingerprint column carries on\n";
+fresh_removal( $wpdb );
+// Its spreadsheet-safe cell reads the same as "'-draft" would: it cannot be shown unchanged, so it is left.
+$wpdb->rows[33]->comment_content = '-draft';
+legacy_copy( $wpdb );
+$answer = run_to_the_end();
+check( 'it finishes, not stuck', array( stopped_with( $answer ), finished( $answer ) ), array( 'ok', true ) );
+check( 'the comments shown to be unchanged are deleted, and the one that cannot be is left', array_keys( $wpdb->rows ), array( 33 ) );
+check( 'it counts the ones removed', $answer['count'], 2 );
+fresh_removal( $wpdb );
+legacy_copy( $wpdb );
+$wpdb->rows[32]->comment_content = 'edited since';
+$answer                          = run_to_the_end();
+check( 'a comment edited since that copy is left', array( stopped_with( $answer ), array_keys( $wpdb->rows ) ), array( 'ok', array( 32 ) ) );
+// The first version: no steps, a record marked saved with the file's fingerprint.
+fresh_removal( $wpdb );
+$path = legacy_copy( $wpdb );
+update_option(
+	BLUEWORX_COMMENTS_REMOVED_OPTION,
+	array(
+		'count'     => 3,
+		'file'      => basename( $path ),
+		'time'      => 1,
+		'dismissed' => false,
+		'complete'  => false,
+		'saved'     => true,
+		'hash'      => hash_file( 'sha256', $path ),
+	)
+);
+unset( $wpdb->rows[31] ); // That version had already deleted one.
+$answer = run_to_the_end();
+check( 'a removal the first version began is carried on to the end', array( stopped_with( $answer ), finished( $answer ), $wpdb->rows ), array( 'ok', true, array() ) );
+check( 'counting every comment in its copy', $answer['count'], 3 );
+check( 'and its copy is kept', is_file( $path ), true );
+fresh_removal( $wpdb );
+$path = legacy_copy( $wpdb );
+update_option(
+	BLUEWORX_COMMENTS_REMOVED_OPTION,
+	array(
+		'count'    => 3,
+		'file'     => basename( $path ),
+		'complete' => false,
+		'saved'    => true,
+		'hash'     => 'not-its-fingerprint',
+	)
+);
+$answer = blueworx_comments_removal_run();
+check( 'its copy changed since: nothing more is deleted, and the copy is kept', array( stopped_with( $answer ), array_keys( $wpdb->rows ), is_file( $path ) ), array( 'not_verified', array( 31, 32, 33 ), true ) );
+unlink( $path );
+
+echo "\nA new connection that the server gives the same number deletes nothing\n";
+fresh_removal( $wpdb );
+$all                  = array( $wpdb->rows, $wpdb->meta );
+$GLOBALS['on_delete'] = static function () {
+	// Dropped as the delete is sent, and WordPress runs it again on a new connection with the old number.
+	$GLOBALS['wpdb']->marks    = array();
+	$GLOBALS['wpdb']->snapshot = null;
+};
+$answer               = blueworx_comments_removal_run();
+unset( $GLOBALS['on_delete'] );
+check( 'it stops, with every comment and its meta still there', array( stopped_with( $answer ), array( $wpdb->rows, $wpdb->meta ) ), array( 'not_deleted', $all ) );
+$answer = blueworx_comments_removal_run();
+check( 'the next visit finishes', array( stopped_with( $answer ), $wpdb->rows ), array( 'ok', array() ) );
+
+echo "\nA rollback that fails ends the connection before the cache is cleared\n";
+fresh_removal( $wpdb );
+$wpdb->log                = array();
+$GLOBALS['fail_commit']   = true;
+$GLOBALS['fail_rollback'] = true;
+$answer                   = blueworx_comments_removal_run();
+check( 'the connection is closed, which ends the transaction, and opened again before the cache is cleared', array_values( array_filter( $wpdb->log, static fn( $q ) => in_array( $q, array( 'COMMIT', 'ROLLBACK', 'CLOSE', 'CONNECT', 'CLEAN' ), true ) ) ), array( 'COMMIT', 'ROLLBACK', 'CLOSE', 'CONNECT', 'CLEAN' ) );
+check( 'it stops', stopped_with( $answer ), 'not_deleted' );
+fresh_removal( $wpdb );
+$wpdb->log = array();
+$GLOBALS['filters']['blueworx_comments_removal_is_sqlite'] = static fn() => true;
+$answer = blueworx_comments_removal_run();
+unset( $GLOBALS['filters']['blueworx_comments_removal_is_sqlite'], $GLOBALS['fail_commit'], $GLOBALS['fail_rollback'] );
+check( 'on SQLite, with no connection to close, the cache is left alone while the transaction may be open', in_array( 'CLEAN', $wpdb->log, true ), false );
+$wpdb->snapshot = null;
+
+// Tidy the temp folders.
+foreach ( array( $uploads_dir, $private_dir ) as $base ) {
+	foreach ( (array) glob( $base . '/blueworx-comments-backup/{,.}*', GLOB_BRACE ) as $f ) {
+		if ( is_file( $f ) ) {
+			unlink( $f );
+		}
+	}
+	foreach ( array( $base . '/blueworx-comments-backup', $base ) as $folder ) {
+		if ( is_dir( $folder ) ) {
+			rmdir( $folder ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_rmdir
+		}
 	}
 }
-rmdir( $base . '/blueworx-comments-backup' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_rmdir
-rmdir( $base ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_rmdir
 
 finish();

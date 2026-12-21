@@ -17,6 +17,8 @@
  *   state        prints "<comments on posts>|<count recorded>|<saved files>"
  *   post-id      prints the id of the first post (seed makes one if there is none)
  *   file         prints the saved file's name, or nothing
+ *   where        prints "private" when the saved file is outside WordPress's folder and
+ *                the uploads folder, and "public" when it is not
  *   make-post    makes a published post whose own setting is comments open and
  *                pings closed, and prints its id
  *   rename-post  <id> saves the post under a new title, the way any save does, and
@@ -48,7 +50,8 @@ require $wp_load;
 
 global $wpdb;
 
-$dir = wp_upload_dir( null, false )['basedir'] . '/blueworx-comments-backup';
+// The private folder outside the website that the theme keeps the copy in.
+$dir = blueworx_comments_removal_folder();
 
 /**
  * Deletes the saved files and their folder.
@@ -285,6 +288,13 @@ switch ( $command ) {
 	case 'file':
 		$record = get_option( 'blueworx_comments_removed' );
 		echo is_array( $record ) ? $record['file'] : '', "\n";
+		break;
+
+	case 'where':
+		$record = get_option( 'blueworx_comments_removed' );
+		$path   = is_array( $record ) ? realpath( $dir . '/' . $record['file'] ) : false;
+		$inside = static fn( $root ) => 0 === strpos( wp_normalize_path( (string) $path ), trailingslashit( wp_normalize_path( (string) realpath( $root ) ) ) );
+		echo ( $path && ! $inside( ABSPATH ) && ! $inside( wp_upload_dir( null, false )['basedir'] ) ) ? 'private' : 'public', "\n";
 		break;
 
 	case 'make-post':
