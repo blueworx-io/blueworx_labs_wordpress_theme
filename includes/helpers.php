@@ -76,3 +76,24 @@ function blueworx_require_post_request() {
 function blueworx_theme_active_here() {
 	return BLUEWORX_THEME_SLUG === get_option( 'template' );
 }
+
+/**
+ * The address to count a sign-in or sign-up attempt against.
+ *
+ * The visitor's own address when the site can tell it (see blueworx_visitor_ip(),
+ * which believes a forwarding header only from a proxy the site trusts), and
+ * otherwise the address the server saw. Raw REMOTE_ADDR on its own is the proxy
+ * on a site behind Cloudflare or a load balancer, so one person guessing would
+ * use up every visitor's allowance.
+ *
+ * @return string Address, or an empty string when there is none.
+ */
+function blueworx_throttle_address() {
+	$ip = function_exists( 'blueworx_visitor_ip' ) ? (string) blueworx_visitor_ip() : '';
+
+	if ( '' !== $ip ) {
+		return $ip;
+	}
+
+	return isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '';
+}

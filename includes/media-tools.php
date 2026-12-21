@@ -290,9 +290,12 @@ function blueworx_media_sanitize_svg_markup( $markup ) {
 			continue;
 		}
 
-		$name = strtolower( $node->nodeName );
+		// The name without any prefix: <x:script xmlns:x="...svg"> is the same
+		// element as <script> to a browser, so a check on the full name alone is
+		// walked straight past.
+		$name = strtolower( $node->localName );
 
-		if ( in_array( $name, $blocked, true ) && $node->parentNode ) {
+		if ( ( in_array( $name, $blocked, true ) || blueworx_media_svg_style_is_unsafe( $node ) ) && $node->parentNode ) {
 			$node->parentNode->removeChild( $node );
 			continue;
 		}
@@ -331,13 +334,15 @@ function blueworx_media_sanitize_svg_attributes( $node ) {
 	$remove = array();
 
 	foreach ( $node->attributes as $attribute ) {
-		$name  = strtolower( $attribute->nodeName );
+		// Without the prefix: q:href, with xmlns:q set to the xlink namespace, is
+		// xlink:href to a browser whatever the author called the prefix.
+		$name  = strtolower( $attribute->localName );
 		$value = (string) $attribute->nodeValue;
 
 		// Every event handler, whatever it is called: onload, onclick, and the
 		// SVG-only ones such as onbegin and onrepeat.
 		if ( 0 === strpos( $name, 'on' ) ) {
-			$remove[] = $attribute->nodeName;
+			$remove[] = $attribute;
 			continue;
 		}
 
@@ -345,27 +350,46 @@ function blueworx_media_sanitize_svg_attributes( $node ) {
 		// gradient or clip path is normally referenced that way — but an absolute
 		// or protocol-relative URL is not: it would make the logo fetch from
 		// somewhere else the moment it is rendered.
-		if ( in_array( $name, array( 'href', 'xlink:href', 'src', 'from', 'to', 'values', 'attributename', 'begin' ), true ) ) {
+		if ( in_array( $name, array( 'href', 'src', 'from', 'to', 'values', 'attributename', 'begin' ), true ) ) {
 			$trimmed = strtolower( preg_replace( '/\s+/', '', $value ) );
 
 			if ( 0 === strpos( $trimmed, '#' ) ) {
 				continue;
 			}
 
-			$remove[] = $attribute->nodeName;
+			$remove[] = $attribute;
 			continue;
 		}
 
 		// A style attribute can reach out with url() or, on old engines, run
 		// through expression().
 		if ( 'style' === $name && preg_match( '/url\s*\(|expression\s*\(|javascript\s*:/i', $value ) ) {
-			$remove[] = $attribute->nodeName;
+			$remove[] = $attribute;
 		}
 	}
 
-	foreach ( $remove as $name ) {
-		$node->removeAttribute( $name );
+	foreach ( $remove as $attribute ) {
+		$node->removeAttributeNode( $attribute );
 	}
+}
+
+/**
+ * Whether an SVG style element reaches out or runs something.
+ *
+ * Exports from Illustrator, Figma and Inkscape keep their colours in a style
+ * element, so the element is kept. One that pulls in another file (@import or
+ * url()) or holds a script-style value is not.
+ *
+ * @param DOMElement $node Element to check.
+ * @return bool True when the element should be removed.
+ */
+function blueworx_media_svg_style_is_unsafe( $node ) {
+	if ( 'style' !== strtolower( $node->localName ) ) {
+		return false;
+	}
+
+	// url(#id) points inside the file (a gradient or clip path) and is kept.
+	return 1 === preg_match( '/@import|url\s*\(\s*(?![\'"]?\s*#)|expression\s*\(|javascript\s*:|behaviou?r\s*:|-moz-binding/i', (string) $node->textContent );
 }
 
 // phpcs:enable WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase

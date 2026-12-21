@@ -1,57 +1,26 @@
 /**
  * Runs the PHP check scripts as part of the normal suite.
  *
- * The scripts in tests/php cover the parts of single sign-on that must be right
- * before anything else matters — token forgery, replay, and who gets linked to
- * which account. They need no WordPress and no browser, but the shared CI
+ * The scripts in tests/php cover the parts that must be right before anything
+ * else matters — token forgery, replay, who gets linked to which account, what
+ * an upload may carry. They need no WordPress and no browser, but the shared CI
  * workflow has no step to call them, so without this they would never run on a
- * pull request and would quietly rot.
+ * pull request and would quietly rot. Every file named *-test.php in that
+ * folder runs; adding one needs no change here.
  *
  * They are skipped rather than failed where PHP is absent, so a machine without
  * it can still run the browser suite.
  */
 
 import { execFileSync } from 'node:child_process';
+import { readdirSync } from 'node:fs';
 import { test, expect } from './helpers.js';
 
-const SCRIPTS = [
-  'discovery-test.php',
-  'jwt-test.php',
-  'login-redirect-test.php',
-  'users-test.php',
-  'sso-flow-test.php',
-  'rest-users-test.php',
-  'guides-access-test.php',
-  'view-as-access-test.php',
-  'view-as-role-swap-test.php',
-  'display-names-test.php',
-  'auto-updates-test.php',
-  'app-screens-test.php',
-  'readonly-access-test.php',
-  'external-access-test.php',
-  'disable-comments-test.php',
-  'password-reset-emails-test.php',
-  'mcp-oauth-test.php',
-  'mcp-forge-test.php',
-  'mcp-site-test.php',
-  'mcp-changelog-test.php',
-  'tracking-codes-test.php',
-  'topbar-sites-test.php',
-  'login-security-multisite-test.php',
-  'multisite-accounts-test.php',
-  'admin-menu-badges-test.php',
-  'robots-txt-test.php',
-  'cache-purge-test.php',
-  'network-menu-icons-test.php',
-  'application-passwords-test.php',
-  'feature-defaults-test.php',
-  'theme-lifecycle-test.php',
-  'bot-control-test.php',
-  'speed-test.php',
-  'guest-page-cache-test.php',
-  'pagespeed-test.php',
-  'sections-test.php',
-];
+// Every check in tests/php, found rather than listed. A hand-kept list here once left
+// more than fifty of them out, so they only ran for whoever remembered to run them.
+const SCRIPTS = readdirSync('tests/php')
+  .filter((name) => name.endsWith('-test.php'))
+  .sort();
 
 let phpAvailable = true;
 
