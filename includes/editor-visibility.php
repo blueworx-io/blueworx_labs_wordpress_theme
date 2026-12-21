@@ -28,12 +28,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Whether Spectra's own "hide on device" switches are taken away from this person.
  *
  * Everyone but BlueWorx staff (Client Admins included), the same people the
- * code view and the Custom HTML block are taken from.
+ * code view and the Custom HTML block are taken from. Only where WordPress has
+ * its own Hide (6.9 and newer): before that Spectra's switches are the only way
+ * to hide a section, so they stay.
  *
  * @return bool
  */
 function blueworx_editor_visibility_hides_device_switches() {
-	return ! current_user_can( blueworx_staff_capability() );
+	return is_wp_version_compatible( '6.9' ) && ! current_user_can( blueworx_staff_capability() );
 }
 
 /**
@@ -64,7 +66,7 @@ function blueworx_editor_visibility_enqueue() {
 	wp_enqueue_script(
 		'blueworx-editor-visibility',
 		BLUEWORX_LABS_URL . 'assets/js/editor-visibility.js',
-		array( 'wp-blocks', 'wp-hooks', 'wp-i18n' ),
+		array( 'wp-blocks', 'wp-compose', 'wp-data', 'wp-element', 'wp-hooks', 'wp-i18n' ),
 		blueworx_get_admin_asset_version( 'assets/js/editor-visibility.js' ),
 		true
 	);

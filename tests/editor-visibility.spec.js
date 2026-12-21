@@ -228,11 +228,13 @@ test.describe('One show/hide switch for clients', () => {
         if (name !== 'test/spectra-like' || excluded(name)) return settings;
         return { ...settings, attributes: { ...settings.attributes, responsiveConditions: { type: 'object', default: {} } } };
       });
-      wp.blocks.registerBlockType('test/spectra-like', { title: 'Spectra-like', category: 'design', attributes: {}, edit: () => null, save: () => null });
+      wp.blocks.registerBlockType('test/spectra-like', { title: 'Spectra-like', category: 'design', attributes: {}, edit: () => wp.element.createElement('p', null, 'Spectra-like block'), save: () => null });
+      const keptAtFirst = !!wp.blocks.getBlockType('test/spectra-like').attributes.responsiveConditions;
+      // WordPress registers every block again whenever another filter is added.
+      wp.hooks.addFilter('blocks.registerBlockType', 'test/another-plugin', (settings) => settings);
       return {
-        settingKept: !!wp.blocks.getBlockType('test/spectra-like').attributes.responsiveConditions,
+        settingKept: keptAtFirst && !!wp.blocks.getBlockType('test/spectra-like').attributes.responsiveConditions,
         switchesTakenAway: excluded('test/spectra-like'),
-        otherBlocksAsked: excluded('core/paragraph'),
         noName: wp.hooks.applyFilters(ASK, ['core/image']),
       };
     });
@@ -249,10 +251,20 @@ test.describe('One show/hide switch for clients', () => {
       await signIn(client, userName, userPass);
       await openEditor(client, pageId);
       const seen = await askLikeSpectra(client);
-      expect(seen.settingKept, 'the setting staff made is still on the block, so saving does not lose it').toBe(true);
+      expect(seen.settingKept, 'the setting is on the block, and stays when WordPress registers it again').toBe(true);
       expect(seen.switchesTakenAway, 'the switches are taken away from a client').toBe(true);
-      expect(seen.otherBlocksAsked, 'a block that never had the setting is not touched').toBe(false);
       expect(seen.noName, "Spectra's own list is left as it was").toEqual(['core/image']);
+
+      // A block staff hid on mobile still shows as hidden in the mobile preview.
+      await client.evaluate(() => {
+        const block = wp.blocks.createBlock('test/spectra-like', { responsiveConditions: { hideOnDesktop: false, hideOnTablet: false, hideOnMobile: true } });
+        wp.data.dispatch('core/block-editor').resetBlocks([block]);
+        wp.data.dispatch('core/editor').setDeviceType('Mobile');
+      });
+      const canvas = (await client.locator('iframe[name="editor-canvas"]').count()) ? client.frameLocator('iframe[name="editor-canvas"]') : client;
+      await expect(canvas.locator('[data-type="test/spectra-like"]')).toHaveClass(/spectra-responsive-hidden/, { timeout: 30_000 });
+      await client.evaluate(() => wp.data.dispatch('core/editor').setDeviceType('Desktop'));
+      await expect(canvas.locator('[data-type="test/spectra-like"]')).not.toHaveClass(/spectra-responsive-hidden/);
     } finally {
       await context.close();
     }

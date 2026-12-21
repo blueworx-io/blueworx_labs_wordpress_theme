@@ -16,6 +16,7 @@ require __DIR__ . '/stubs.php';
 define( 'BLUEWORX_LABS_URL', 'https://example.test/theme/' );
 
 $GLOBALS['staff']    = false;
+$GLOBALS['wp']       = '7.2';
 $GLOBALS['screen']   = (object) array( 'base' => 'post' );
 $GLOBALS['scripts']  = array();
 $GLOBALS['localize'] = array();
@@ -26,6 +27,9 @@ function blueworx_staff_capability() {
 }
 function current_user_can( $cap ) {
 	return $GLOBALS['staff'] && blueworx_staff_capability() === $cap;
+}
+function is_wp_version_compatible( $required ) {
+	return version_compare( $GLOBALS['wp'], $required, '>=' );
 }
 function blueworx_get_admin_asset_version( $file ) {
 	return 'v-' . $file;
@@ -69,12 +73,20 @@ blueworx_editor_visibility_enqueue();
 check( 'the script still loads, for the plain line', isset( $GLOBALS['scripts']['blueworx-editor-visibility'] ), true );
 check( 'with the switches left in', $GLOBALS['localize']['blueworx-editor-visibility'][1]['hideSwitches'] ?? null, false );
 
+echo "\nBefore WordPress had its own Hide (6.8), Spectra's switches stay for a client\n";
+$GLOBALS['staff'] = false;
+$GLOBALS['wp']    = '6.8.3';
+check( 'switches kept', blueworx_editor_visibility_hides_device_switches(), false );
+$GLOBALS['wp'] = '6.9';
+check( 'taken away from 6.9', blueworx_editor_visibility_hides_device_switches(), true );
+$GLOBALS['wp'] = '7.2';
+
 echo "\nOther screens\n";
 $GLOBALS['screen']  = (object) array( 'base' => 'site-editor' );
 $GLOBALS['scripts'] = array();
 blueworx_editor_visibility_enqueue();
 check( 'the Site Editor gets nothing', $GLOBALS['scripts'], array() );
-$GLOBALS['screen']  = null;
+$GLOBALS['screen'] = null;
 blueworx_editor_visibility_enqueue();
 check( 'no screen, no script', $GLOBALS['scripts'], array() );
 
