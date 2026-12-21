@@ -109,6 +109,8 @@ $uri = blueworx_mcp_rules_uri();
 $GLOBALS['list_calls'] = 0;
 $short                 = blueworx_mcp_rules_summary();
 check( 'the short rules do not ask for the plugin list', $GLOBALS['list_calls'], 0 );
+check( 'the short rules keep the first layout of a new page allowed', false !== strpos( $short, 'first layout once' ) && false !== strpos( $short, 'insert_section' ), true );
+check( 'and say the lock binds people who are not administrators', false !== strpos( $short, 'not an administrator' ), true );
 check( 'the short rules forbid switching plugins off too', false !== strpos( $short, 'switch off' ), true );
 
 $rules = blueworx_mcp_rules_text();

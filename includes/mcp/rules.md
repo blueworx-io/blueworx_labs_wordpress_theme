@@ -5,7 +5,7 @@ These are BlueWorx's rules for building and editing a site. They apply to anyone
 ## In short
 
 - Build in this order and stop at the first step that can do it: standard WordPress blocks, Spectra Blocks, Spectra Pro, site CSS, and only last a new generic theme block. No page builders.
-- Every page is locked: you can change words, images, links and list items, but never add, move, remove or restyle a section. Do not try to get round the lock.
+- Every page is locked once it is built. A new page with no sections yet can be given its first layout once (start it with list_sections and insert_section). After that, anyone who is not an administrator can change only words, images, links, list items and show or hide, and never add, move, remove or restyle a section. Do not try to get round the lock.
 - Use only approved plugins. Never install, switch on, switch off or delete a plugin or theme.
 - Every form is a SureForms form.
 - Site CSS goes in Additional CSS, uses the theme's named styles only (no typed-in values, no !important), and every class carries the site's prefix.
