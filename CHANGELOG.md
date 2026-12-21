@@ -8,11 +8,29 @@ Versions 1.x were the BlueWorx Labs | WordPress Enhancements plugin. Their
 history is in the plugin's own repository,
 [blueworx-io/blueworx_labs_wordpress](https://github.com/blueworx-io/blueworx_labs_wordpress/blob/main/CHANGELOG.md).
 
-## [2.60.0] - 2026-12-21
+## [2.62.0] - 2026-12-21
 
 ### Changed
 - Clients now hide a section with one switch: WordPress's own "Hide" in the block's options menu. A hidden section stays in the editor, where it can be shown again, but it does not show on the live page. The hide window now says so in plain words. The page lock lets it through, because hiding changes a setting, not the layout.
 - Spectra's own "Hide on Desktop / Tablet / Mobile" switches (under Responsive Conditions) now stay with BlueWorx staff on WordPress 6.9 and newer (where WordPress has its own Hide), so a client sees one way to hide a section, not two. A section staff hid on one device still shows as hidden in that device preview. Anything staff already set stays on the page, and a client saving the page does not lose it. Administrators see no change.
+
+## [2.61.0] - 2026-12-21
+
+### Added
+- A one-line hint at the top of the Block tab for clients editing a locked page that already has its sections: pick a section in the list on the left (the Document Overview button at the top opens it if it is closed), then change its words, pictures and links on the page itself. Administrators, new pages and unlocked pages see nothing new, and the hint goes away if the page is unlocked while it is open.
+
+## [2.60.0] - 2026-12-21
+
+### Security
+- A full code audit of the theme (written up in `docs/code-audit-2026-12.md`). The one real hole it found is closed: the SVG upload cleaner could be walked past by writing the same dangerous markup under a different namespace prefix (a script element, or a `javascript:` link, spelled with a prefix of the uploader's choosing). The cleaner now judges every element and attribute by its real name, and also removes a style, or a colour or fill setting, that pulls in another file, however its CSS is written. A gradient written with spaces or quotes, such as `url( "#id" )`, is kept. It only matters on a site where SVG uploads are switched on for a role.
+- The limits on wrong support-access keys, Claude app registrations and Klaviyo form copies now count the visitor, not the proxy in front of the site. Behind Cloudflare or a load balancer they counted every visitor as one address, so one person guessing could lock out everyone, support included. A proxy on the same machine is believed only when the site names it, however its address is written, so a visitor cannot choose their own address through one that passes headers on unchanged. The support-access log now records the visitor's address too.
+
+### Changed
+- The PHP checks in `tests/php` now all run on every pull request, and `npm run test:php` runs the same set. Before, the pull request ran 36 of the 89 and `test:php` ran a different list, so more than fifty checks only ran for someone who remembered them. Both now read the folder, so a new check is picked up by its file name, and both find it from any starting folder.
+- The code checker's "lowest WordPress version" is now 6.3, the version the theme itself asks for (it said 5.0).
+
+### Added
+- Checks for the SVG cleaner (it had none) and for the visitor-address helper.
 
 ## [2.59.0] - 2026-12-21
 

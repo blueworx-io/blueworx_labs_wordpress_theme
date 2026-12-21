@@ -528,7 +528,7 @@ add_action( 'rest_api_init', 'blueworx_klaviyo_forms_register_route' );
  * @return WP_REST_Response|WP_Error
  */
 function blueworx_klaviyo_receive_html_form( $request ) {
-	$ip  = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '';
+	$ip  = blueworx_throttle_address();
 	$key = 'blueworx_klaviyo_form_rate_' . md5( $ip );
 	$hit = (int) get_transient( $key );
 

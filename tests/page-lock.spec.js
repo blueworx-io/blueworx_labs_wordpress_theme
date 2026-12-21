@@ -87,6 +87,8 @@ test.describe('Locked pages', () => {
     const stamp = Date.now();
     let pageId = 0;
     let userId = 0;
+    let freshId = 0;
+    let lookalikeId = 0;
 
     try {
       // The admin makes a page and locks it.
@@ -113,6 +115,10 @@ test.describe('Locked pages', () => {
         await adminPanel.locator('.components-panel__body-toggle').click();
       }
       await expect(adminPanel.locator('input[type="checkbox"]')).toBeChecked();
+      // An administrator is not given the client's hint: wait for the Block tab, then look.
+      await page.frameLocator('iframe[name="editor-canvas"]').locator('.wp-block-paragraph').first().click();
+      await expect(page.locator('.block-editor-block-inspector')).toBeVisible();
+      await expect(page.locator('.blueworx-block-hint')).toHaveCount(0);
       // Leave the editor so the admin is not still "editing" while the client is.
       await page.goto('/wp-admin/edit.php?post_type=page');
 
@@ -184,16 +190,76 @@ test.describe('Locked pages', () => {
       }
       await expect(panel).toContainText('This page is locked');
       await expect(panel.locator('input[type="checkbox"]')).toHaveCount(0);
-      await client.frameLocator('iframe[name="editor-canvas"]').locator('.wp-block-paragraph').first().click();
-      await expect(client.getByRole('button', { name: 'Move up' })).toHaveCount(0);
+      // The Block tab carries one plain line telling a client what to do, and
+      // it is there before any block is picked.
+      const hint = client.locator('.blueworx-block-hint');
+      await client.getByRole('tab', { name: 'Block', exact: true }).click();
+      await expect(client.locator('.block-editor-block-inspector__no-blocks')).toBeVisible();
+      await expect(hint).toBeVisible();
+      await expect(hint).toContainText('Pick a section in the list on the left');
+      await expect(hint).toContainText('Document Overview');
+      await expect(hint).toContainText('on the page itself');
 
-      // The admin unlocks, and the client's block goes in.
+      // Picking a block leaves the line in place, and the first click puts the
+      // cursor in the text: typing straight away lands in the block.
+      const canvas = client.frameLocator('iframe[name="editor-canvas"]');
+      await canvas.locator('.wp-block-paragraph').first().click();
+      await expect(client.getByRole('button', { name: 'Move up' })).toHaveCount(0);
+      await expect(hint).toBeVisible();
+      await client.keyboard.type('Typed at once. ');
+      await expect(canvas.locator('.wp-block-paragraph').first()).toContainText('Typed at once.');
+      await expect(client.locator('.blueworx-block-hint')).toHaveCount(1);
+
+      // A new page is locked from the start but has no sections yet, so the
+      // client is still adding them: no hint about picking one from the list.
+      const fresh = await client.request.post('/wp-json/wp/v2/pages', {
+        headers: clientHeaders,
+        data: { title: `New client page ${stamp}`, status: 'draft' },
+      });
+      expect(fresh.ok(), await fresh.text()).toBe(true);
+      const freshPost = await fresh.json();
+      freshId = freshPost.id;
+      expect(freshPost.meta._blueworx_page_lock).toBe(true);
+      // Text that only looks like a block comment is not a section, so the page lock's own check finds none.
+      const hintFor = async (id) => (await (await client.request.get(`/wp-json/wp/v2/pages/${id}?context=edit&_fields=blueworx_page_hint`, { headers: clientHeaders })).json()).blueworx_page_hint;
+      expect(await hintFor(freshId)).toBe(false);
+      const lookalike = await client.request.post('/wp-json/wp/v2/pages', {
+        headers: clientHeaders,
+        data: { title: `Look-alike page ${stamp}`, status: 'draft', content: 'Plain words <!-- wp:Notes -->' },
+      });
+      expect(lookalike.ok(), await lookalike.text()).toBe(true);
+      lookalikeId = (await lookalike.json()).id;
+      expect(await hintFor(lookalikeId)).toBe(false);
+      expect(await hintFor(pageId)).toBe(true);
+      const second = await context.newPage();
+      await second.emulateMedia({ reducedMotion: 'reduce' });
+      await openEditor(second, freshId);
+      // A section block the page lock offers this client: the theme's own header
+      // block when the site has it, otherwise the first one on offer.
+      const inserted = await second.evaluate(() => {
+        const editor = wp.data.select('core/block-editor');
+        const offered = editor.getInserterItems().map((item) => item.name);
+        const name = offered.includes('blueworx/header-actions') ? 'blueworx/header-actions' : offered[0];
+        if (!name) return '';
+        wp.data.dispatch('core/block-editor').insertBlock(wp.blocks.createBlock(name));
+        return name;
+      });
+      expect(inserted, 'the page lock offers this client at least one section block').not.toBe('');
+      await second.getByRole('tab', { name: 'Block', exact: true }).click();
+      await expect(second.locator('.block-editor-block-inspector')).toBeVisible();
+      await expect(second.locator('.blueworx-block-hint')).toHaveCount(0);
+      await second.close();
+
+      // The admin unlocks, in their own session, while the client has the page
+      // open. The client's open editor asks the server again, so the line goes
+      // without a reload.
       const unlocked = await page.request.post(`/wp-json/wp/v2/pages/${pageId}`, {
         headers,
         data: { meta: { _blueworx_page_lock: false } },
       });
       expect(unlocked.ok(), await unlocked.text()).toBe(true);
       expect((await unlocked.json()).meta._blueworx_page_lock).toBe(false);
+      await expect(hint).toHaveCount(0, { timeout: 60_000 });
 
       const addedNow = await client.request.post(`/wp-json/wp/v2/pages/${pageId}`, {
         headers: clientHeaders,
@@ -203,6 +269,8 @@ test.describe('Locked pages', () => {
       await context.close();
     } finally {
       if (pageId) await page.request.delete(`/wp-json/wp/v2/pages/${pageId}?force=true`, { headers });
+      if (lookalikeId) await page.request.delete(`/wp-json/wp/v2/pages/${lookalikeId}?force=true`, { headers });
+      if (freshId) await page.request.delete(`/wp-json/wp/v2/pages/${freshId}?force=true`, { headers });
       if (userId) await page.request.delete(`/wp-json/wp/v2/users/${userId}?force=true&reassign=1`, { headers });
     }
   });
