@@ -8,6 +8,11 @@ Versions 1.x were the BlueWorx Labs | WordPress Enhancements plugin. Their
 history is in the plugin's own repository,
 [blueworx-io/blueworx_labs_wordpress](https://github.com/blueworx-io/blueworx_labs_wordpress/blob/main/CHANGELOG.md).
 
+## [2.60.0] - 2026-12-21
+
+### Added
+- Anyone who connects an AI client to a site through the Connect Claude (MCP) connection is now given BlueWorx's development rules: the page building order, the page lock, approved plugins, forms use SureForms and the site CSS rules. They arrive in the server's instructions when the client connects, and can be read in full as the MCP resource `blueworx://rules/development`. The rules are kept in one file in the theme, `includes/mcp/rules.md`, so they update with each release. The tools that create, change or bin content, add sections or call site routes point to them.
+
 ## [2.59.0] - 2026-12-21
 
 ### Changed

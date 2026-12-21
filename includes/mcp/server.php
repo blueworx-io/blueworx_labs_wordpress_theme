@@ -166,13 +166,21 @@ function blueworx_mcp_handle_message( $message, $grant ) {
 				$id,
 				array(
 					'protocolVersion' => in_array( $asked, $versions, true ) ? $asked : $versions[0],
-					'capabilities'    => array( 'tools' => array( 'listChanged' => false ) ),
+					'capabilities'    => array(
+						'tools'     => array( 'listChanged' => false ),
+						'resources' => array(
+							'subscribe'   => false,
+							'listChanged' => false,
+						),
+					),
 					'serverInfo'      => array(
 						'name'    => 'blueworx-wordpress',
 						'title'   => get_bloginfo( 'name' ),
 						'version' => defined( 'BLUEWORX_LABS_VERSION' ) ? BLUEWORX_LABS_VERSION : '0',
 					),
-					'instructions'    => 'Tools for reading and editing the content of the WordPress site at ' . home_url() . '. New content is created as a draft unless you are asked to publish it. Files cannot be uploaded.' . ( blueworx_mcp_grant_site_access( $grant ) ? ' Everything else the site can do (its settings, SureCart, and the settings other plugins keep) is reached with site_request, which calls any route of the site as the administrator who connected Claude; list_site_routes shows them. Plugins, themes and users cannot be installed, switched or changed.' : '' ) . ' Pages marked built_with_elementor keep their layout outside the content field, so editing content will not change what visitors see on them.'
+					'instructions'    => blueworx_mcp_rules_text() . "
+
+" . 'Tools for reading and editing the content of the WordPress site at ' . home_url() . '. New content is created as a draft unless you are asked to publish it. Files cannot be uploaded.' . ( blueworx_mcp_grant_site_access( $grant ) ? ' Everything else the site can do (its settings, SureCart, and the settings other plugins keep) is reached with site_request, which calls any route of the site as the administrator who connected Claude; list_site_routes shows them. Plugins, themes and users cannot be installed, switched or changed.' : '' ) . ' Pages marked built_with_elementor keep their layout outside the content field, so editing content will not change what visitors see on them.'
 						. ( blueworx_mcp_surecart_active() ? ' The site also runs SureCart, its shop: get_store_settings, list_store_records, get_store_record and get_store_sales read products, prices, orders, subscriptions, customers, settings, the store\'s look and sales. These four only read.' . ( blueworx_mcp_grant_site_access( $grant ) ? ' To change the shop (products, prices, coupons, settings and the rest), use site_request on SureCart\'s own routes under /surecart/v1 (list_site_routes with the namespace "surecart/v1" shows them), and read a record first. The content tools will not change SureCart\'s own product, collection and form records or its checkout, shop and account pages; use site_request for those.' : ' This connection cannot change the shop: say which SureCart screen to open (most records have an admin_link) and what to change there, or ask an administrator to disconnect and connect Claude again to allow it.' ) : '' )
 						. ( blueworx_mcp_forge_active() ? ' The site also runs Forge, a project tracker: the *_project and *_task tools read and change its projects and tasks, get_team_capacity shows who has room week by week, and get_site_info lists its sites, people and statuses. Everything else in Forge is reached with forge_request, which calls any Forge route as the administrator who connected Claude; list_forge_routes shows them.' : '' ),
 				)
@@ -195,7 +203,13 @@ function blueworx_mcp_handle_message( $message, $grant ) {
 			return blueworx_mcp_rpc_result( $id, blueworx_mcp_call_tool( $name, $args, $grant ) );
 
 		case 'resources/list':
-			return blueworx_mcp_rpc_result( $id, array( 'resources' => array() ) );
+			return blueworx_mcp_rpc_result( $id, array( 'resources' => blueworx_mcp_resource_definitions() ) );
+
+		case 'resources/read':
+			$uri    = isset( $params['uri'] ) ? (string) $params['uri'] : '';
+			$result = blueworx_mcp_resource_read( $uri );
+
+			return null === $result ? blueworx_mcp_rpc_error( $id, -32002, 'Resource not found: ' . $uri ) : blueworx_mcp_rpc_result( $id, $result );
 
 		case 'prompts/list':
 			return blueworx_mcp_rpc_result( $id, array( 'prompts' => array() ) );
@@ -396,7 +410,7 @@ function blueworx_mcp_tool_definitions() {
 		array(
 			'name'        => 'create_content',
 			'title'       => 'Create content',
-			'description' => 'Creates an item. Saved as a draft unless status says otherwise.',
+			'description' => 'Creates an item. Saved as a draft unless status says otherwise.' . blueworx_mcp_rules_pointer(),
 			'inputSchema' => array(
 				'type'       => 'object',
 				'properties' => array_merge( array( 'type' => $type ), $fields ),
@@ -411,7 +425,7 @@ function blueworx_mcp_tool_definitions() {
 		array(
 			'name'        => 'update_content',
 			'title'       => 'Update content',
-			'description' => 'Changes an existing item. Only the fields given are changed. WordPress keeps a revision, so changes can be undone from the editor.',
+			'description' => 'Changes an existing item. Only the fields given are changed. WordPress keeps a revision, so changes can be undone from the editor.' . blueworx_mcp_rules_pointer(),
 			'inputSchema' => array(
 				'type'       => 'object',
 				'properties' => array_merge(
@@ -433,7 +447,7 @@ function blueworx_mcp_tool_definitions() {
 		array(
 			'name'        => 'trash_content',
 			'title'       => 'Move content to the bin',
-			'description' => 'Moves an item to the bin, where it can be restored from for 30 days. Nothing is deleted permanently.',
+			'description' => 'Moves an item to the bin, where it can be restored from for 30 days. Nothing is deleted permanently.' . blueworx_mcp_rules_pointer(),
 			'inputSchema' => array(
 				'type'       => 'object',
 				'properties' => array(
