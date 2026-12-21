@@ -217,46 +217,12 @@ check( 'a header that only mentions cookie in its value is not a cookie', bluewo
 check( 'one already sent is not', blueworx_guest_cache_finish_wants_header( true, array(), 200 ), false );
 check( 'one that turned into an error is not', blueworx_guest_cache_finish_wants_header( false, array(), 500 ), false );
 
-// A page with a SureForms form: WordPress's own no-cache line is replaced, any other is not.
+// A page with a SureForms form: any no-cache header, whoever sent it, is left in place.
 $wp_nocache = 'Cache-Control: no-cache, must-revalidate, max-age=0, no-store, private';
-/**
- * Stands in for core's own header list, which runs the same filter when it is read.
- *
- * @return array
- */
-function wp_get_nocache_headers() {
-	blueworx_guest_cache_on_nocache_headers( array() );
-	return array( 'Cache-Control' => 'no-cache, must-revalidate, max-age=0, no-store, private' );
-}
-/**
- * Stands in for core: records who called, as the filter does when nocache_headers() runs.
- *
- * @return void
- */
-function nocache_headers() {
-	blueworx_guest_cache_on_nocache_headers( isset( $GLOBALS['filtered'] ) ? $GLOBALS['filtered'] : array() );
-}
-require __DIR__ . '/fixtures/plugins/sureforms/caller.php';
-check( 'reading WordPress no-cache value does not count as somebody asking', ( blueworx_guest_cache_wp_nocache_value() && ! blueworx_guest_cache_nocache_origin()['other'] ), true );
-check( 'WordPress no-cache headers stop an ordinary page', blueworx_guest_cache_finish_wants_header( false, array( $wp_nocache ), 200 ), false );
-check( 'a SureForms page is still stopped while nobody has said where the no-cache came from', blueworx_guest_cache_finish_wants_header( false, array( $wp_nocache ), 200, true ), false );
-sureforms_stand_in_nocache( array() );
-check( 'a call from the SureForms plugin folder is noted as SureForms', blueworx_guest_cache_nocache_is_sureforms(), true );
-check( 'when only SureForms asked, its no-cache line is replaced', blueworx_guest_cache_finish_wants_header( false, array( $wp_nocache ), 200, true ), true );
-check( 'but not on a page without a SureForms form', blueworx_guest_cache_finish_wants_header( false, array( $wp_nocache ), 200 ), false );
-check( 'the same line in another case and spacing counts as WordPress own line', blueworx_guest_cache_has_cache_control( array( 'cache-control:  No-Cache, Must-Revalidate, Max-Age=0, No-Store, Private' ), true ), false );
-$GLOBALS['filtered'] = array( 'Cache-Control' => 'private, no-store' );
-blueworx_guest_cache_on_nocache_headers_first( array( 'Cache-Control' => 'no-cache' ) );
-sureforms_stand_in_nocache( array() );
-check( 'a plugin changing the headers on the way is noted, even from the SureForms folder', blueworx_guest_cache_nocache_origin()['other'], true );
-check( 'and its header is then never replaced', blueworx_guest_cache_finish_wants_header( false, array( $wp_nocache ), 200, true ), false );
-unset( $GLOBALS['filtered'] );
-nocache_headers();
-check( 'a call from anywhere else is noted as another plugin', blueworx_guest_cache_nocache_origin()['other'], true );
-check( 'once another plugin asked as well, the opt-out stays', blueworx_guest_cache_finish_wants_header( false, array( $wp_nocache ), 200, true ), false );
-check( 'another plugin no-store still stops a form page', blueworx_guest_cache_finish_wants_header( false, array( 'Cache-Control: no-store' ), 200, true ), false );
-check( 'a form page that set a cookie is not kept', blueworx_guest_cache_finish_wants_header( false, array( $wp_nocache, 'Set-Cookie: a=b' ), 200, true ), false );
-check( 'a form page that turned into an error is not kept', blueworx_guest_cache_finish_wants_header( false, array( $wp_nocache ), 404, true ), false );
+check( 'WordPress no-cache headers stop the page, SureForms or not', blueworx_guest_cache_finish_wants_header( false, array( $wp_nocache ), 200 ), false );
+check( 'another no-store stops it too', blueworx_guest_cache_finish_wants_header( false, array( 'Cache-Control: no-store' ), 200 ), false );
+check( 'a form page that set a cookie is not kept', blueworx_guest_cache_finish_wants_header( false, array( 'Set-Cookie: a=b' ), 200 ), false );
+check( 'a form page that turned into an error is not kept', blueworx_guest_cache_finish_wants_header( false, array(), 404 ), false );
 check( 'a form page is kept for an hour', blueworx_guest_cache_control_value( true ), 'public, max-age=0, s-maxage=3600' );
 $GLOBALS['filters']['blueworx_guest_cache_ttl'] = function () {
 	return 6 * 3600;

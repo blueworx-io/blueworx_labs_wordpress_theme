@@ -16,11 +16,12 @@
  *   said "do not cache" (nocache_headers(), DONOTCACHEPAGE, its own Cache-Control).
  *
  * A page with a SureForms form is kept too, for a signed-out visitor (cache-never.php
- * decides, and the checks above still apply). If SureForms itself sent WordPress's
- * usual no-cache headers, they are replaced here by the public ones, kept for one hour
- * at most so the form's nonce, good for twelve to twenty-four, is still valid when a
- * kept copy is shown. Any other plugin's no-cache is never overridden. Breeze, which
- * keeps pages for a day, is always told not to store such a page.
+ * decides, and the checks above still apply), kept for one hour at most so the
+ * form's nonce, good for twelve to twenty-four, is still valid when a kept copy is
+ * shown. A no-cache header that anything else has sent, SureForms included (it sends
+ * one for a field that shows the visitor's own IP address or a cookie), is never
+ * replaced: the page is not kept. Breeze, which keeps pages for a day, is always
+ * told not to store such a page.
  *
  * The page cache is emptied by the cache refresh (cache-refresh.php) when a
  * post, comment, menu, widget, theme or plugin changes, and this
@@ -245,151 +246,19 @@ function blueworx_guest_cache_shows_browsing_history() {
 }
 
 /**
- * The Cache-Control value WordPress's nocache_headers() sends.
- *
- * @return string Header value.
- */
-function blueworx_guest_cache_wp_nocache_value() {
-	// Reading the headers runs the nocache_headers filter; that is not somebody asking for them.
-	blueworx_guest_cache_nocache_origin( 'pause' );
-	$headers = function_exists( 'wp_get_nocache_headers' ) ? wp_get_nocache_headers() : array();
-	blueworx_guest_cache_nocache_origin( 'resume' );
-
-	return isset( $headers['Cache-Control'] ) ? (string) $headers['Cache-Control'] : 'no-cache, must-revalidate, max-age=0, no-store, private';
-}
-
-/**
- * Which plugins have called nocache_headers() on this request.
- *
- * @param string $note 'sureforms' or 'other' to record a call; 'pause' and 'resume' to stop and start recording; empty to only read.
- * @return array Whether SureForms called it ('sureforms'), whether anything else did ('other'), and whether recording is paused ('paused').
- */
-function blueworx_guest_cache_nocache_origin( $note = '' ) {
-	static $seen = array(
-		'sureforms' => false,
-		'other'     => false,
-		'paused'    => false,
-	);
-
-	if ( 'pause' === $note || 'resume' === $note ) {
-		$seen['paused'] = 'pause' === $note;
-	} elseif ( '' !== $note && isset( $seen[ $note ] ) && ! $seen['paused'] ) {
-		$seen[ $note ] = true;
-	}
-
-	return $seen;
-}
-
-/**
- * Keeps the headers as WordPress made them, before any plugin changed them.
- *
- * @param array|null $set Headers to keep; null to take what was kept (and forget it).
- * @return array|null The kept headers when taking, null when none.
- */
-function blueworx_guest_cache_nocache_snapshot( $set = null ) {
-	static $kept = null;
-
-	if ( null !== $set ) {
-		$kept = $set;
-		return null;
-	}
-
-	$was  = $kept;
-	$kept = null;
-
-	return $was;
-}
-
-/**
- * Runs first on the nocache_headers filter, to remember the headers as WordPress made them.
- *
- * @param array $headers The headers WordPress is about to send.
- * @return array The same headers.
- */
-function blueworx_guest_cache_on_nocache_headers_first( $headers ) {
-	blueworx_guest_cache_nocache_snapshot( (array) $headers );
-
-	return $headers;
-}
-
-/**
- * Notes who asked for the no-cache headers, so only SureForms' own are replaced.
- *
- * Runs last on the nocache_headers filter. Headers that a plugin changed on the way
- * (private, no-store, say) are that plugin's own wish and are never replaced.
- *
- * @param array $headers The headers WordPress is about to send.
- * @return array The same headers.
- */
-function blueworx_guest_cache_on_nocache_headers( $headers ) {
-	$from = 'other';
-	$made = blueworx_guest_cache_nocache_snapshot();
-
-	// The file that called nocache_headers() itself; a callback of another plugin that
-	// SureForms happens to run is not SureForms. Only the plugin's own folders count
-	// (sureforms and sureforms-pro), not a plugin whose name merely starts the same.
-	foreach ( debug_backtrace( DEBUG_BACKTRACE_IGNORE_ARGS, 15 ) as $frame ) { // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_debug_backtrace -- Reads which plugin called, nothing is logged.
-		if ( isset( $frame['function'] ) && 'nocache_headers' === $frame['function'] ) {
-			$file = isset( $frame['file'] ) ? str_replace( '\\', '/', (string) $frame['file'] ) : '';
-
-			if ( ( null === $made || $made === $headers ) && 1 === preg_match( '#/plugins/sureforms(-pro)?/#i', $file ) ) {
-				$from = 'sureforms';
-			}
-
-			break;
-		}
-	}
-
-	blueworx_guest_cache_nocache_origin( $from );
-
-	return $headers;
-}
-
-/**
- * Whether the no-cache headers on this page are SureForms' own, and nobody else's.
- *
- * @return bool True when SureForms asked for them and no other plugin did.
- */
-function blueworx_guest_cache_nocache_is_sureforms() {
-	$seen = blueworx_guest_cache_nocache_origin();
-
-	return $seen['sureforms'] && ! $seen['other'];
-}
-
-/**
  * Whether a header list already carries a Cache-Control line.
  *
- * @param string[] $headers   Lines such as "Cache-Control: no-store", from headers_list().
- * @param bool     $form_page True on a page with a SureForms form, where SureForms' own no-cache line does not count.
+ * @param string[] $headers Lines such as "Cache-Control: no-store", from headers_list().
  * @return bool True when something has already said how the page may be cached.
  */
-function blueworx_guest_cache_has_cache_control( $headers, $form_page = false ) {
+function blueworx_guest_cache_has_cache_control( $headers ) {
 	foreach ( (array) $headers as $line ) {
-		$line = ltrim( (string) $line );
-
-		if ( 0 !== stripos( $line, 'cache-control:' ) ) {
-			continue;
+		if ( 0 === stripos( ltrim( (string) $line ), 'cache-control:' ) ) {
+			return true;
 		}
-
-		if ( $form_page && blueworx_guest_cache_nocache_is_sureforms() && strtolower( trim( substr( $line, 14 ) ) ) === strtolower( blueworx_guest_cache_wp_nocache_value() ) ) {
-			continue;
-		}
-
-		return true;
 	}
 
 	return false;
-}
-
-/**
- * Takes WordPress's no-cache headers off a page so the public one can go out.
- *
- * @return void
- */
-function blueworx_guest_cache_drop_nocache_headers() {
-	foreach ( array( 'Cache-Control', 'Expires', 'Pragma' ) as $name ) {
-		header_remove( $name );
-	}
 }
 
 /**
@@ -470,11 +339,7 @@ function blueworx_guest_cache_allowed() {
 function blueworx_guest_cache_finish( $buffer ) {
 	$form_page = function_exists( 'blueworx_cache_never_guest_form_page' ) && blueworx_cache_never_guest_form_page();
 
-	if ( blueworx_guest_cache_finish_wants_header( headers_sent(), headers_list(), http_response_code(), $form_page ) ) {
-		if ( $form_page ) {
-			blueworx_guest_cache_drop_nocache_headers();
-		}
-
+	if ( blueworx_guest_cache_finish_wants_header( headers_sent(), headers_list(), http_response_code() ) ) {
 		header( 'Cache-Control: ' . blueworx_guest_cache_control_value( $form_page ) );
 	}
 
@@ -534,11 +399,10 @@ function blueworx_guest_cache_form_found() {
  * @param bool      $headers_sent Whether output has already started.
  * @param string[]  $headers      Header lines so far.
  * @param int|false $status       Response status; false on the command line.
- * @param bool      $form_page    True on a page with a SureForms form, where WordPress's own no-cache line is replaced.
  * @return bool False when the page said "do not cache" or set a cookie while it was built, or has gone out already.
  */
-function blueworx_guest_cache_finish_wants_header( $headers_sent, $headers, $status, $form_page = false ) {
-	if ( $headers_sent || ( defined( 'DONOTCACHEPAGE' ) && DONOTCACHEPAGE ) || blueworx_guest_cache_has_cache_control( $headers, $form_page ) || blueworx_guest_cache_sets_cookie( $headers ) ) {
+function blueworx_guest_cache_finish_wants_header( $headers_sent, $headers, $status ) {
+	if ( $headers_sent || ( defined( 'DONOTCACHEPAGE' ) && DONOTCACHEPAGE ) || blueworx_guest_cache_has_cache_control( $headers ) || blueworx_guest_cache_sets_cookie( $headers ) ) {
 		return false;
 	}
 
@@ -557,7 +421,7 @@ function blueworx_guest_cache_finish_wants_header( $headers_sent, $headers, $sta
 function blueworx_guest_cache_send() {
 	$form_page = function_exists( 'blueworx_cache_never_guest_form_page' ) && blueworx_cache_never_guest_form_page();
 
-	if ( headers_sent() || blueworx_guest_cache_has_cache_control( headers_list(), $form_page ) || ! blueworx_guest_cache_allowed() ) {
+	if ( headers_sent() || blueworx_guest_cache_has_cache_control( headers_list() ) || ! blueworx_guest_cache_allowed() ) {
 		blueworx_guest_cache_buffer_state( 'decided' );
 
 		// A SureForms page that Varnish will not keep still must stay out of Breeze.
@@ -583,8 +447,6 @@ function blueworx_guest_cache_send() {
 function blueworx_guest_page_cache_hooks() {
 	if ( blueworx_feature_enabled( 'guest_page_cache' ) && blueworx_feature_enabled( 'cache_auto' ) ) {
 		add_action( 'template_redirect', 'blueworx_guest_cache_send', 9999 );
-		add_filter( 'nocache_headers', 'blueworx_guest_cache_on_nocache_headers_first', PHP_INT_MIN );
-		add_filter( 'nocache_headers', 'blueworx_guest_cache_on_nocache_headers', PHP_INT_MAX );
 	}
 }
 blueworx_guest_page_cache_hooks();
