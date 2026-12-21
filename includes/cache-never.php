@@ -324,7 +324,10 @@ function blueworx_cache_never_guest_keepable() {
  * @return void
  */
 function blueworx_cache_never_mark() {
-	if ( ! defined( 'DONOTCACHEPAGE' ) ) {
+	if ( function_exists( 'blueworx_guest_cache_keep_breeze_out' ) ) {
+		// Also keeps Breeze out where site code has already set DONOTCACHEPAGE to false.
+		blueworx_guest_cache_keep_breeze_out();
+	} elseif ( ! defined( 'DONOTCACHEPAGE' ) ) {
 		define( 'DONOTCACHEPAGE', true ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- Standard page-cache opt-out constant.
 	}
 

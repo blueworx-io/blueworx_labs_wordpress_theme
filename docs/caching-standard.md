@@ -101,9 +101,13 @@ copy is still good when it is shown. For such a page the theme does not mark
 as the page is finished, as for any other page. Any Cache-Control header already on
 the page, whoever sent it (SureForms included, for a field that shows the visitor's
 own IP address or a cookie), is never replaced: the page is then not kept. The same
-goes for a cookie set while the page is built, or a `DONOTCACHEPAGE` set by anything
-else. It marks `DONOTCACHEPAGE` for Breeze, which keeps pages for a day, whether or
-not Varnish may keep the page. A form with a schedule or an entry limit (SureForms checks these as the
+goes for an `Expires` header (an expired one means "do not keep", and a public
+Cache-Control would override it), a cookie set while the page is built, or a
+`DONOTCACHEPAGE` set by anything else. It marks `DONOTCACHEPAGE` for Breeze, which
+keeps pages for a day, whether or not Varnish may keep the page. Where site code has
+already set `DONOTCACHEPAGE` to false (a constant cannot be changed), the theme sets
+Breeze's own "signed in, caching off" flags for that request instead, the one other
+thing Breeze checks before it stores a page. A form with a schedule or an entry limit (SureForms checks these as the
 page is built), or one whose id cannot be read, is never kept. A site that has the guest page
 cache or the automatic refresh switched off behaves as before: never kept. So does a
 site running a SureForms older than 2.14.3, which does not mark a page that shows a

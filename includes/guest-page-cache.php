@@ -13,7 +13,8 @@
  * - never on the cart, checkout and account pages (WooCommerce and SureCart), nor
  *   anywhere on a site that shows WooCommerce's "Recently Viewed Products" widget;
  * - never for a search, a login, a preview, a form post or a page that already
- *   said "do not cache" (nocache_headers(), DONOTCACHEPAGE, its own Cache-Control).
+ *   said "do not cache" (nocache_headers(), DONOTCACHEPAGE, its own Cache-Control
+ *   or Expires).
  *
  * A page with a SureForms form is kept too, for a signed-out visitor (cache-never.php
  * decides, and the checks above still apply), kept for one hour at most so the
@@ -21,7 +22,8 @@
  * shown. A no-cache header that anything else has sent, SureForms included (it sends
  * one for a field that shows the visitor's own IP address or a cookie), is never
  * replaced: the page is not kept. Breeze, which keeps pages for a day, is always
- * told not to store such a page.
+ * told not to store such a page, even where site code has already set
+ * DONOTCACHEPAGE to false.
  *
  * The page cache is emptied by the cache refresh (cache-refresh.php) when a
  * post, comment, menu, widget, theme or plugin changes, and this
@@ -262,6 +264,26 @@ function blueworx_guest_cache_has_cache_control( $headers ) {
 }
 
 /**
+ * Whether a header list already carries an Expires line.
+ *
+ * Something has then said how long the page may be kept. An Expires in the past
+ * (or one that cannot be read) means "do not keep it", and a shared cache ignores
+ * Expires once a Cache-Control max-age is sent, so ours must not be added.
+ *
+ * @param string[] $headers Lines such as "Expires: 0", from headers_list().
+ * @return bool True when one is an Expires line.
+ */
+function blueworx_guest_cache_has_expires( $headers ) {
+	foreach ( (array) $headers as $line ) {
+		if ( 0 === stripos( ltrim( (string) $line ), 'expires:' ) ) {
+			return true;
+		}
+	}
+
+	return false;
+}
+
+/**
  * Whether a header list sets a cookie.
  *
  * A page that starts a session for this visitor is theirs, whatever else it says.
@@ -355,11 +377,25 @@ function blueworx_guest_cache_finish( $buffer ) {
 /**
  * Tells Breeze and other page caches not to store this page.
  *
+ * DONOTCACHEPAGE is the usual sign. A constant cannot be changed once set, so where
+ * site code has already set it to false, Breeze would store the page anyway, and a
+ * SureForms field showing one visitor's IP address or cookie would be served to the
+ * next. Breeze has one other stop, read as its buffer closes: its own "signed in,
+ * caching off for this user" flags. Those are set for this request instead. Breeze
+ * reads them nowhere else by then (checked on Breeze 2.1.18).
+ *
  * @return void
  */
 function blueworx_guest_cache_keep_breeze_out() {
 	if ( ! defined( 'DONOTCACHEPAGE' ) ) {
 		define( 'DONOTCACHEPAGE', true ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- Standard page-cache opt-out constant.
+	}
+
+	if ( ! DONOTCACHEPAGE ) {
+		// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Breeze's own flags, set to keep this page out of it.
+		$GLOBALS['breeze_user_logged']      = true;
+		$GLOBALS['breeze_use_cache_system'] = false;
+		// phpcs:enable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound
 	}
 }
 
@@ -399,10 +435,10 @@ function blueworx_guest_cache_form_found() {
  * @param bool      $headers_sent Whether output has already started.
  * @param string[]  $headers      Header lines so far.
  * @param int|false $status       Response status; false on the command line.
- * @return bool False when the page said "do not cache" or set a cookie while it was built, or has gone out already.
+ * @return bool False when the page said "do not cache" (or gave its own Expires) or set a cookie while it was built, or has gone out already.
  */
 function blueworx_guest_cache_finish_wants_header( $headers_sent, $headers, $status ) {
-	if ( $headers_sent || ( defined( 'DONOTCACHEPAGE' ) && DONOTCACHEPAGE ) || blueworx_guest_cache_has_cache_control( $headers ) || blueworx_guest_cache_sets_cookie( $headers ) ) {
+	if ( $headers_sent || ( defined( 'DONOTCACHEPAGE' ) && DONOTCACHEPAGE ) || blueworx_guest_cache_has_cache_control( $headers ) || blueworx_guest_cache_has_expires( $headers ) || blueworx_guest_cache_sets_cookie( $headers ) ) {
 		return false;
 	}
 
@@ -421,7 +457,7 @@ function blueworx_guest_cache_finish_wants_header( $headers_sent, $headers, $sta
 function blueworx_guest_cache_send() {
 	$form_page = function_exists( 'blueworx_cache_never_guest_form_page' ) && blueworx_cache_never_guest_form_page();
 
-	if ( headers_sent() || blueworx_guest_cache_has_cache_control( headers_list() ) || ! blueworx_guest_cache_allowed() ) {
+	if ( headers_sent() || blueworx_guest_cache_has_cache_control( headers_list() ) || blueworx_guest_cache_has_expires( headers_list() ) || ! blueworx_guest_cache_allowed() ) {
 		blueworx_guest_cache_buffer_state( 'decided' );
 
 		// A SureForms page that Varnish will not keep still must stay out of Breeze.

@@ -223,6 +223,10 @@ check( 'WordPress no-cache headers stop the page, SureForms or not', blueworx_gu
 check( 'another no-store stops it too', blueworx_guest_cache_finish_wants_header( false, array( 'Cache-Control: no-store' ), 200 ), false );
 check( 'a form page that set a cookie is not kept', blueworx_guest_cache_finish_wants_header( false, array( 'Set-Cookie: a=b' ), 200 ), false );
 check( 'a form page that turned into an error is not kept', blueworx_guest_cache_finish_wants_header( false, array(), 404 ), false );
+check( 'an expired Expires sent on its own stops the page', blueworx_guest_cache_finish_wants_header( false, array( 'Expires: Wed, 11 Jan 1984 05:00:00 GMT' ), 200 ), false );
+check( 'an Expires that cannot be read (so already expired) stops it', blueworx_guest_cache_finish_wants_header( false, array( 'expires: 0' ), 200 ), false );
+check( 'any Expires is left in charge, not overridden by ours', blueworx_guest_cache_has_expires( array( 'X-A: 1', 'Expires: Fri, 01 Jan 2100 00:00:00 GMT' ) ), true );
+check( 'a header that only mentions Expires in its value is not one', blueworx_guest_cache_has_expires( array( 'X-Note: Expires: 0' ) ), false );
 check( 'a form page is kept for an hour', blueworx_guest_cache_control_value( true ), 'public, max-age=0, s-maxage=3600' );
 $GLOBALS['filters']['blueworx_guest_cache_ttl'] = function () {
 	return 6 * 3600;
