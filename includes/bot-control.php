@@ -1130,6 +1130,68 @@ function blueworx_crawler_rules_for_url( $url, $base ) {
 }
 
 /**
+ * Gets the exact addresses a page is reached at, for rules that let crawlers in.
+ *
+ * The address WordPress gives the page, with its query, plus the forms its own
+ * rules cover (with and without the closing slash). Never a form with a
+ * wildcard in it, which would let other addresses in as well.
+ *
+ * @param string $url Full address of the page.
+ * @param string $base The site's folder, without a trailing slash.
+ * @return string[] Addresses, each starting with a slash.
+ */
+function blueworx_crawler_allowed_addresses( $url, $base ) {
+	$path  = wp_parse_url( $url, PHP_URL_PATH );
+	$query = wp_parse_url( $url, PHP_URL_QUERY );
+	$path  = is_string( $path ) && '' !== $path ? $path : '/';
+	$out   = array( $path . ( is_string( $query ) && '' !== $query ? '?' . $query : '' ) );
+
+	foreach ( blueworx_crawler_rules_for_url( $url, $base ) as $rule ) {
+		$address = trim( substr( $rule, strlen( 'Disallow:' ) ) );
+
+		if ( '$' === substr( $address, -1 ) ) {
+			$out[] = substr( $address, 0, -1 );
+		} elseif ( '/' === substr( $address, -1 ) ) {
+			$out[] = $address;
+		}
+	}
+
+	$out = array_filter(
+		$out,
+		static function ( $address ) {
+			return '' !== $address && false === strpbrk( $address, '*$' );
+		}
+	);
+
+	return array_values( array_unique( $out ) );
+}
+
+/**
+ * Says whether a robots.txt path rule covers an address, the way Google reads it.
+ *
+ * A * stands for anything, a $ at the end marks the end of the address, and
+ * the rest is matched from the start of the address.
+ *
+ * @param string $pattern The rule's path, such as /my-account/ or /*?*orderby=.
+ * @param string $address The address, starting with a slash.
+ * @return bool Whether the rule covers it.
+ */
+function blueworx_crawler_rule_matches( $pattern, $address ) {
+	if ( '' === $pattern ) {
+		return false;
+	}
+
+	$ends  = '$' === substr( $pattern, -1 );
+	$parts = explode( '*', $ends ? substr( $pattern, 0, -1 ) : $pattern );
+
+	foreach ( $parts as $i => $part ) {
+		$parts[ $i ] = preg_quote( $part, '#' );
+	}
+
+	return 1 === preg_match( '#^' . implode( '.*', $parts ) . ( $ends ? '$' : '' ) . '#', $address );
+}
+
+/**
  * Gets the robots.txt rules that keep crawlers off cart, checkout and filters.
  *
  * Wildcards (*) and the end-of-address mark ($) are understood by Google, Bing
@@ -1147,11 +1209,25 @@ function blueworx_crawler_rules() {
 	// have an ordinary page at /cart/, and a search engine should find it.
 	$has_store = class_exists( 'WooCommerce' );
 
+	$shared = array();
+
 	// WooCommerce's own pages, whatever they are called or translated to.
 	if ( function_exists( 'wc_get_page_id' ) ) {
 		foreach ( array( 'cart', 'checkout', 'myaccount' ) as $key ) {
 			$page_id = (int) wc_get_page_id( $key );
 			$url     = $page_id > 0 && 'publish' === get_post_status( $page_id ) ? get_permalink( $page_id ) : '';
+
+			// A page the store also shares with SureCart carries a noindex tag, and a crawler
+			// kept out by robots.txt would never read it.
+			if ( function_exists( 'blueworx_search_hidden_reason' ) && '' !== blueworx_search_hidden_reason( $page_id ) ) {
+				$has_store = true;
+
+				if ( is_string( $url ) && '' !== $url ) {
+					$shared[] = $url;
+				}
+
+				continue;
+			}
 
 			if ( is_string( $url ) && '' !== $url ) {
 				$has_store = true;
@@ -1160,14 +1236,31 @@ function blueworx_crawler_rules() {
 		}
 	}
 
-	// The store's own checkout and account pages, wherever they have been put.
+	// A shared page that sits below another page kept off (/my-account/checkout/) is allowed by
+	// name: a crawler follows the longest matching rule, so the page is read though its parent is
+	// not. Only its own addresses, each ending in $, and never one with a wildcard in it: an
+	// allowing rule like /?*&page_id=12$ would also let in /?orderby=price&page_id=12, which the
+	// filter rules must keep off. The address the page is really served at counts too, so a
+	// translated page (/my-account/commande/?lang=fr) can still be read.
+	foreach ( $shared as $url ) {
+		foreach ( blueworx_crawler_allowed_addresses( $url, $base ) as $address ) {
+			foreach ( $out as $other ) {
+				if ( 0 === strpos( $other, 'Disallow:' ) && blueworx_crawler_rule_matches( trim( substr( $other, strlen( 'Disallow:' ) ) ), $address ) ) {
+					$out[] = 'Allow: ' . $address . '$';
+					break;
+				}
+			}
+		}
+	}
+
+	// The store's own checkout and account pages are not listed here. They carry a
+	// "noindex" tag (see search-visibility.php), and a crawler shut out of a page by
+	// robots.txt never reads that tag, so a page already in search results would stay
+	// there. They still mean the site has a shop, so the filter rules below apply.
 	if ( function_exists( 'blueworx_store_page_url' ) ) {
 		foreach ( array( 'checkout', 'dashboard' ) as $key ) {
-			$url = blueworx_store_page_url( $key );
-
-			if ( '' !== $url ) {
+			if ( '' !== blueworx_store_page_url( $key ) ) {
 				$has_store = true;
-				$out       = array_merge( $out, blueworx_crawler_rules_for_url( $url, $base ) );
 			}
 		}
 	}

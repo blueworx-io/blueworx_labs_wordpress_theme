@@ -92,6 +92,7 @@ function blueworx_admin_design_screens() {
 		'blueworx_page_blueworx-embedded',
 		'blueworx_page_blueworx-additions',
 		'admin_page_blueworx-merge-users',
+		'pages_page_blueworx-lock-all-pages',
 	);
 }
 
