@@ -88,6 +88,7 @@ function wp_date( $format ) {
 // phpcs:enable Squiz.Commenting.FunctionComment.Missing
 
 require dirname( __DIR__, 2 ) . '/includes/design/color.php';
+require dirname( __DIR__, 2 ) . '/includes/design/fonts.php';
 require dirname( __DIR__, 2 ) . '/includes/design/settings.php';
 require dirname( __DIR__, 2 ) . '/includes/design/tokens.php';
 require dirname( __DIR__, 2 ) . '/includes/design/download.php';

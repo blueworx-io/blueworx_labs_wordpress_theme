@@ -7,8 +7,9 @@
  * values that are among the choices on offer — never a missing key, and never
  * something typed straight into the database.
  *
- * Plugins add to two lists here and nothing else: fonts (a plugin that needs a
- * typeface ships its own files) and presets (ready-made sets of choices, which
+ * Fonts come from three places: the few that ship with the theme, the site's
+ * own uploads (fonts.php), and plugins that add one with the blueworx_design_fonts
+ * filter. Plugins add to two lists here and nothing else: fonts and presets (ready-made sets of choices, which
  * is how Clubhouse V2 supplies its skins). The theme itself ships no presets.
  *
  * @package BlueWorxLabs
@@ -23,7 +24,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * What a fresh site gets: the plain default look.
  *
  * An empty accent, third or fourth colour means "work one out from the main
- * colour". An empty label font means "use the body font".
+ * colour". An empty label or intro font means "use the body font".
  *
  * @return array Settings keyed by name.
  */
@@ -38,6 +39,7 @@ function blueworx_design_defaults() {
 		'heading_font'  => 'sora',
 		'body_font'     => 'inter',
 		'label_font'    => '',
+		'intro_font'    => '',
 		'type_scale'    => 'standard',
 		'spacing'       => 'standard',
 		'corners'       => 'rounded',
@@ -86,6 +88,18 @@ function blueworx_design_optional_colors() {
  */
 function blueworx_design_label_font( $settings ) {
 	return '' !== $settings['label_font'] ? $settings['label_font'] : $settings['body_font'];
+}
+
+/**
+ * The font intro text uses: the one picked for it, or the body font.
+ *
+ * Intro text is the larger line under a heading (the "lead" size).
+ *
+ * @param array $settings Clean settings.
+ * @return string A font id.
+ */
+function blueworx_design_intro_font( $settings ) {
+	return '' !== $settings['intro_font'] ? $settings['intro_font'] : $settings['body_font'];
 }
 
 /**
@@ -180,12 +194,13 @@ function blueworx_design_social_networks() {
 /**
  * The fonts a site can choose from.
  *
- * Sora, Inter and JetBrains Mono ship with the theme; the other two are fonts
- * every device already has, so they load nothing. Nothing is ever loaded from
- * Google.
+ * Sora, Inter and JetBrains Mono ship with the theme; two more are fonts every
+ * device already has, so they load nothing; and the site's own uploads (see
+ * fonts.php) are added after them. Nothing is ever loaded from Google.
  *
  * @return array Fonts keyed by id: label, family, stack (the CSS font-family
- *               value), files (weight => woff2 URL) and licence (URL of the
+ *               value), files (weight => URL of an upright face), italic_files
+ *               (weight => URL of an italic face) and licence (URL of the
  *               licence file, or empty).
  */
 function blueworx_design_fonts() {
@@ -239,6 +254,9 @@ function blueworx_design_fonts() {
 		),
 	);
 
+	// The site's own uploads, added before plugins get their say.
+	$fonts += blueworx_design_uploaded_fonts();
+
 	/**
 	 * Filters the fonts a site can choose from.
 	 *
@@ -246,7 +264,8 @@ function blueworx_design_fonts() {
 	 * theme never has to carry fonts only one product uses.
 	 *
 	 * @param array $fonts Fonts keyed by id: label, family, stack, files, and
-	 *                     optionally licence (URL of the font's licence file).
+	 *                     optionally italic_files (the same, for italic faces)
+	 *                     and licence (URL of the font's licence file).
 	 */
 	$filtered = (array) apply_filters( 'blueworx_design_fonts', $fonts );
 	$valid    = array();
@@ -259,11 +278,12 @@ function blueworx_design_fonts() {
 		}
 
 		$valid[ $id ] = array(
-			'label'   => isset( $font['label'] ) && is_string( $font['label'] ) ? $font['label'] : $id,
-			'family'  => isset( $font['family'] ) && is_string( $font['family'] ) ? $font['family'] : '',
-			'stack'   => $font['stack'],
-			'files'   => isset( $font['files'] ) && is_array( $font['files'] ) ? $font['files'] : array(),
-			'licence' => isset( $font['licence'] ) && is_string( $font['licence'] ) ? $font['licence'] : '',
+			'label'        => isset( $font['label'] ) && is_string( $font['label'] ) ? $font['label'] : $id,
+			'family'       => isset( $font['family'] ) && is_string( $font['family'] ) ? $font['family'] : '',
+			'stack'        => $font['stack'],
+			'files'        => isset( $font['files'] ) && is_array( $font['files'] ) ? $font['files'] : array(),
+			'italic_files' => isset( $font['italic_files'] ) && is_array( $font['italic_files'] ) ? $font['italic_files'] : array(),
+			'licence'      => isset( $font['licence'] ) && is_string( $font['licence'] ) ? $font['licence'] : '',
 		);
 	}
 
@@ -317,7 +337,7 @@ function blueworx_design_sanitize( $raw ) {
 		}
 	}
 
-	foreach ( array( 'heading_font', 'body_font', 'label_font' ) as $key ) {
+	foreach ( array( 'heading_font', 'body_font', 'label_font', 'intro_font' ) as $key ) {
 		if ( isset( $raw[ $key ] ) && is_string( $raw[ $key ] ) && isset( $fonts[ $raw[ $key ] ] ) ) {
 			$clean[ $key ] = $raw[ $key ];
 		}

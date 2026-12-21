@@ -155,6 +155,7 @@ function blueworx_design_tokens( $settings = null ) {
 	$t['--font-heading'] = blueworx_design_clean_font_value( $fonts[ $s['heading_font'] ]['stack'] );
 	$t['--font-body']    = blueworx_design_clean_font_value( $fonts[ $s['body_font'] ]['stack'] );
 	$t['--font-label']   = blueworx_design_clean_font_value( $fonts[ blueworx_design_label_font( $s ) ]['stack'] );
+	$t['--font-intro']   = blueworx_design_clean_font_value( $fonts[ blueworx_design_intro_font( $s ) ]['stack'] );
 
 	$type = $choices['type_scale'][ $s['type_scale'] ]['value'];
 
@@ -391,13 +392,13 @@ function blueworx_design_css( $settings = null ) {
 }
 
 /**
- * The fonts a set of choices uses: heading, body and label, each once.
+ * The fonts a set of choices uses: heading, body, label and intro, each once.
  *
  * @param array $settings Clean settings.
  * @return string[] Font ids.
  */
 function blueworx_design_chosen_fonts( $settings ) {
-	return array_values( array_unique( array( $settings['heading_font'], $settings['body_font'], blueworx_design_label_font( $settings ) ) ) );
+	return array_values( array_unique( array( $settings['heading_font'], $settings['body_font'], blueworx_design_label_font( $settings ), blueworx_design_intro_font( $settings ) ) ) );
 }
 
 /**
@@ -416,25 +417,34 @@ function blueworx_design_font_face_css( $settings = null ) {
 
 	foreach ( blueworx_design_chosen_fonts( $s ) as $id ) {
 		$family = preg_replace( '/[^A-Za-z0-9 _-]/', '', (string) $fonts[ $id ]['family'] );
-		$files  = isset( $fonts[ $id ]['files'] ) && is_array( $fonts[ $id ]['files'] ) ? $fonts[ $id ]['files'] : array();
 
 		if ( '' === $family ) {
 			continue;
 		}
 
-		foreach ( $files as $weight => $url ) {
-			$url = preg_replace( '/["\'()<>;{}\s\\\\]/', '', esc_url_raw( (string) $url ) );
+		// Upright faces, then italic ones.
+		foreach ( array(
+			'normal' => 'files',
+			'italic' => 'italic_files',
+		) as $style => $key ) {
+			$files = isset( $fonts[ $id ][ $key ] ) && is_array( $fonts[ $id ][ $key ] ) ? $fonts[ $id ][ $key ] : array();
 
-			if ( '' === $url ) {
-				continue;
+			foreach ( $files as $weight => $url ) {
+				$url = preg_replace( '/["\'()<>;{}\s\\\\]/', '', esc_url_raw( (string) $url ) );
+
+				if ( '' === $url ) {
+					continue;
+				}
+
+				$css .= sprintf(
+					'@font-face{font-family:"%1$s";font-style:%2$s;font-weight:%3$d;font-display:swap;src:url(%4$s) format("%5$s");}',
+					$family,
+					$style,
+					absint( $weight ),
+					$url,
+					blueworx_design_font_format( $url )
+				);
 			}
-
-			$css .= sprintf(
-				'@font-face{font-family:"%1$s";font-style:normal;font-weight:%2$d;font-display:swap;src:url(%3$s) format("woff2");}',
-				$family,
-				absint( $weight ),
-				$url
-			);
 		}
 	}
 

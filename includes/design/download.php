@@ -119,23 +119,30 @@ function blueworx_design_download_manifest( $settings = null ) {
 			$files[ 'fonts/' . basename( $licence ) ] = array( 'file' => $licence );
 		}
 
-		foreach ( $font['files'] as $weight => $url ) {
-			$path = blueworx_design_local_path( $url );
+		foreach ( array(
+			'normal' => 'files',
+			'italic' => 'italic_files',
+		) as $style => $key ) {
+			foreach ( $font[ $key ] as $weight => $url ) {
+				$path = blueworx_design_local_path( $url );
 
-			if ( '' === $path ) {
-				$missing[] = $font['label'];
-				continue;
+				if ( '' === $path ) {
+					$missing[] = $font['label'];
+					continue;
+				}
+
+				$file                      = basename( $path );
+				$files[ 'fonts/' . $file ] = array( 'file' => $path );
+
+				$faces .= sprintf(
+					"@font-face {\n  font-family: \"%1\$s\";\n  font-weight: %2\$d;\n  font-style: %3\$s;\n  font-display: swap;\n  src: url(\"%4\$s\") format(\"%5\$s\");\n}\n\n",
+					preg_replace( '/[^A-Za-z0-9 _-]/', '', $font['family'] ),
+					absint( $weight ),
+					$style,
+					$file,
+					blueworx_design_font_format( $file )
+				);
 			}
-
-			$file                      = basename( $path );
-			$files[ 'fonts/' . $file ] = array( 'file' => $path );
-
-			$faces .= sprintf(
-				"@font-face {\n  font-family: \"%1\$s\";\n  font-weight: %2\$d;\n  font-style: normal;\n  font-display: swap;\n  src: url(\"%3\$s\") format(\"woff2\");\n}\n\n",
-				preg_replace( '/[^A-Za-z0-9 _-]/', '', $font['family'] ),
-				absint( $weight ),
-				$file
-			);
 		}
 	}
 
@@ -196,6 +203,7 @@ function blueworx_design_download_readme( $name, $s, $logos, $missing ) {
 		'- Headings: ' . $fonts[ $s['heading_font'] ]['label'],
 		'- Body: ' . $fonts[ $s['body_font'] ]['label'],
 		'- Labels: ' . $fonts[ blueworx_design_label_font( $s ) ]['label'],
+		'- Intro text: ' . $fonts[ blueworx_design_intro_font( $s ) ]['label'],
 	);
 
 	if ( $missing ) {

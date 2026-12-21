@@ -37,6 +37,7 @@ function esc_url_raw( $url ) {
 // phpcs:enable Squiz.Commenting.FunctionComment.Missing
 
 require dirname( __DIR__, 2 ) . '/includes/design/color.php';
+require dirname( __DIR__, 2 ) . '/includes/design/fonts.php';
 require dirname( __DIR__, 2 ) . '/includes/design/settings.php';
 require dirname( __DIR__, 2 ) . '/includes/design/tokens.php';
 
@@ -98,6 +99,7 @@ $named = array(
 	'--font-heading',
 	'--font-body',
 	'--font-label',
+	'--font-intro',
 	'--text-display',
 	'--text-h1',
 	'--text-h2',

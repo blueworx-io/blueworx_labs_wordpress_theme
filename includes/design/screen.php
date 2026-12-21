@@ -8,7 +8,8 @@
  *
  * One form and one handler. Applying a preset is a second button on the same
  * form rather than a form of its own, because the page body already sits inside
- * the save form and forms cannot nest.
+ * the save form and forms cannot nest. For the same reason a font upload is a
+ * file box inside the save form: it is stored when the form is saved.
  *
  * @package BlueWorxLabs
  */
@@ -35,6 +36,9 @@ function blueworx_design_screen_allowed_html() {
 	foreach ( array( 'input', 'button', 'span' ) as $tag ) {
 		$allowed[ $tag ] = array_merge( isset( $allowed[ $tag ] ) ? $allowed[ $tag ] : array(), $pairing );
 	}
+
+	// The font upload only takes font files.
+	$allowed['input']['accept'] = true;
 
 	$allowed['img'] = array(
 		'src'   => true,
@@ -95,7 +99,7 @@ function blueworx_design_check_request( $action ) {
 /**
  * Clears cached pages, leaves a notice, and goes back to the screen.
  *
- * @param string $notice What to say: 'saved', 'preset:<id>' or 'preset-missing'.
+ * @param string|array $notice What to say: 'saved', 'preset:<id>', 'preset-missing', or what happened to the fonts.
  * @return void
  */
 function blueworx_design_finish_request( $notice ) {
@@ -120,6 +124,10 @@ function blueworx_design_handle_save() {
 	// phpcs:disable WordPress.Security.NonceVerification.Missing -- Checked in blueworx_design_check_request().
 	$raw = isset( $_POST['blueworx_design'] ) && is_array( $_POST['blueworx_design'] ) ? wp_unslash( $_POST['blueworx_design'] ) : array(); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Every key is cleaned by blueworx_design_sanitize().
 
+	// Fonts first, so the choices saved next are checked against the fonts the
+	// site holds after this change, not before it.
+	$fonts_notice = blueworx_design_handle_fonts();
+
 	blueworx_design_save( $raw );
 
 	if ( isset( $_POST['blueworx_design_site_name'] ) ) {
@@ -137,9 +145,71 @@ function blueworx_design_handle_save() {
 	}
 	// phpcs:enable WordPress.Security.NonceVerification.Missing
 
-	blueworx_design_finish_request( 'saved' );
+	blueworx_design_finish_request( $fonts_notice ? $fonts_notice : 'saved' );
 }
 add_action( 'admin_post_blueworx_save_design', 'blueworx_design_handle_save' );
+
+/**
+ * Removes and adds the site's own font files, from the save form.
+ *
+ * The request has already been checked (nonce and capability) by the caller.
+ *
+ * @return array Notices for the screen: 'added' (family), 'removed' (count) and 'error' (text). Empty when nothing was asked.
+ */
+function blueworx_design_handle_fonts() {
+	$notice = array();
+
+	// phpcs:disable WordPress.Security.NonceVerification.Missing -- Checked in blueworx_design_check_request().
+	$remove = isset( $_POST['blueworx_font_remove'] ) && is_array( $_POST['blueworx_font_remove'] ) ? wp_unslash( $_POST['blueworx_font_remove'] ) : array(); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Each is matched against the stored list below, never used as sent.
+	$count  = 0;
+
+	foreach ( $remove as $pair ) {
+		$pair = is_string( $pair ) ? explode( '|', $pair, 2 ) : array();
+
+		if ( 2 === count( $pair ) && blueworx_design_font_remove( $pair[0], $pair[1] ) ) {
+			++$count;
+		}
+	}
+
+	if ( $count ) {
+		$notice['removed'] = $count;
+	}
+
+	$upload = isset( $_FILES['blueworx_font_file'] ) && is_array( $_FILES['blueworx_font_file'] ) ? $_FILES['blueworx_font_file'] : array(); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Its parts are checked one by one below.
+	$code   = isset( $upload['error'] ) && is_int( $upload['error'] ) ? $upload['error'] : UPLOAD_ERR_NO_FILE;
+
+	if ( UPLOAD_ERR_NO_FILE === $code ) {
+		// phpcs:enable WordPress.Security.NonceVerification.Missing
+		return $notice;
+	}
+
+	$tmp = isset( $upload['tmp_name'] ) && is_string( $upload['tmp_name'] ) ? $upload['tmp_name'] : '';
+
+	if ( UPLOAD_ERR_OK !== $code || '' === $tmp || ! is_uploaded_file( $tmp ) ) {
+		$notice['error'] = in_array( $code, array( UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE ), true )
+			? __( 'That font file is too big for this server to take.', 'blueworx-labs-wordpress' )
+			: __( 'The font file did not upload. Try again.', 'blueworx-labs-wordpress' );
+
+		return $notice;
+	}
+
+	$added = blueworx_design_font_add(
+		isset( $_POST['blueworx_font_family'] ) ? sanitize_text_field( wp_unslash( $_POST['blueworx_font_family'] ) ) : '',
+		isset( $_POST['blueworx_font_weight'] ) ? absint( $_POST['blueworx_font_weight'] ) : 0,
+		! empty( $_POST['blueworx_font_italic'] ),
+		$tmp,
+		isset( $upload['name'] ) && is_string( $upload['name'] ) ? sanitize_file_name( wp_unslash( $upload['name'] ) ) : ''
+	);
+	// phpcs:enable WordPress.Security.NonceVerification.Missing
+
+	if ( is_wp_error( $added ) ) {
+		$notice['error'] = $added->get_error_message();
+	} else {
+		$notice['added'] = $added;
+	}
+
+	return $notice;
+}
 
 /**
  * Applies a preset from the Design screen.
@@ -285,6 +355,43 @@ function blueworx_design_saved_notice() {
 
 	delete_transient( $key );
 
+	// What happened to the site's own fonts, after the usual "Saved".
+	if ( is_array( $notice ) ) {
+		$html = '';
+
+		if ( ! empty( $notice['error'] ) ) {
+			$html .= blueworx_ds_notice(
+				array(
+					'tone' => 'danger',
+					/* translators: %s: what went wrong, e.g. "That is not a font file." */
+					'text' => sprintf( __( 'The font was not added. %s Everything else was saved.', 'blueworx-labs-wordpress' ), (string) $notice['error'] ),
+				)
+			);
+		}
+
+		if ( ! empty( $notice['added'] ) ) {
+			$html .= blueworx_ds_notice(
+				array(
+					'tone' => 'success',
+					/* translators: %s: a font family name. */
+					'text' => sprintf( __( 'Saved. %s is added: choose it for headings, body text or intro text below.', 'blueworx-labs-wordpress' ), (string) $notice['added'] ),
+				)
+			);
+		}
+
+		if ( ! empty( $notice['removed'] ) ) {
+			$html .= blueworx_ds_notice(
+				array(
+					'tone' => 'success',
+					/* translators: %d: number of font files removed. */
+					'text' => sprintf( _n( 'Saved. %d font file removed. Anything that used it is back on its default font.', 'Saved. %d font files removed. Anything that used them is back on its default font.', (int) $notice['removed'], 'blueworx-labs-wordpress' ), (int) $notice['removed'] ),
+				)
+			);
+		}
+
+		return $html ? $html : blueworx_design_saved_notice_text();
+	}
+
 	if ( 'preset-missing' === $notice ) {
 		return blueworx_ds_notice(
 			array(
@@ -308,6 +415,15 @@ function blueworx_design_saved_notice() {
 		);
 	}
 
+	return blueworx_design_saved_notice_text();
+}
+
+/**
+ * The plain "Saved" notice.
+ *
+ * @return string HTML.
+ */
+function blueworx_design_saved_notice_text() {
 	return blueworx_ds_notice(
 		array(
 			'tone' => 'success',
@@ -348,6 +464,114 @@ function blueworx_design_readability_notice( $tokens ) {
 				__( 'These fall below the 4.5:1 contrast people need to read comfortably: %s. The settings are saved; pick a darker or lighter colour to fix them.', 'blueworx-labs-wordpress' ),
 				implode( '; ', $failing )
 			),
+		)
+	);
+}
+
+/**
+ * The card for the site's own fonts: the ones held, and a box to add another.
+ *
+ * Inside the save form, so nothing here is stored until the screen is saved.
+ *
+ * @return string HTML.
+ */
+function blueworx_design_fonts_card() {
+	$weights = blueworx_design_font_weights();
+	$held    = '';
+
+	foreach ( blueworx_design_uploaded_fonts_list() as $slug => $entry ) {
+		$checks = '';
+
+		foreach ( $entry['files'] as $file ) {
+			$checks .= blueworx_ds_checkbox(
+				array(
+					'name'  => 'blueworx_font_remove[]',
+					'value' => $slug . '|' . $file['file'],
+					/* translators: 1: font family, 2: weight such as "Bold (700)", 3: "Upright" or "Italic". */
+					'label' => sprintf( __( 'Remove %1$s, %2$s, %3$s', 'blueworx-labs-wordpress' ), $entry['family'], $weights[ $file['weight'] ], $file['italic'] ? __( 'italic', 'blueworx-labs-wordpress' ) : __( 'upright', 'blueworx-labs-wordpress' ) ),
+				)
+			);
+		}
+
+		$held .= blueworx_ds_field(
+			array(
+				'label'   => $entry['family'],
+				'control' => '<div class="bw-fields" data-testid="blueworx-font-files">' . $checks . '</div>',
+				'wide'    => true,
+			)
+		);
+	}
+
+	if ( '' === $held ) {
+		$held = blueworx_ds_field(
+			array(
+				'label'   => __( 'Your fonts', 'blueworx-labs-wordpress' ),
+				'control' => '<p class="bw-card__note">' . esc_html__( 'No fonts uploaded yet. The site uses the fonts above.', 'blueworx-labs-wordpress' ) . '</p>',
+				'wide'    => true,
+			)
+		);
+	}
+
+	$add = blueworx_ds_field(
+		array(
+			'label'   => __( 'Font name', 'blueworx-labs-wordpress' ),
+			'for'     => 'blueworx_font_family',
+			'control' => blueworx_ds_input(
+				array(
+					'name'  => 'blueworx_font_family',
+					'id'    => 'blueworx_font_family',
+					'attrs' => array( 'placeholder' => __( 'For example Aero Matics', 'blueworx-labs-wordpress' ) ),
+				)
+			),
+			'help'    => __( 'Files with the same name are grouped as one font.', 'blueworx-labs-wordpress' ),
+		)
+	)
+	. blueworx_ds_field(
+		array(
+			'label'   => __( 'Weight', 'blueworx-labs-wordpress' ),
+			'for'     => 'blueworx_font_weight',
+			'control' => blueworx_ds_select(
+				array(
+					'name'     => 'blueworx_font_weight',
+					'id'       => 'blueworx_font_weight',
+					'options'  => $weights,
+					'selected' => 400,
+				)
+			),
+		)
+	)
+	. blueworx_ds_field(
+		array(
+			'label'   => __( 'Style', 'blueworx-labs-wordpress' ),
+			'control' => blueworx_ds_checkbox(
+				array(
+					'name'  => 'blueworx_font_italic',
+					'label' => __( 'This file is the italic', 'blueworx-labs-wordpress' ),
+				)
+			),
+		)
+	)
+	. blueworx_ds_field(
+		array(
+			'label'   => __( 'Font file', 'blueworx-labs-wordpress' ),
+			'for'     => 'blueworx_font_file',
+			'control' => blueworx_ds_input(
+				array(
+					'type'  => 'file',
+					'name'  => 'blueworx_font_file',
+					'id'    => 'blueworx_font_file',
+					'attrs' => array( 'accept' => '.woff2,.woff,.ttf,.otf' ),
+				)
+			),
+			'help'    => __( '.woff2, .woff, .ttf or .otf, up to 5 MB. Add one file at a time, then save.', 'blueworx-labs-wordpress' ),
+		)
+	);
+
+	return blueworx_ds_card(
+		array(
+			'title' => __( 'Your own fonts', 'blueworx-labs-wordpress' ),
+			'note'  => __( 'Upload the fonts this site uses, then choose them above for headings, body text and intro text. They are kept on this site and load from it, so nothing is requested from Google and they show before visitors accept cookies. Only upload fonts you are licensed to use here.', 'blueworx-labs-wordpress' ),
+			'body'  => '<div class="bw-fields">' . $held . '</div><div class="bw-fields">' . $add . '</div>',
 		)
 	);
 }
@@ -420,7 +644,7 @@ function blueworx_render_design_page() {
 			// novalidate: the server cleans every value, and a browser refusing to
 			// send the form would hide that from whoever pressed Save.
 			'form'    => sprintf(
-				'<form method="post" action="%1$s" novalidate><input type="hidden" name="action" value="blueworx_save_design" />%2$s',
+				'<form method="post" action="%1$s" enctype="multipart/form-data" novalidate><input type="hidden" name="action" value="blueworx_save_design" />%2$s',
 				esc_url( admin_url( 'admin-post.php' ) ),
 				wp_nonce_field( 'blueworx_save_design', '_wpnonce', true, false )
 			),
@@ -610,6 +834,14 @@ function blueworx_render_design_page() {
 				)
 				. blueworx_ds_field(
 					array(
+						'label'   => __( 'Intro font', 'blueworx-labs-wordpress' ),
+						'for'     => 'blueworx_design_intro_font',
+						'control' => blueworx_design_select_control( 'intro_font', array( '' => __( 'Same as the body font', 'blueworx-labs-wordpress' ) ) + $fonts, $s['intro_font'] ),
+						'help'    => __( 'The larger line under a heading, such as the sentence under a hero title.', 'blueworx-labs-wordpress' ),
+					)
+				)
+				. blueworx_ds_field(
+					array(
 						'label'   => __( 'Heading sizes', 'blueworx-labs-wordpress' ),
 						'for'     => 'blueworx_design_type_scale',
 						'control' => blueworx_design_select_control( 'type_scale', wp_list_pluck( $choices['type_scale'], 'label' ), $s['type_scale'] ),
@@ -619,6 +851,8 @@ function blueworx_render_design_page() {
 				. '</div>',
 		)
 	);
+
+	$html .= blueworx_design_fonts_card();
 
 	$html .= blueworx_ds_card(
 		array(
