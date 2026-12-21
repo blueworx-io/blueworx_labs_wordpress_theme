@@ -197,9 +197,31 @@ test.describe('Connect Claude', () => {
       const init = await rpc(request, token, 'initialize', { protocolVersion: '2025-06-18', capabilities: {} });
       expect(init.body.result.serverInfo.name).toBe('blueworx-wordpress');
 
+      // BlueWorx's development rules reach the client at connection, and in full as a resource.
+      const RULES_URI = 'blueworx://rules/development';
+      expect(init.body.result.capabilities.resources).toBeTruthy();
+      expect(init.body.result.instructions).toMatch(/^BlueWorx development rules/);
+      expect(init.body.result.instructions).toContain('SureForms');
+      expect(init.body.result.instructions).toContain(RULES_URI);
+      expect(init.body.result.instructions).toContain('Tools for reading and editing');
+      const listed = await rpc(request, token, 'resources/list');
+      expect(listed.body.result.resources.map((resource) => resource.uri)).toContain(RULES_URI);
+      const rules = await rpc(request, token, 'resources/read', { uri: RULES_URI });
+      expect(rules.body.result.contents[0].mimeType).toBe('text/markdown');
+      expect(rules.body.result.contents[0].text).toContain('Pages are locked');
+      expect(rules.body.result.contents[0].text).toContain('Site CSS rules');
+      expect(rules.body.result.contents[0].text).toContain('Use only the plugins on this site');
+      expect(rules.body.result.contents[0].text).not.toContain('{{');
+      const missing = await rpc(request, token, 'resources/read', { uri: 'blueworx://rules/nothing' });
+      expect(missing.body.error.code).toBe(-32002);
+
       const tools = await rpc(request, token, 'tools/list');
       const names = tools.body.result.tools.map((tool) => tool.name);
       expect(names).toEqual(expect.arrayContaining(['list_content', 'create_content', 'update_content', 'trash_content']));
+      // The tools that edit pages and content point to the rules.
+      for (const name of ['create_content', 'update_content', 'trash_content']) {
+        expect(tools.body.result.tools.find((tool) => tool.name === name).description).toContain(RULES_URI);
+      }
       // Content, not files: nothing that uploads or deletes for good.
       expect(names.join(' ')).not.toMatch(/upload|media|delete|plugin|user/);
 

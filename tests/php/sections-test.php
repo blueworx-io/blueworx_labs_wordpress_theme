@@ -95,6 +95,7 @@ function blueworx_mcp_shape_item( $item, $full ) {
 }
 
 require __DIR__ . '/../../includes/sections.php';
+require __DIR__ . '/../../includes/mcp/rules.php';
 require __DIR__ . '/../../includes/mcp/sections.php';
 
 $names = array( 'hero', 'hero-home', 'card-grid', 'faqs', 'call-to-action', 'logo-strip' );
