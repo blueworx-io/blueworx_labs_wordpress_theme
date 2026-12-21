@@ -155,7 +155,10 @@ function blueworx_design_uploaded_fonts_list() {
 	$types   = blueworx_design_font_types();
 
 	foreach ( $raw as $slug => $entry ) {
-		if ( ! is_string( $slug ) || '' === $slug || $slug !== blueworx_design_font_slug( $slug ) || ! is_array( $entry ) ) {
+		// PHP turns a key such as "3270" into a whole number; it is a name all the same.
+		$slug = (string) $slug;
+
+		if ( '' === $slug || $slug !== blueworx_design_font_slug( $slug ) || ! is_array( $entry ) ) {
 			continue;
 		}
 
@@ -267,24 +270,17 @@ function blueworx_design_uploaded_fonts() {
 }
 
 /**
- * Checks a file is a font of an allowed type, by what it starts with.
+ * What a file claims to be, from its first four bytes.
  *
  * @param string $path File to check.
  * @return string The file's extension (woff2, woff, ttf or otf), or '' when it is not a font we accept.
  */
-function blueworx_design_font_detect( $path ) {
+function blueworx_design_font_magic( $path ) {
 	if ( ! is_string( $path ) || ! is_readable( $path ) ) {
 		return '';
 	}
 
-	$handle = fopen( $path, 'rb' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen -- Reads four bytes of a file the visitor just uploaded.
-
-	if ( ! $handle ) {
-		return '';
-	}
-
-	$head = (string) fread( $handle, 4 ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fread -- As above.
-	fclose( $handle ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- As above.
+	$head = (string) file_get_contents( $path, false, null, 0, 4 ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Four bytes of a file the visitor just uploaded.
 
 	foreach ( blueworx_design_font_types() as $ext => $type ) {
 		if ( in_array( $head, $type['magic'], true ) ) {
@@ -293,6 +289,92 @@ function blueworx_design_font_detect( $path ) {
 	}
 
 	return '';
+}
+
+/**
+ * Whether a font file is whole, by its own header.
+ *
+ * Four bytes are not enough to tell a font from a file that was cut short in
+ * transit, which a browser then refuses. Each type states its own length or
+ * where its tables sit, so a file whose tables run past its end is caught.
+ *
+ * @param string $path File to check.
+ * @param string $ext  What blueworx_design_font_magic() said it is.
+ * @return bool
+ */
+function blueworx_design_font_structure_ok( $path, $ext ) {
+	clearstatcache( true, $path );
+	$size = is_readable( $path ) ? (int) filesize( $path ) : 0;
+	$head = $size ? (string) file_get_contents( $path, false, null, 0, min( $size, 8192 ) ) : ''; // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- The header of a file the visitor just uploaded.
+
+	if ( 'woff2' === $ext || 'woff' === $ext ) {
+		$base = 'woff2' === $ext ? 48 : 44;
+
+		if ( $size < $base || strlen( $head ) < $base ) {
+			return false;
+		}
+
+		$h = unpack( 'Nlength/ntables', substr( $head, 8, 6 ) );
+
+		if ( $h['length'] !== $size || $h['tables'] < 1 || $h['tables'] > 100 ) {
+			return false;
+		}
+
+		// A woff also lists where each table sits; a woff2 packs its list too tightly to read here.
+		if ( 'woff' === $ext ) {
+			if ( strlen( $head ) < $base + 20 * $h['tables'] ) {
+				return false;
+			}
+
+			for ( $i = 0; $i < $h['tables']; $i++ ) {
+				$t = unpack( 'Noffset/Nlength', substr( $head, $base + 20 * $i + 4, 8 ) );
+
+				if ( $t['offset'] < $base + 20 * $h['tables'] || $t['offset'] + $t['length'] > $size ) {
+					return false;
+				}
+			}
+		}
+
+		return true;
+	}
+
+	// TrueType and OpenType: a directory of tables, each of which must fit in the file.
+	if ( $size < 28 || strlen( $head ) < 12 ) {
+		return false;
+	}
+
+	$n = unpack( 'ntables', substr( $head, 4, 2 ) )['tables'];
+
+	if ( $n < 1 || $n > 100 || strlen( $head ) < 12 + 16 * $n ) {
+		return false;
+	}
+
+	$has_head = false;
+
+	for ( $i = 0; $i < $n; $i++ ) {
+		$entry = substr( $head, 12 + 16 * $i, 16 );
+		$t     = unpack( 'Noffset/Nlength', substr( $entry, 8, 8 ) );
+
+		if ( $t['offset'] < 12 + 16 * $n || $t['offset'] + $t['length'] > $size ) {
+			return false;
+		}
+
+		$has_head = $has_head || 'head' === substr( $entry, 0, 4 );
+	}
+
+	return $has_head;
+}
+
+/**
+ * Checks a file is a whole font of an allowed type.
+ *
+ * @param string $path File to check.
+ * @return string The file's extension (woff2, woff, ttf or otf), or '' when it is not a font we accept.
+ */
+function blueworx_design_font_detect( $path ) {
+	$ext = blueworx_design_font_magic( $path );
+
+	return '' !== $ext && blueworx_design_font_structure_ok( $path, $ext ) ? $ext : '';
 }
 
 /**
@@ -309,9 +391,16 @@ function blueworx_design_font_detect( $path ) {
  * @return string|WP_Error The family name that was stored, or what went wrong.
  */
 function blueworx_design_font_add( $family, $weight, $italic, $tmp, $name ) {
+	// WordPress's own rule for who may put files on the site; the Design
+	// capability can be widened by a filter and is not that.
+	if ( ! current_user_can( 'upload_files' ) ) {
+		return new WP_Error( 'cap', __( 'Your account is not allowed to upload files to this site.', 'blueworx-labs-wordpress' ) );
+	}
+
 	$family = blueworx_design_font_clean_family( $family );
 	$slug   = blueworx_design_font_slug( $family );
 	$weight = (int) $weight;
+	$italic = (bool) $italic;
 
 	if ( '' === $slug ) {
 		return new WP_Error( 'family', __( 'Give the font a name, using letters and numbers.', 'blueworx-labs-wordpress' ) );
@@ -332,10 +421,31 @@ function blueworx_design_font_add( $family, $weight, $italic, $tmp, $name ) {
 		return new WP_Error( 'size', __( 'That font file is too big. Fonts can be up to 5 MB each.', 'blueworx-labs-wordpress' ) );
 	}
 
-	$real = blueworx_design_font_detect( $tmp );
+	$real = blueworx_design_font_magic( $tmp );
 
 	if ( '' === $real ) {
 		return new WP_Error( 'type', __( 'That file is not a font we can use. Use a .woff2, .woff, .ttf or .otf file.', 'blueworx-labs-wordpress' ) );
+	}
+
+	if ( ! blueworx_design_font_structure_ok( $tmp, $real ) ) {
+		return new WP_Error( 'damaged', __( 'That font file looks damaged or cut short, so a browser would not load it. Export it again and try again.', 'blueworx-labs-wordpress' ) );
+	}
+
+	// WordPress's upload policy: on a network, the site's storage allowance and
+	// largest file, and whatever else a plugin enforces on uploads.
+	$checked = apply_filters(
+		'wp_handle_upload_prefilter',
+		array(
+			'name'     => (string) $name,
+			'type'     => 'application/octet-stream',
+			'tmp_name' => $tmp,
+			'error'    => 0,
+			'size'     => filesize( $tmp ),
+		)
+	);
+
+	if ( ! is_array( $checked ) || ! empty( $checked['error'] ) ) {
+		return new WP_Error( 'policy', is_array( $checked ) && is_string( $checked['error'] ) ? $checked['error'] : __( 'This site does not accept that upload.', 'blueworx-labs-wordpress' ) );
 	}
 
 	$dir = blueworx_design_font_dir();
@@ -344,21 +454,18 @@ function blueworx_design_font_add( $family, $weight, $italic, $tmp, $name ) {
 		return $dir;
 	}
 
-	$list = blueworx_design_uploaded_fonts_list();
-	$have = 0;
-
-	foreach ( $list as $entry ) {
-		$have += count( $entry['files'] );
-	}
-
-	// A file for a weight and style the family already has takes its place, so
-	// it does not count against the limit.
+	$list     = blueworx_design_uploaded_fonts_list();
+	$have     = 0;
 	$replaces = false;
 
-	if ( isset( $list[ $slug ] ) ) {
-		foreach ( $list[ $slug ]['files'] as $existing ) {
-			if ( $existing['weight'] === $weight && $existing['italic'] === (bool) $italic ) {
-				$replaces = true;
+	foreach ( $list as $key => $entry ) {
+		$have += count( $entry['files'] );
+
+		// A file for a weight and style the family already has takes its place,
+		// so it does not count against the limit.
+		if ( (string) $key === $slug ) {
+			foreach ( $entry['files'] as $existing ) {
+				$replaces = $replaces || ( $existing['weight'] === $weight && $existing['italic'] === $italic );
 			}
 		}
 	}
@@ -396,7 +503,7 @@ function blueworx_design_font_add( $family, $weight, $italic, $tmp, $name ) {
 	$kept     = array();
 
 	foreach ( $list[ $slug ]['files'] as $existing ) {
-		if ( $existing['weight'] === $weight && $existing['italic'] === (bool) $italic ) {
+		if ( $existing['weight'] === $weight && $existing['italic'] === $italic ) {
 			$replaced[] = $existing['file'];
 		} else {
 			$kept[] = $existing;
@@ -406,15 +513,30 @@ function blueworx_design_font_add( $family, $weight, $italic, $tmp, $name ) {
 	$kept[]                  = array(
 		'file'   => $file,
 		'weight' => $weight,
-		'italic' => (bool) $italic,
+		'italic' => $italic,
 	);
 	$list[ $slug ]['files']  = $kept;
 	$list[ $slug ]['family'] = $family;
 
-	update_option( blueworx_design_uploaded_fonts_option(), $list, false );
+	// The site points at the old file until the list is saved, so the old file
+	// is only deleted once it is, and the new copy goes if saving fails.
+	if ( ! update_option( blueworx_design_uploaded_fonts_option(), $list, false ) ) {
+		blueworx_design_font_delete_file( $dir['path'], $file );
+
+		return new WP_Error( 'save', __( 'WordPress could not save the font list, so nothing was changed. Try again.', 'blueworx-labs-wordpress' ) );
+	}
+
+	$stuck = array();
 
 	foreach ( $replaced as $old ) {
-		blueworx_design_font_delete_file( $dir['path'], $old );
+		if ( ! blueworx_design_font_delete_file( $dir['path'], $old ) ) {
+			$stuck[] = $old;
+		}
+	}
+
+	if ( $stuck ) {
+		/* translators: %s: file names. */
+		return new WP_Error( 'cleanup', sprintf( __( 'The new file is in place, but the old one (%s) could not be deleted from the uploads folder. Delete it by hand.', 'blueworx-labs-wordpress' ), implode( ', ', $stuck ) ) );
 	}
 
 	return $family;
@@ -425,34 +547,40 @@ function blueworx_design_font_add( $family, $weight, $italic, $tmp, $name ) {
  *
  * @param string $dir  The fonts folder.
  * @param string $file A bare file name.
- * @return void
+ * @return bool Whether the file is gone (including when it was never there).
  */
 function blueworx_design_font_delete_file( $dir, $file ) {
 	if ( $file !== basename( $file ) ) {
-		return;
+		return false;
 	}
 
 	$path = $dir . '/' . $file;
 
 	if ( is_file( $path ) ) {
 		wp_delete_file( $path );
+		clearstatcache( true, $path );
 	}
+
+	return ! is_file( $path );
 }
 
 /**
  * Removes one uploaded font file.
  *
  * A family with no files left is removed too, and a design setting that used
- * it falls back to the default the next time the settings are read.
+ * it falls back to the default the next time the settings are read. The file
+ * goes first and the list second: a file that cannot be deleted stays listed,
+ * so it is never left on the site, public, without anyone seeing it.
  *
  * @param string $slug A family's slug.
  * @param string $file The file's name, as stored.
- * @return bool Whether a file was removed.
+ * @return bool Whether the file was removed.
  */
 function blueworx_design_font_remove( $slug, $file ) {
+	$slug = (string) $slug;
 	$list = blueworx_design_uploaded_fonts_list();
 
-	if ( ! is_string( $slug ) || ! isset( $list[ $slug ] ) ) {
+	if ( ! isset( $list[ $slug ] ) ) {
 		return false;
 	}
 
@@ -471,21 +599,19 @@ function blueworx_design_font_remove( $slug, $file ) {
 		return false;
 	}
 
+	$dir = blueworx_design_font_dir();
+
+	if ( is_wp_error( $dir ) || ! blueworx_design_font_delete_file( $dir['path'], $file ) ) {
+		return false;
+	}
+
 	if ( $kept ) {
 		$list[ $slug ]['files'] = $kept;
 	} else {
 		unset( $list[ $slug ] );
 	}
 
-	update_option( blueworx_design_uploaded_fonts_option(), $list, false );
-
-	$dir = blueworx_design_font_dir();
-
-	if ( ! is_wp_error( $dir ) ) {
-		blueworx_design_font_delete_file( $dir['path'], $file );
-	}
-
-	return true;
+	return (bool) update_option( blueworx_design_uploaded_fonts_option(), $list, false );
 }
 
 /**
@@ -507,16 +633,44 @@ function blueworx_design_fonts_apply( $remove, $upload, $family, $weight, $itali
 	$notice = array();
 	$count  = 0;
 
+	$failed = 0;
+	$gone   = array();
+
 	foreach ( (array) $remove as $pair ) {
 		$pair = is_string( $pair ) ? explode( '|', $pair, 2 ) : array();
 
-		if ( 2 === count( $pair ) && blueworx_design_font_remove( $pair[0], $pair[1] ) ) {
+		// Asked twice, or for a file that is not listed: nothing to do, nothing to report.
+		if ( 2 !== count( $pair ) || isset( $gone[ $pair[0] . '|' . $pair[1] ] ) ) {
+			continue;
+		}
+
+		$gone[ $pair[0] . '|' . $pair[1] ] = true;
+		$listed                            = blueworx_design_uploaded_fonts_list();
+		$exists                            = false;
+
+		if ( isset( $listed[ $pair[0] ] ) ) {
+			foreach ( $listed[ $pair[0] ]['files'] as $existing ) {
+				$exists = $exists || $existing['file'] === $pair[1];
+			}
+		}
+
+		if ( ! $exists ) {
+			continue;
+		}
+
+		if ( blueworx_design_font_remove( $pair[0], $pair[1] ) ) {
 			++$count;
+		} else {
+			++$failed;
 		}
 	}
 
 	if ( $count ) {
 		$notice['removed'] = $count;
+	}
+
+	if ( $failed ) {
+		$notice['error'] = __( 'A font file could not be deleted from the uploads folder, so it is still listed. Check that the folder can be written to, then remove it again.', 'blueworx-labs-wordpress' );
 	}
 
 	$code = isset( $upload['error'] ) && is_int( $upload['error'] ) ? $upload['error'] : UPLOAD_ERR_NO_FILE;
@@ -529,9 +683,11 @@ function blueworx_design_fonts_apply( $remove, $upload, $family, $weight, $itali
 	$is_uploaded = null === $is_uploaded ? 'is_uploaded_file' : $is_uploaded;
 
 	if ( UPLOAD_ERR_OK !== $code || '' === $tmp || ! call_user_func( $is_uploaded, $tmp ) ) {
-		$notice['error'] = in_array( $code, array( UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE ), true )
-			? __( 'That font file is too big for this server to take.', 'blueworx-labs-wordpress' )
-			: __( 'The font file did not upload. Try again.', 'blueworx-labs-wordpress' );
+		$notice['error'] = ( isset( $notice['error'] ) ? $notice['error'] . ' ' : '' ) . __( 'The font was not added.', 'blueworx-labs-wordpress' ) . ' ' . (
+			in_array( $code, array( UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE ), true )
+				? __( 'That font file is too big for this server to take.', 'blueworx-labs-wordpress' )
+				: __( 'The font file did not upload. Try again.', 'blueworx-labs-wordpress' )
+		);
 
 		return $notice;
 	}
@@ -539,7 +695,7 @@ function blueworx_design_fonts_apply( $remove, $upload, $family, $weight, $itali
 	$added = blueworx_design_font_add( $family, $weight, $italic, $tmp, isset( $upload['name'] ) && is_string( $upload['name'] ) ? $upload['name'] : '' );
 
 	if ( is_wp_error( $added ) ) {
-		$notice['error'] = $added->get_error_message();
+		$notice['error'] = ( isset( $notice['error'] ) ? $notice['error'] . ' ' : '' ) . ( 'cleanup' === $added->get_error_code() ? '' : __( 'The font was not added.', 'blueworx-labs-wordpress' ) . ' ' ) . $added->get_error_message();
 	} else {
 		$notice['added'] = $added;
 	}

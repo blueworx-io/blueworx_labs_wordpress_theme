@@ -234,6 +234,8 @@ $css = blueworx_design_css( blueworx_design_defaults() );
 check( 'css is a root block and a phone block', (bool) preg_match( '/^:root\{[^}]+\}@media \(max-width:639px\)\{:root\{[^}]+\}\}$/', $css ), true );
 check( 'css carries the primary', false !== strpos( $css, '--color-primary:#2f5bea;' ), true );
 
+check( 'no intro font named for the base styles until one is chosen', blueworx_design_intro_css( blueworx_design_defaults() ), '' );
+check( 'a chosen intro font is named for the base styles', 0 === strpos( blueworx_design_intro_css( with( array( 'intro_font' => 'serif' ) ) ), ':root{--font-intro-chosen:Georgia' ), true );
 check( 'only the chosen fonts load', substr_count( blueworx_design_font_face_css( blueworx_design_defaults() ), '@font-face' ), 6 );
 check( 'one font for both loads once', substr_count( blueworx_design_font_face_css( with( array( 'body_font' => 'sora' ) ) ), '@font-face' ), 3 );
 $mono_faces = blueworx_design_font_face_css( with( array( 'label_font' => 'jetbrains-mono' ) ) );

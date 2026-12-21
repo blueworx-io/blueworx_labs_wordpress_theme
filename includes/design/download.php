@@ -43,15 +43,17 @@ function blueworx_design_download_folder( $site_name ) {
  * @return string The absolute path, or an empty string.
  */
 function blueworx_design_local_path( $url ) {
-	$roots   = array(
-		BLUEWORX_LABS_URL                => BLUEWORX_LABS_PATH,
-		trailingslashit( content_url() ) => trailingslashit( WP_CONTENT_DIR ),
-	);
+	$roots   = array();
 	$uploads = wp_upload_dir( null, false );
 
+	// The uploads folder first: its address usually sits inside wp-content's, and
+	// the broader match would send the file to the wrong place on disk.
 	if ( is_array( $uploads ) && empty( $uploads['error'] ) && ! empty( $uploads['baseurl'] ) && ! empty( $uploads['basedir'] ) ) {
 		$roots[ trailingslashit( $uploads['baseurl'] ) ] = trailingslashit( $uploads['basedir'] );
 	}
+
+	$roots[ BLUEWORX_LABS_URL ]                = BLUEWORX_LABS_PATH;
+	$roots[ trailingslashit( content_url() ) ] = trailingslashit( WP_CONTENT_DIR );
 
 	$url = (string) preg_replace( '#^https?:#i', '', (string) $url );
 
@@ -142,7 +144,14 @@ function blueworx_design_download_manifest( $settings = null ) {
 					continue;
 				}
 
-				$file                      = basename( $path );
+				$file = basename( $path );
+
+				// Two sources can share a file name (an upright and an italic kept in
+				// separate folders): the second gets its own name in the zip.
+				while ( isset( $files[ 'fonts/' . $file ] ) && $files[ 'fonts/' . $file ]['file'] !== $path ) {
+					$file = $style . '-' . absint( $weight ) . '-' . $file;
+				}
+
 				$files[ 'fonts/' . $file ] = array( 'file' => $path );
 
 				$faces .= sprintf(
@@ -281,12 +290,17 @@ function blueworx_design_build_zip( $manifest, $folder ) {
 	$list = array();
 
 	foreach ( $manifest as $name => $entry ) {
-		$content = isset( $entry['content'] ) ? $entry['content'] : (string) file_get_contents( $entry['file'] ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- A file on this site, found by blueworx_design_local_path() or get_attached_file().
-
-		$list[] = array(
-			PCLZIP_ATT_FILE_NAME    => $folder . '/' . $name,
-			PCLZIP_ATT_FILE_CONTENT => $content,
-		);
+		// A file goes in by its path, so a large collection of fonts is read one
+		// file at a time by the archive and never all held in memory.
+		$list[] = isset( $entry['content'] )
+			? array(
+				PCLZIP_ATT_FILE_NAME    => $folder . '/' . $name,
+				PCLZIP_ATT_FILE_CONTENT => $entry['content'],
+			)
+			: array(
+				PCLZIP_ATT_FILE_NAME          => $entry['file'],
+				PCLZIP_ATT_FILE_NEW_FULL_NAME => $folder . '/' . $name,
+			);
 	}
 
 	if ( 0 === $zip->create( $list ) ) {

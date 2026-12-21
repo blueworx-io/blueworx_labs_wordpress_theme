@@ -241,6 +241,7 @@ function error_of( $result ) {
 
 require dirname( __DIR__, 2 ) . '/includes/client-admin-core.php';
 require dirname( __DIR__, 2 ) . '/includes/mcp/surecart.php';
+require dirname( __DIR__, 2 ) . '/includes/mcp/rules.php';
 require dirname( __DIR__, 2 ) . '/includes/mcp/site.php';
 require dirname( __DIR__, 2 ) . '/includes/mcp/changelog.php';
 

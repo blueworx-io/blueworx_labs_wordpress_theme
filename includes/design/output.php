@@ -29,7 +29,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * @return string CSS.
  */
 function blueworx_design_page_css() {
-	return blueworx_design_font_face_css() . blueworx_design_css();
+	return blueworx_design_font_face_css() . blueworx_design_css() . blueworx_design_intro_css();
 }
 
 /**

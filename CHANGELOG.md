@@ -8,15 +8,29 @@ Versions 1.x were the BlueWorx Labs | WordPress Enhancements plugin. Their
 history is in the plugin's own repository,
 [blueworx-io/blueworx_labs_wordpress](https://github.com/blueworx-io/blueworx_labs_wordpress/blob/main/CHANGELOG.md).
 
-## [2.63.0] - 2026-12-21
+## [2.65.0] - 2026-12-21
 
 ### Added
-- A site can upload its own fonts on the Design screen (Your own fonts): .woff2, .woff, .ttf or .otf files, one for each weight, with an italic option. They are kept on that site in the uploads folder, never in the theme (some client fonts are licensed and the theme's code is public), and are removed there too. An uploaded font can be chosen for headings, body text, labels and the new intro text, shows on every page before cookies are accepted, in the block editor and in the design download, and nothing is requested from Google.
-- A new Intro font choice for the larger line under a heading (the lead size), with the new named style `--font-intro` and an Intro font entry in the editor's font picker. It follows the body font until one is picked, so existing sites look the same.
+- A site can upload its own fonts on the Design screen (Your own fonts): .woff2, .woff, .ttf or .otf files, one for each weight, with an italic option. They are kept on that site in the uploads folder, never in the theme (some client fonts are licensed and the theme's code is public). An uploaded font can be chosen for headings, body text, labels and the new intro text, shows on every page before cookies are accepted, in the block editor and in the design download, and nothing is requested from Google. Only people who may upload files to the site can add one, and the site's own upload rules (such as a network's storage allowance) apply.
+- A font file is checked to be whole, not only to start like a font, so a file cut short is refused and never replaces a working one. A font whose name matches another font (an upload called Inter beside the built-in Inter) is told apart in the browser, so each is drawn from its own file. A family with only italic files cannot be chosen, because all its text would come out italic; the Design screen says so. A name made only of digits works.
+- A font that cannot be deleted from the uploads folder stays listed with an error, so it can be tried again; a replacement that cannot be saved leaves the old file in place; and a form too big for the server now says nothing was saved instead of showing a blank page.
+- A new Intro font choice for the larger line under a heading (the lead size), with the new named style `--font-intro` and an Intro font entry in the editor's font picker. It follows the body font, and the base styles leave the font that lead text inherits alone, until one is picked, so existing sites look the same.
 - Fonts from plugins (the `blueworx_design_fonts` filter) can now carry italic faces with `italic_files`.
 
 ### Changed
 - The Design screen's form takes file uploads, so a font file is stored when the screen is saved. A font that is removed while chosen puts that choice back to its default.
+- The design download adds font files to the zip by path instead of reading them all into memory, keeps two fonts that share a file name apart, and finds uploads whose folder is outside wp-content or whose address says http where the site says https.
+
+## [2.64.0] - 2026-12-21
+
+### Changed
+- Clients now hide a section with one switch: WordPress's own "Hide" in the block's options menu. A hidden section stays in the editor, where it can be shown again, but it does not show on the live page. The hide window now says so in plain words. The page lock lets it through, because hiding changes a setting, not the layout.
+- Spectra's own "Hide on Desktop / Tablet / Mobile" switches (under Responsive Conditions) now stay with BlueWorx staff on WordPress 6.9 and newer (where WordPress has its own Hide), so a client sees one way to hide a section, not two. A section staff hid on one device still shows as hidden in that device preview. Anything staff already set stays on the page, and a client saving the page does not lose it. Administrators see no change.
+
+## [2.63.0] - 2026-12-21
+
+### Added
+- Anyone who connects an AI client to a site through the Connect Claude (MCP) connection is now given BlueWorx's development rules: the page building order, the page lock, approved plugins, forms use SureForms and the site CSS rules. A short version comes first in the server's instructions when the client connects (ahead of the tool guidance, so a client that shortens long instructions keeps both), and the rules can be read in full as the MCP resource `blueworx://rules/development`. The rules are kept in one file in the theme, `includes/mcp/rules.md`, so they update with each release; the list of approved plugins in them is the site's own live list. The tools that create, change or bin content, add sections or call site routes point to them.
 
 ## [2.62.0] - 2026-12-21
 

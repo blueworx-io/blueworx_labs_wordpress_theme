@@ -100,10 +100,11 @@ function blueworx_design_check_request( $action ) {
  * Clears cached pages, leaves a notice, and goes back to the screen.
  *
  * @param string|array $notice What to say: 'saved', 'preset:<id>', 'preset-missing', or what happened to the fonts.
+ * @param bool         $purge  Whether the site changed, so cached pages are cleared.
  * @return void
  */
-function blueworx_design_finish_request( $notice ) {
-	if ( function_exists( 'blueworx_purge_site_cache' ) ) {
+function blueworx_design_finish_request( $notice, $purge = true ) {
+	if ( $purge && function_exists( 'blueworx_purge_site_cache' ) ) {
 		blueworx_purge_site_cache( 'design' );
 	}
 
@@ -114,11 +115,36 @@ function blueworx_design_finish_request( $notice ) {
 }
 
 /**
+ * Whether PHP threw away a form post for being bigger than post_max_size.
+ *
+ * @return bool
+ */
+function blueworx_design_request_was_dropped() {
+	// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Only asks whether anything arrived at all.
+	return isset( $_SERVER['REQUEST_METHOD'], $_SERVER['CONTENT_LENGTH'] ) && 'POST' === $_SERVER['REQUEST_METHOD'] && (int) $_SERVER['CONTENT_LENGTH'] > 0 && empty( $_POST ) && empty( $_FILES ); // phpcs:ignore WordPress.Security.NonceVerification.Missing
+}
+
+/**
  * Saves the Design screen.
  *
  * @return void
  */
 function blueworx_design_handle_save() {
+	// A request bigger than PHP's post_max_size arrives with its form fields and
+	// file stripped, nonce included, so it cannot be checked or saved. It is
+	// told apart from a real form by having a body and nothing in it, and the
+	// person gets a plain error instead of a blank page. Nothing changes on the
+	// site, so this needs no nonce, only a signed-in person allowed to be here.
+	if ( blueworx_design_request_was_dropped() ) {
+		blueworx_require_post_request();
+
+		if ( ! current_user_can( blueworx_design_capability() ) ) {
+			wp_die( esc_html__( 'You do not have sufficient permissions to perform this action.', 'blueworx-labs-wordpress' ) );
+		}
+
+		blueworx_design_finish_request( array( 'toobig' => size_format( (int) wp_convert_hr_to_bytes( (string) ini_get( 'post_max_size' ) ) ) ), false );
+	}
+
 	blueworx_design_check_request( 'blueworx_save_design' );
 
 	// phpcs:disable WordPress.Security.NonceVerification.Missing -- Checked in blueworx_design_check_request().
@@ -316,12 +342,22 @@ function blueworx_design_saved_notice() {
 	if ( is_array( $notice ) ) {
 		$html = '';
 
+		if ( ! empty( $notice['toobig'] ) ) {
+			return blueworx_ds_notice(
+				array(
+					'tone' => 'danger',
+					/* translators: %s: a size such as "8 MB". */
+					'text' => sprintf( __( 'Nothing was saved. What you sent was bigger than this server accepts (up to %s). Use a smaller font file, or ask your host to raise the limit.', 'blueworx-labs-wordpress' ), (string) $notice['toobig'] ),
+				)
+			);
+		}
+
 		if ( ! empty( $notice['error'] ) ) {
 			$html .= blueworx_ds_notice(
 				array(
 					'tone' => 'danger',
-					/* translators: %s: what went wrong, e.g. "That is not a font file." */
-					'text' => sprintf( __( 'The font was not added. %s Everything else was saved.', 'blueworx-labs-wordpress' ), (string) $notice['error'] ),
+					/* translators: %s: what went wrong, e.g. "The font was not added. That is not a font file." */
+					'text' => sprintf( __( '%s Everything else was saved.', 'blueworx-labs-wordpress' ), (string) $notice['error'] ),
 				)
 			);
 		}
@@ -609,7 +645,7 @@ function blueworx_render_design_page() {
 			// send the form would hide that from whoever pressed Save.
 			'form'    => sprintf(
 				'<form method="post" action="%1$s" enctype="multipart/form-data" novalidate><input type="hidden" name="action" value="blueworx_save_design" />%2$s',
-				esc_url( admin_url( 'admin-post.php' ) ),
+				esc_url( admin_url( 'admin-post.php?action=blueworx_save_design' ) ),
 				wp_nonce_field( 'blueworx_save_design', '_wpnonce', true, false )
 			),
 		)

@@ -107,7 +107,7 @@ readable (4.5:1). The Design screen flags any pairing that cannot.
 
 ## Filters
 
-**Upload a font.** A site's own fonts are uploaded on the Design screen (Your own fonts): `.woff2`, `.woff`, `.ttf` or `.otf`, one file for each weight and each italic. They are kept on that site, in `wp-content/uploads/blueworx-fonts`, and never in the theme (some client fonts are licensed and the theme's code is public). They are chosen for headings, body text, labels and intro text like any other font, load from the site itself (nothing from Google, and not held back by the cookie banner) and show in the block editor.
+**Upload a font.** A site's own fonts are uploaded on the Design screen (Your own fonts): `.woff2`, `.woff`, `.ttf` or `.otf`, one file for each weight and each italic. They are kept on that site, in `wp-content/uploads/blueworx-fonts`, and never in the theme (some client fonts are licensed and the theme's code is public). They are chosen for headings, body text, labels and intro text like any other font, load from the site itself (nothing from Google, and not held back by the cookie banner) and show in the block editor. Each file is checked to be a whole font, an upload named like another font (say Inter) is told apart from it in the browser, and a family needs an upright file before it can be chosen. The base styles only change the font of lead text once an intro font is picked, through `--font-intro-chosen`, which exists only then.
 
 **Add a font from a plugin.** A plugin that needs a typeface can ship its own files. Add `'italic_files'` (the same list, for italic faces) when it has them:
 

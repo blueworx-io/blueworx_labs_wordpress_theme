@@ -284,7 +284,26 @@ function blueworx_design_fonts() {
 			'files'        => isset( $font['files'] ) && is_array( $font['files'] ) ? $font['files'] : array(),
 			'italic_files' => isset( $font['italic_files'] ) && is_array( $font['italic_files'] ) ? $font['italic_files'] : array(),
 			'licence'      => isset( $font['licence'] ) && is_string( $font['licence'] ) ? $font['licence'] : '',
+			'uploaded'     => ! empty( $font['uploaded'] ),
 		);
+	}
+
+	// A browser treats two fonts with the same family name as one family, so an
+	// upload called "Inter" beside the built-in Inter could be drawn from either
+	// file. The upload is told apart under its own name; its label stays as typed.
+	$taken = array();
+
+	foreach ( $valid as $font ) {
+		if ( ! $font['uploaded'] && '' !== $font['family'] ) {
+			$taken[ strtolower( $font['family'] ) ] = true;
+		}
+	}
+
+	foreach ( $valid as $id => $font ) {
+		if ( $font['uploaded'] && isset( $taken[ strtolower( $font['family'] ) ] ) ) {
+			$valid[ $id ]['family'] = $font['family'] . ' Uploaded';
+			$valid[ $id ]['stack']  = '"' . $font['family'] . ' Uploaded", system-ui, sans-serif';
+		}
 	}
 
 	return $valid;

@@ -16,6 +16,7 @@
 // phpcs:disable WordPress.NamingConventions.PrefixAllGlobals
 
 require __DIR__ . '/stubs.php';
+require __DIR__ . '/font-fixtures.php';
 
 define( 'BLUEWORX_LABS_URL', 'https://site.test/wp-content/themes/blueworx-labs-wordpress-theme/' );
 
@@ -37,6 +38,10 @@ function esc_url_raw( $url ) {
 	return filter_var( $url, FILTER_SANITIZE_URL );
 }
 
+function current_user_can( $capability ) {
+	return ! isset( $GLOBALS['cannot'] ) || ! in_array( $capability, $GLOBALS['cannot'], true );
+}
+
 function wp_upload_dir( $time = null, $create = true ) {
 	return array(
 		'basedir' => $GLOBALS['scratch'] . '/uploads',
@@ -50,6 +55,10 @@ function wp_mkdir_p( $dir ) {
 }
 
 function wp_delete_file( $path ) {
+	if ( ! empty( $GLOBALS['delete_fails'] ) ) {
+		return;
+	}
+
 	unlink( $path ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink -- Stub.
 }
 
@@ -71,11 +80,21 @@ require dirname( __DIR__, 2 ) . '/includes/design/tokens.php';
  */
 function font_upload( $head, $name = 'upload.bin' ) {
 	$path = $GLOBALS['scratch'] . '/' . $name;
-	file_put_contents( $path, $head . str_repeat( 'x', 64 ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- Scratch file.
+	file_put_contents( $path, font_fixture_bytes( $head ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- Scratch file.
 	return $path;
 }
 
 $dir = $scratch . '/uploads/blueworx-fonts';
+
+/**
+ * A full set of choices with some of them changed.
+ *
+ * @param array $changes Settings to change.
+ * @return array
+ */
+function with_fonts( $changes ) {
+	return array_merge( blueworx_design_defaults(), $changes );
+}
 
 // --- Nothing uploaded: the site is exactly as it was. ---
 check( 'no uploads, no uploaded fonts', blueworx_design_uploaded_fonts(), array() );
@@ -274,6 +293,92 @@ $res = blueworx_design_fonts_apply( array(), $up( 'wOF2', 'y.woff2' ), 'Both', 4
 $file = blueworx_design_uploaded_fonts_list()['both']['files'][0]['file'];
 $res  = blueworx_design_fonts_apply( array( 'both|' . $file ), $up( 'wOF2', 'z.woff2' ), 'Both', 700, false, $yes );
 check( 'removing and adding in one save says both', $res, array( 'removed' => 1, 'added' => 'Both' ) );
+
+// --- Truncated and damaged files. ---
+$good   = font_fixture_bytes( 'wOF2' );
+$cut    = $scratch . '/cut.woff2';
+file_put_contents( $cut, substr( $good, 0, 70 ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- Scratch file.
+check( 'a cut-short woff2 is not a font', blueworx_design_font_detect( $cut ), '' );
+foreach ( array(
+	'wOFF'         => 'woff',
+	"\x00\x01\x00\x00" => 'ttf',
+	'OTTO'         => 'otf',
+) as $sig => $label ) {
+	file_put_contents( $cut, substr( font_fixture_bytes( $sig ), 0, 50 ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- Scratch file.
+	check( "a cut-short $label is not a font", blueworx_design_font_detect( $cut ), '' );
+}
+file_put_contents( $cut, 'wOF2' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- Scratch file.
+check( 'four bytes are not a font', blueworx_design_font_detect( $cut ), '' );
+
+blueworx_design_font_add( 'Keep Me', 400, false, font_upload( 'wOF2' ), 'k.woff2' );
+$keep = blueworx_design_uploaded_fonts_list()['keep-me']['files'][0]['file'];
+file_put_contents( $cut, substr( $good, 0, 70 ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- Scratch file.
+$res = blueworx_design_font_add( 'Keep Me', 400, false, $cut, 'k2.woff2' );
+check( 'a damaged file is refused with its own message', is_wp_error( $res ) && 'damaged' === $res->get_error_code(), true );
+check( 'the working file it would have replaced is untouched', array( is_file( $dir . '/' . $keep ), blueworx_design_uploaded_fonts_list()['keep-me']['files'][0]['file'] ), array( true, $keep ) );
+
+// --- A list that cannot be saved. ---
+$GLOBALS['update_option_fails'] = true;
+$res                            = blueworx_design_font_add( 'Keep Me', 400, false, font_upload( 'wOF2' ), 'k3.woff2' );
+unset( $GLOBALS['update_option_fails'] );
+check( 'a failed save is reported', is_wp_error( $res ) && 'save' === $res->get_error_code(), true );
+check( 'the old file is kept when the list could not be saved', is_file( $dir . '/' . $keep ), true );
+check( 'and no copy of the new one is left behind', count( glob( $dir . '/keep-me-*' ) ), 1 );
+
+// --- A file that cannot be deleted stays listed. ---
+$GLOBALS['delete_fails'] = true;
+check( 'removing a file that cannot be deleted fails', blueworx_design_font_remove( 'keep-me', $keep ), false );
+check( 'and it stays listed so it can be tried again', isset( blueworx_design_uploaded_fonts_list()['keep-me'] ), true );
+$res = blueworx_design_fonts_apply( array( 'keep-me|' . $keep ), array( 'error' => UPLOAD_ERR_NO_FILE ), '', 0, false, $yes );
+check( 'the save says it could not delete it', isset( $res['error'] ) && ! isset( $res['removed'] ), true );
+unset( $GLOBALS['delete_fails'] );
+check( 'tried again, it goes', blueworx_design_font_remove( 'keep-me', $keep ), true );
+
+// --- Who may upload, and the site's own upload rules. ---
+$GLOBALS['cannot'] = array( 'upload_files' );
+$res               = blueworx_design_font_add( 'Nope', 400, false, font_upload( 'wOF2' ), 'n.woff2' );
+unset( $GLOBALS['cannot'] );
+check( 'someone who may not upload files cannot add a font', is_wp_error( $res ) && 'cap' === $res->get_error_code(), true );
+$GLOBALS['filters']['wp_handle_upload_prefilter'] = function ( $file ) {
+	$file['error'] = 'Not enough space left on this site.';
+	return $file;
+};
+$res = blueworx_design_font_add( 'Nope', 400, false, font_upload( 'wOF2' ), 'n.woff2' );
+unset( $GLOBALS['filters']['wp_handle_upload_prefilter'] );
+check( 'the site\'s upload rules can refuse a font, with their reason', is_wp_error( $res ) ? $res->get_error_message() : '', 'Not enough space left on this site.' );
+check( 'nothing is stored for a refused upload', isset( blueworx_design_uploaded_fonts_list()['nope'] ), false );
+
+// --- A name that is only digits. ---
+check( 'a numeric name is added', blueworx_design_font_add( '3270', 400, false, font_upload( 'wOF2' ), 'd.woff2' ), '3270' );
+check( 'and read back', isset( blueworx_design_uploaded_fonts_list()['3270'] ), true );
+check( 'and offered', isset( blueworx_design_fonts()['upload-3270'] ), true );
+$digits = blueworx_design_uploaded_fonts_list()['3270']['files'][0]['file'];
+check( 'and can be removed', blueworx_design_font_remove( '3270', $digits ), true );
+check( 'with its family gone', isset( blueworx_design_uploaded_fonts_list()['3270'] ), false );
+
+// --- An upload that shares a family name with another font. ---
+blueworx_design_font_add( 'Inter', 400, false, font_upload( 'wOF2' ), 'i.woff2' );
+$all = blueworx_design_fonts();
+check( 'the upload keeps its label', $all['upload-inter']['label'], 'Inter' );
+check( 'the upload is told apart from the built-in family in the browser', $all['upload-inter']['family'], 'Inter Uploaded' );
+check( 'and in its stack', 0 === strpos( $all['upload-inter']['stack'], '"Inter Uploaded"' ), true );
+check( 'the built-in Inter is unchanged', $all['inter']['family'], 'Inter' );
+$both = blueworx_design_font_face_css( with_fonts( array( 'heading_font' => 'upload-inter' ) ) );
+check( 'the page declares the upload under its own name', false !== strpos( $both, 'font-family:"Inter Uploaded"' ), true );
+check( 'and the built-in under its own', false !== strpos( $both, 'font-family:"Inter"' ), true );
+$GLOBALS['filters']['blueworx_design_fonts'] = function ( $fonts ) {
+	$fonts['plugin-syne'] = array(
+		'label'  => 'Syne',
+		'family' => 'syne',
+		'stack'  => '"syne", sans-serif',
+		'files'  => array( 400 => 'https://club.test/s.woff2' ),
+	);
+	return $fonts;
+};
+blueworx_design_font_add( 'Syne', 400, false, font_upload( 'wOF2' ), 's.woff2' );
+check( 'a plugin font with the same name in another case is told apart too', blueworx_design_fonts()['upload-syne']['family'], 'Syne Uploaded' );
+unset( $GLOBALS['filters']['blueworx_design_fonts'] );
+check( 'with no other font of that name, the upload keeps it', blueworx_design_fonts()['upload-syne']['family'], 'Syne' );
 
 // Tidy the scratch folder.
 foreach ( glob( $dir . '/*' ) ?: array() as $file ) {

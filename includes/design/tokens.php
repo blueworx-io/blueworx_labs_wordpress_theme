@@ -452,6 +452,27 @@ function blueworx_design_font_face_css( $settings = null ) {
 }
 
 /**
+ * Names the intro font for the base styles, but only once one is chosen.
+ *
+ * Intro text keeps the font it inherits until an intro font is picked: a lead
+ * paragraph inside a block with its own font must not be switched to the body
+ * font by an update. The base styles read this name with "inherit" as the
+ * fallback, so it exists only when there is a choice to apply.
+ *
+ * @param array|null $settings Choices; null reads the site's.
+ * @return string CSS.
+ */
+function blueworx_design_intro_css( $settings = null ) {
+	$s = null === $settings ? blueworx_design_settings() : blueworx_design_sanitize( $settings );
+
+	if ( '' === $s['intro_font'] ) {
+		return '';
+	}
+
+	return ':root{--font-intro-chosen:' . blueworx_design_tokens( $s )['--font-intro'] . ';}';
+}
+
+/**
  * Checks every text pairing the site uses.
  *
  * @param array|null $tokens Named styles; null reads the site's.

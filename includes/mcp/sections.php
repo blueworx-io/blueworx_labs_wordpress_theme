@@ -57,7 +57,7 @@ function blueworx_mcp_sections_tool_definitions() {
 		array(
 			'name'        => 'insert_section',
 			'title'       => 'Insert starting sections',
-			'description' => 'Adds one or more starting sections to a page, in the order given, then returns the page. Use list_sections to see them. The sections arrive with placeholder words: change them afterwards with update_content (replace the words, keep the blocks). One hero per page, first on the page: "hero-home" where the page has no main heading yet, "hero" where it has one. The page lock applies as it does for the person who connected Claude: someone who is not an administrator cannot add sections to a locked page that already has them (a new page can be given its first layout once).',
+			'description' => 'Adds one or more starting sections to a page, in the order given, then returns the page. Use list_sections to see them. The sections arrive with placeholder words: change them afterwards with update_content (replace the words, keep the blocks). One hero per page, first on the page: "hero-home" where the page has no main heading yet, "hero" where it has one. The page lock applies as it does for the person who connected Claude: someone who is not an administrator cannot add sections to a locked page that already has them (a new page can be given its first layout once).' . blueworx_mcp_rules_pointer(),
 			'inputSchema' => array(
 				'type'       => 'object',
 				'properties' => array(
