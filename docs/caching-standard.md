@@ -28,15 +28,18 @@ A page is **never kept** when it:
 
 - is for somebody signed in, or someone with a cart, comment, password or session cookie;
 - is a SureCart **checkout, cart, account (dashboard) or order-confirmation** page;
-- holds a **SureForms** form, a **LatePoint** form, a SureCart saved form
+- holds a **LatePoint** form, a SureCart saved form
   (`[sc_form]` or the SureCart form block), or a SureCart checkout or
   account block. These pages carry a one-time security token (a nonce) inside the
   page. A kept copy holds a token that stops working after twelve hours or so, and
-  the next visitor's form fails. SureForms says the same in its own guide to
-  caching plugins;
+  the next visitor's form fails;
+- holds a **SureForms** form and is for somebody signed in. For a signed-out
+  visitor a SureForms page **is** kept by Varnish, for one hour (see "Forms and
+  Breeze" below);
 - is a search, a preview, a login, a form post, or already said "do not cache".
 
-Everything else (home page, blog, ordinary pages, shop and product pages) is kept.
+Everything else (home page, blog, ordinary pages, shop and product pages, and a
+SureForms page for a signed-out visitor) is kept.
 
 ## Breeze settings
 
@@ -81,16 +84,40 @@ per-site change would fight with, so the theme leaves it alone.
 Handled in code, not by a list of page addresses, so a form added to any page,
 template or widget is covered the moment it is placed (`includes/cache-never.php`):
 
-- while the page is being built, a SureForms block or shortcode, a LatePoint
-  shortcode, or a SureCart checkout or account block marks the page
+- while the page is being built, a LatePoint shortcode, or a SureCart checkout or
+  account block, or a SureForms block or shortcode for anybody signed in (or on a
+  page the guest page cache refuses), marks the page
   `DONOTCACHEPAGE`. Breeze reads this and does not store the page. The theme's
   guest page cache reads it and sends no keep-it header;
 - when the page's own content holds one, the theme also sends the usual no-cache
   headers early, so Varnish and the visitor's browser do not keep it either;
 - the REST calls forms use are never kept by any of these layers.
 
-The two lists of names the theme looks for can be changed with the filters
-`blueworx_cache_never_blocks` and `blueworx_cache_never_shortcodes`.
+**SureForms for a signed-out visitor.** SureForms' nonce lasts twelve to twenty-four
+hours, and the guest page cache keeps a page for one hour (a page with a form is
+capped at one hour even if a site lengthens the lifetime), so the token in a kept
+copy is still good when it is shown. For such a page the theme does not mark
+`DONOTCACHEPAGE` early, so the guest page cache sends `public, max-age=0, s-maxage=3600`
+as the page is finished, as for any other page. Any Cache-Control header already on
+the page, whoever sent it (SureForms included, for a field that shows the visitor's
+own IP address or a cookie), is never replaced: the page is then not kept. The same
+goes for an `Expires` header (an expired one means "do not keep", and a public
+Cache-Control would override it), a cookie set while the page is built, or a
+`DONOTCACHEPAGE` set by anything else. It marks `DONOTCACHEPAGE` for Breeze, which
+keeps pages for a day, whether or not Varnish may keep the page. Where site code has
+already set `DONOTCACHEPAGE` to false (a constant cannot be changed), the theme sets
+Breeze's own "signed in, caching off" flags for that request instead, the one other
+thing Breeze checks before it stores a page. A form with a schedule or an entry limit (SureForms checks these as the
+page is built), or one whose id cannot be read, is never kept. A site that has the guest page
+cache or the automatic refresh switched off behaves as before: never kept. So does a
+site running a SureForms older than 2.14.3, which does not mark a page that shows a
+visitor's own value (their IP address, a cookie) as private. From 2.14.3 SureForms
+sends no-cache headers (and `DONOTCACHEPAGE`) itself for such a page, and the theme then sends no public header.
+
+The lists of names the theme looks for can be changed with the filters
+`blueworx_cache_never_blocks` and `blueworx_cache_never_shortcodes`; the ones
+among them that stay keepable for a signed-out visitor with
+`blueworx_cache_never_guest_blocks` and `blueworx_cache_never_guest_shortcodes`.
 
 ## Cloudways Varnish
 

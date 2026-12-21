@@ -50,6 +50,9 @@ function get_permalink( $id ) {
 function get_post_status( $id ) {
 	return in_array( $id, $GLOBALS['unpublish'], true ) ? 'trash' : 'publish';
 }
+function blueworx_search_hidden_reason( $id ) {
+	return ! empty( $GLOBALS['shared_page'] ) && 12 === $id ? 'This is the checkout page, so it is always hidden from Google.' : '';
+}
 function wp_unslash( $value ) {
 	return $value;
 }
@@ -620,7 +623,8 @@ check( 'with no store, nothing is kept off for being called cart or checkout', b
 // A store of its own: only the pages it has configured are kept off.
 $GLOBALS['store_urls'] = array( 'checkout' => 'https://example.test/pay-here/' );
 $only_own              = blueworx_crawler_rules();
-check( 'a store without WooCommerce keeps off its own checkout', in_array( 'Disallow: /pay-here/', $only_own, true ), true );
+check( 'a store without WooCommerce leaves its own checkout open, so Google can read its noindex tag', in_array( 'Disallow: /pay-here/', $only_own, true ), false );
+check( 'but its filtered shop addresses are still kept off', in_array( 'Disallow: /*?*orderby=', $only_own, true ), true );
 check( 'but not a /cart or /checkout it never made', array_intersect( array( 'Disallow: /cart/', 'Disallow: /checkout/', 'Disallow: /my-account/' ), $only_own ), array() );
 $GLOBALS['store_urls'] = array();
 
@@ -741,15 +745,88 @@ $GLOBALS['store_urls'] = array(
 	'dashboard' => 'https://example.test/?page_id=7',
 );
 $rules                 = blueworx_crawler_rules();
-check( "the store's own checkout address is kept off", in_array( 'Disallow: /pay-here/', $rules, true ), true );
+check( "the store's own checkout and account are never shut out of robots.txt", array_filter( $rules, static fn( $rule ) => false !== strpos( $rule, 'pay-here' ) || false !== strpos( $rule, 'page_id=7' ) ), array() );
+$GLOBALS['store_urls'] = array();
+
+// How an address becomes a rule, shown with the WooCommerce pages.
+$GLOBALS['wc_pages']   = array(
+	'checkout'  => 31,
+	'myaccount' => 32,
+);
+$GLOBALS['permalinks'] = array(
+	31 => 'https://example.test/pay-here/',
+	32 => 'https://example.test/?page_id=7',
+);
+$rules                 = blueworx_crawler_rules();
+check( "the shop's own checkout address is kept off", in_array( 'Disallow: /pay-here/', $rules, true ), true );
 check( 'with or without the closing slash', in_array( 'Disallow: /pay-here$', $rules, true ), true );
 check( 'without catching a page that starts the same way', in_array( 'Disallow: /pay-here', $rules, true ), false );
 check( 'a plain-permalink page is kept off by its exact address', in_array( 'Disallow: /?page_id=7$', $rules, true ), true );
 check( 'and with more arguments after it', in_array( 'Disallow: /?page_id=7&', $rules, true ), true );
 check( 'never the whole site', in_array( 'Disallow: /', $rules, true ), false );
-$GLOBALS['store_urls'] = array( 'checkout' => 'https://example.test/?foo=bar' );
+$GLOBALS['wc_pages']   = array( 'checkout' => 31 );
+$GLOBALS['permalinks'] = array( 31 => 'https://example.test/?foo=bar' );
 check( 'an unknown query adds nothing', in_array( 'Disallow: /?foo=bar$', blueworx_crawler_rules(), true ), false );
-$GLOBALS['store_urls'] = array();
+$GLOBALS['wc_pages']   = array();
+$GLOBALS['permalinks'] = array();
+
+// A page WooCommerce and SureCart share carries noindex, so crawlers must be able to read it.
+$GLOBALS['shared_page'] = true;
+$GLOBALS['wc_pages']    = array(
+	'cart'      => 11,
+	'checkout'  => 12,
+	'myaccount' => 13,
+);
+$GLOBALS['permalinks']  = array(
+	11 => 'https://example.test/cart/',
+	12 => 'https://example.test/checkout/',
+	13 => 'https://example.test/my-account/',
+);
+$rules                  = blueworx_crawler_rules();
+check( 'a page shared with the store that hides it from Google is left open to crawlers', in_array( 'Disallow: /checkout/', $rules, true ), false );
+check( 'while the other WooCommerce pages are still kept off', in_array( 'Disallow: /cart/', $rules, true ) && in_array( 'Disallow: /my-account/', $rules, true ), true );
+check( 'and the shop filters stay', in_array( 'Disallow: /*?*orderby=', $rules, true ), true );
+// A shared page below another page that is kept off is allowed by name.
+$GLOBALS['wc_pages']   = array(
+	'myaccount' => 13,
+	'checkout'  => 12,
+);
+$GLOBALS['permalinks'] = array(
+	13 => 'https://example.test/my-account/',
+	12 => 'https://example.test/my-account/checkout/',
+);
+$rules                 = blueworx_crawler_rules();
+check( 'a shared page below a page kept off is allowed by its exact address', in_array( 'Allow: /my-account/checkout/$', $rules, true ), true );
+check( 'and only by that, so the same address with a filter on it stays kept off', in_array( 'Allow: /my-account/checkout/', $rules, true ), false );
+check( 'and is not kept off itself', in_array( 'Disallow: /my-account/checkout/', $rules, true ), false );
+check( 'while its parent still is', in_array( 'Disallow: /my-account/', $rules, true ), true );
+
+// A shared page picked by its number is allowed only at its own address, never by a wildcard.
+$GLOBALS['permalinks'][12] = 'https://example.test/my-account/?page_id=12';
+$rules                     = blueworx_crawler_rules();
+$allows                    = array_values( preg_grep( '#^Allow:#', $rules ) );
+check( 'a shared page picked by its number is allowed at its own address', in_array( 'Allow: /my-account/?page_id=12$', $rules, true ), true );
+check( 'with no wildcard in any allowing rule', preg_grep( '#\*#', $allows ), array() );
+$filtered = '/my-account/?orderby=price&page_id=12';
+check( 'so the same page with a filter on it stays kept off', array_filter( $allows, static fn( $rule ) => blueworx_crawler_rule_matches( trim( substr( $rule, strlen( 'Allow:' ) ) ), $filtered ) ), array() );
+check( 'by the filter rule', in_array( 'Disallow: /*?*orderby=', $rules, true ) && blueworx_crawler_rule_matches( '/*?*orderby=', $filtered ), true );
+
+// A translated shared page is allowed at the address it is really served at.
+$GLOBALS['permalinks'][12] = 'https://example.test/my-account/commande/?lang=fr';
+$rules                     = blueworx_crawler_rules();
+check( 'a translated shared page below a page kept off is allowed at its own address', in_array( 'Allow: /my-account/commande/?lang=fr$', $rules, true ), true );
+check( 'and without the language too', in_array( 'Allow: /my-account/commande/$', $rules, true ), true );
+check( 'but never with a filter after it', in_array( 'Allow: /my-account/commande/?lang=fr', $rules, true ), false );
+
+// How a rule is read.
+check( 'a rule covers an address that starts the same', blueworx_crawler_rule_matches( '/my-account/', '/my-account/commande/?lang=fr' ), true );
+check( 'a $ rule covers only that address', blueworx_crawler_rule_matches( '/a/$', '/a/?x=1' ), false );
+check( 'a * covers anything', blueworx_crawler_rule_matches( '/*?*orderby=', '/shop/?a=1&orderby=price' ), true );
+check( 'a rule does not cover an address that only looks alike', blueworx_crawler_rule_matches( '/a.b/', '/axb/' ), false );
+
+$GLOBALS['shared_page'] = false;
+$GLOBALS['wc_pages']    = array();
+$GLOBALS['permalinks']  = array();
 
 // A store that keeps its pages elsewhere: the usual addresses are ordinary pages.
 $GLOBALS['wc_pages']   = array(
