@@ -37,7 +37,7 @@ const BLUEWORX_SEARCH_VISIBILITY_META = '_blueworx_search_visibility';
  * Which set of rules the sitemap was last built under. Raised when what is left out changes, so a
  * site that already has a sitemap is told to rebuild it once even when its store pages are the same.
  */
-const BLUEWORX_SEARCH_RULES_VERSION = '2';
+const BLUEWORX_SEARCH_RULES_VERSION = '3';
 
 /**
  * The choices a page can be marked with, besides the default of being shown.

@@ -796,7 +796,8 @@ $GLOBALS['permalinks'] = array(
 	12 => 'https://example.test/my-account/checkout/',
 );
 $rules                 = blueworx_crawler_rules();
-check( 'a shared page below a page kept off is allowed by name', in_array( 'Allow: /my-account/checkout/', $rules, true ), true );
+check( 'a shared page below a page kept off is allowed by its exact address', in_array( 'Allow: /my-account/checkout/$', $rules, true ), true );
+check( 'and only by that, so the same address with a filter on it stays kept off', in_array( 'Allow: /my-account/checkout/', $rules, true ), false );
 check( 'and is not kept off itself', in_array( 'Disallow: /my-account/checkout/', $rules, true ), false );
 check( 'while its parent still is', in_array( 'Disallow: /my-account/', $rules, true ), true );
 

@@ -1175,15 +1175,26 @@ function blueworx_crawler_rules() {
 	}
 
 	// A shared page that sits below another page kept off (/my-account/checkout/) is allowed by
-	// name: a crawler follows the longest matching rule, so the page is read though its parent is not.
+	// name: a crawler follows the longest matching rule, so the page is read though its parent is
+	// not. Only that address, ending in $: anything with a query after it (?orderby=) is not matched
+	// by the allowing rule, so the filter rules still keep it off.
 	foreach ( $shared as $url ) {
 		foreach ( blueworx_crawler_rules_for_url( $url, $base ) as $rule ) {
 			$path = trim( substr( $rule, strlen( 'Disallow:' ) ) );
 
+			if ( '$' === substr( $path, -1 ) ) {
+				$clean = substr( $path, 0, -1 );
+			} elseif ( '/' === substr( $path, -1 ) ) {
+				$clean = $path;
+				$path .= '$';
+			} else {
+				continue;
+			}
+
 			foreach ( $out as $other ) {
 				$parent = trim( substr( $other, strlen( 'Disallow:' ) ) );
 
-				if ( 0 === strpos( $other, 'Disallow:' ) && '/' === substr( $parent, -1 ) && $parent !== $path && 0 === strpos( $path, $parent ) ) {
+				if ( 0 === strpos( $other, 'Disallow:' ) && '/' === substr( $parent, -1 ) && $parent !== $clean && 0 === strpos( $clean, $parent ) ) {
 					$out[] = 'Allow: ' . $path;
 					break;
 				}
