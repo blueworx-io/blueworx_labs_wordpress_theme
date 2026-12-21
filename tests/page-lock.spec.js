@@ -197,7 +197,7 @@ test.describe('Locked pages', () => {
       await expect(client.locator('.block-editor-block-inspector__no-blocks')).toBeVisible();
       await expect(hint).toBeVisible();
       await expect(hint).toContainText('Pick a section in the list on the left');
-      await expect(hint).toContainText('List View');
+      await expect(hint).toContainText('Document Overview');
       await expect(hint).toContainText('on the page itself');
 
       // Picking a block leaves the line in place, and the first click puts the

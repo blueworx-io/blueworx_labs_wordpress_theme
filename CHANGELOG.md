@@ -11,7 +11,7 @@ history is in the plugin's own repository,
 ## [2.59.0] - 2026-12-21
 
 ### Added
-- A one-line hint at the top of the Block tab for clients editing a locked page that already has its sections: pick a section in the list on the left (the List View button at the top opens it if it is closed), then change its words, pictures and links on the page itself. Administrators, new pages and unlocked pages see nothing new, and the hint goes away if the page is unlocked while it is open.
+- A one-line hint at the top of the Block tab for clients editing a locked page that already has its sections: pick a section in the list on the left (the Document Overview button at the top opens it if it is closed), then change its words, pictures and links on the page itself. Administrators, new pages and unlocked pages see nothing new, and the hint goes away if the page is unlocked while it is open.
 
 ## [2.58.0] - 2026-12-21
 
