@@ -80,13 +80,30 @@ function blueworx_theme_active_here() {
 /**
  * Whether a request came straight from this machine, so from a proxy set up on it.
  *
+ * Asked the same way, of the same networks, as the check that decides whether a
+ * proxy may name the visitor (blueworx_trusted_proxy_ranges()). A loopback
+ * address can be written many ways (0:0:0:0:0:0:0:1, ::ffff:7f00:1); if this
+ * missed one that the other check knows, a local proxy nobody named would be
+ * believed after all.
+ *
+ * Without those checks loaded nothing forwarded is believed anyway, so the
+ * answer is yes: the address then has to be named before it is trusted.
+ *
  * @param string $ip Address the server saw.
  * @return bool
  */
 function blueworx_address_is_this_machine( $ip ) {
-	$ip = (string) $ip;
+	if ( ! function_exists( 'blueworx_ip_in_range' ) || ! function_exists( 'blueworx_this_machine_ranges' ) ) {
+		return true;
+	}
 
-	return 0 === strpos( $ip, '127.' ) || '::1' === $ip || '::ffff:127.0.0.1' === $ip;
+	foreach ( blueworx_this_machine_ranges() as $range ) {
+		if ( blueworx_ip_in_range( (string) $ip, $range ) ) {
+			return true;
+		}
+	}
+
+	return false;
 }
 
 /**

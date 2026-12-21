@@ -6,15 +6,21 @@
 // everywhere the moment its file exists.
 import { execFileSync } from 'node:child_process';
 import { readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const checks = readdirSync('tests/php')
+// Found from this script, so it works whichever folder it is started from.
+const PHP_DIR = fileURLToPath(new URL('../tests/php/', import.meta.url));
+const ROOT = fileURLToPath(new URL('../', import.meta.url));
+
+const checks = readdirSync(PHP_DIR)
   .filter((name) => name.endsWith('-test.php'))
   .sort();
 const failed = [];
 
 for (const check of checks) {
   try {
-    const output = execFileSync('php', [`tests/php/${check}`], { encoding: 'utf8' });
+    const output = execFileSync('php', [join(PHP_DIR, check)], { encoding: 'utf8', cwd: ROOT });
 
     if (!output.includes('All checks passed.')) {
       failed.push(check);

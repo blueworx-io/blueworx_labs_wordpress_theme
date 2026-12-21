@@ -14,11 +14,18 @@
 
 import { execFileSync } from 'node:child_process';
 import { readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { test, expect } from './helpers.js';
+
+// Beside this spec, not wherever Playwright was started from: a run from another
+// folder with --config would otherwise look for the checks in the wrong place.
+const PHP_DIR = fileURLToPath(new URL('./php/', import.meta.url));
+const ROOT = fileURLToPath(new URL('../', import.meta.url));
 
 // Every check in tests/php, found rather than listed. A hand-kept list here once left
 // more than fifty of them out, so they only ran for whoever remembered to run them.
-const SCRIPTS = readdirSync('tests/php')
+const SCRIPTS = readdirSync(PHP_DIR)
   .filter((name) => name.endsWith('-test.php'))
   .sort();
 
@@ -39,7 +46,7 @@ test.describe('PHP checks', () => {
       let failed = false;
 
       try {
-        output = execFileSync('php', [`tests/php/${script}`], { encoding: 'utf8' });
+        output = execFileSync('php', [join(PHP_DIR, script)], { encoding: 'utf8', cwd: ROOT });
       } catch (error) {
         failed = true;
         output = `${error.stdout || ''}${error.stderr || ''}`;

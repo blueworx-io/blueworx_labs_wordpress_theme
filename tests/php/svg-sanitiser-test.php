@@ -73,6 +73,42 @@ check( 'an import from another site goes', false === strpos( $clean, 'evil.examp
 $clean = blueworx_media_sanitize_svg_markup( "<svg $svg><s:style xmlns:s=\"http://www.w3.org/2000/svg\">.a{background:url('http://evil.example/p.png')}</s:style></svg>" );
 check( 'a prefixed style element that fetches from another site goes', false === strpos( $clean, 'evil.example' ), true );
 
+echo "\nEvery outside reference in a style that also holds a gradient\n";
+// Each pairs a gradient inside the file with an outside image. The gradient
+// alone is kept, so each of these used to be judged by the gradient.
+$outside = array(
+	'an escaped url()'              => '\\75 rl(http://evil.example/p.png)',
+	'a url() with a plain escape'   => 'u\\rl(http://evil.example/p.png)',
+	'an escaped capital URL()'      => '\\55\\52\\4c(http://evil.example/p.png)',
+	'an image-set() with a string'  => 'image-set("http://evil.example/p.png" 1x)',
+	'a -webkit-image-set()'         => '-webkit-image-set("http://evil.example/p.png" 1x)',
+	'an image() with a string'      => 'image("http://evil.example/p.png")',
+	'a cross-fade()'                => 'cross-fade("http://evil.example/p.png", "#x")',
+	'a src()'                       => 'src("http://evil.example/p.png")',
+	'a url() with an escaped quote' => 'url(\\22 http://evil.example/p.png\\22)',
+);
+
+foreach ( $outside as $label => $reference ) {
+	$clean = blueworx_media_sanitize_svg_markup( "<svg $svg><rect style=\"fill:url(#g);background-image:" . htmlspecialchars( $reference, ENT_QUOTES ) . '"/></svg>' );
+	check( "a style attribute with a gradient and $label goes", false === strpos( $clean, 'evil.example' ), true );
+
+	$clean = blueworx_media_sanitize_svg_markup( "<svg $svg><style>.a{fill:url(#g)}.b{background:" . htmlspecialchars( $reference, ENT_NOQUOTES ) . '}</style></svg>' );
+	check( "a style element with a gradient and $label goes", false === strpos( $clean, 'evil.example' ), true );
+}
+
+$clean = blueworx_media_sanitize_svg_markup( "<svg $svg><style>@\\69mport 'http://evil.example/x.css';</style></svg>" );
+check( 'an escaped @import goes', false === strpos( $clean, 'evil.example' ), true );
+
+echo "\nPresentation attributes\n";
+foreach ( array( 'fill', 'stroke', 'filter', 'mask', 'clip-path', 'marker-start', 'cursor' ) as $attribute ) {
+	$clean = blueworx_media_sanitize_svg_markup( "<svg $svg><rect $attribute=\"url(https://evil.example/a.svg#g)\" width=\"1\"/></svg>" );
+	check( "an outside address in $attribute goes", false === strpos( $clean, 'evil.example' ), true );
+}
+
+$clean = blueworx_media_sanitize_svg_markup( "<svg $svg><rect fill=\"url(#g)\" clip-path=\"url( '#c' )\" width=\"1\"/></svg>" );
+check( 'a gradient in fill stays', false !== strpos( $clean, 'fill="url(#g)"' ), true );
+check( 'a clip path in clip-path stays', false !== strpos( $clean, '#c' ), true );
+
 echo "\nRefused outright\n";
 check( 'a DOCTYPE', blueworx_media_sanitize_svg_markup( "<!DOCTYPE svg [<!ENTITY a \"b\">]><svg $svg/>" ), false );
 check( 'not an svg', blueworx_media_sanitize_svg_markup( '<html/>' ), false );

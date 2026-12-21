@@ -1,6 +1,6 @@
 # Code audit — December 2026
 
-Version audited: 2.54.0. Fixes from this audit are in 2.54.1.
+Version audited: 2.54.0. Fixes from this audit are in 2.60.0.
 
 The audit looked for four things: bad or slow code, security risks, settings
 and rules that contradict each other, and anything that is empty or does
@@ -39,7 +39,7 @@ upstream), the copied design-system files in `.claude/skills/`, or other plugins
   token checks, replay, redirects, who may be linked to which account, and
   whether a Client Admin can make themselves more powerful.
 
-## Fixed in 2.54.1
+## Fixed in 2.60.0
 
 1. **SVG upload cleaner could be bypassed (security).** The cleaner removed
    `<script>` and `href="javascript:…"` by their full written name. Writing the
@@ -48,11 +48,13 @@ upstream), the copied design-system files in `.claude/skills/`, or other plugins
    stored. It only applies when SVG upload is switched on for a role, and the
    upload then runs in the visitor's browser when someone opens the file
    directly. It now judges every element and attribute by its real name, and it
-   removes a style element that imports another file. A gradient written
-   `url( "#id" )`, with spaces or quotes, is kept. A style element with plain
+   removes a style, or a presentation attribute such as `fill`, that loads
+   another file however the CSS spells it (escapes such as `\75 rl(` and
+   `image-set("…")` included). A gradient written `url( "#id" )`, with spaces
+   or quotes, is kept. A style element with plain
    colours (what Illustrator, Figma and Inkscape write) is kept. The cleaner had
-   no test at all; `tests/php/svg-sanitiser-test.php` now has 24 checks, and the
-   prefix and import ones fail on the old code.
+   no test at all; `tests/php/svg-sanitiser-test.php` now has 52 checks, and the
+   prefix, import, escape and presentation-attribute ones fail on the old code.
 2. **Limits counted the proxy, not the visitor.** Three limits used the raw
    server address: wrong support-access keys (lock-out), new Claude app
    registrations, and copies of Klaviyo form posts. Behind Cloudflare or a load
@@ -62,7 +64,9 @@ upstream), the copied design-system files in `.claude/skills/`, or other plugins
    (Cloudflare, or one the site names), and the server address otherwise. A proxy
    on the same machine is not believed unless the site names it, because one
    that passes a visitor's own header through unchanged would let them pick a
-   fresh address each time. New helper: `blueworx_throttle_address()`.
+   fresh address each time. "The same machine" is judged by the same networks
+   and the same check as the proxy rules, so every spelling of a loopback
+   address (`0:0:0:0:0:0:0:1`, `::ffff:7f00:1`) counts. New helper: `blueworx_throttle_address()`.
 3. **More than fifty PHP checks never ran on a pull request.** CI ran a hand-kept
    list of 36 in `tests/php-checks.spec.js`; `npm run test:php` ran a different
    list of 81; 89 files exist. Both now read the folder. All 89 pass.
