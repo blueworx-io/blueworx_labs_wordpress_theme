@@ -1130,6 +1130,68 @@ function blueworx_crawler_rules_for_url( $url, $base ) {
 }
 
 /**
+ * Gets the exact addresses a page is reached at, for rules that let crawlers in.
+ *
+ * The address WordPress gives the page, with its query, plus the forms its own
+ * rules cover (with and without the closing slash). Never a form with a
+ * wildcard in it, which would let other addresses in as well.
+ *
+ * @param string $url Full address of the page.
+ * @param string $base The site's folder, without a trailing slash.
+ * @return string[] Addresses, each starting with a slash.
+ */
+function blueworx_crawler_allowed_addresses( $url, $base ) {
+	$path  = wp_parse_url( $url, PHP_URL_PATH );
+	$query = wp_parse_url( $url, PHP_URL_QUERY );
+	$path  = is_string( $path ) && '' !== $path ? $path : '/';
+	$out   = array( $path . ( is_string( $query ) && '' !== $query ? '?' . $query : '' ) );
+
+	foreach ( blueworx_crawler_rules_for_url( $url, $base ) as $rule ) {
+		$address = trim( substr( $rule, strlen( 'Disallow:' ) ) );
+
+		if ( '$' === substr( $address, -1 ) ) {
+			$out[] = substr( $address, 0, -1 );
+		} elseif ( '/' === substr( $address, -1 ) ) {
+			$out[] = $address;
+		}
+	}
+
+	$out = array_filter(
+		$out,
+		static function ( $address ) {
+			return '' !== $address && false === strpbrk( $address, '*$' );
+		}
+	);
+
+	return array_values( array_unique( $out ) );
+}
+
+/**
+ * Says whether a robots.txt path rule covers an address, the way Google reads it.
+ *
+ * A * stands for anything, a $ at the end marks the end of the address, and
+ * the rest is matched from the start of the address.
+ *
+ * @param string $pattern The rule's path, such as /my-account/ or /*?*orderby=.
+ * @param string $address The address, starting with a slash.
+ * @return bool Whether the rule covers it.
+ */
+function blueworx_crawler_rule_matches( $pattern, $address ) {
+	if ( '' === $pattern ) {
+		return false;
+	}
+
+	$ends  = '$' === substr( $pattern, -1 );
+	$parts = explode( '*', $ends ? substr( $pattern, 0, -1 ) : $pattern );
+
+	foreach ( $parts as $i => $part ) {
+		$parts[ $i ] = preg_quote( $part, '#' );
+	}
+
+	return 1 === preg_match( '#^' . implode( '.*', $parts ) . ( $ends ? '$' : '' ) . '#', $address );
+}
+
+/**
  * Gets the robots.txt rules that keep crawlers off cart, checkout and filters.
  *
  * Wildcards (*) and the end-of-address mark ($) are understood by Google, Bing
@@ -1176,26 +1238,15 @@ function blueworx_crawler_rules() {
 
 	// A shared page that sits below another page kept off (/my-account/checkout/) is allowed by
 	// name: a crawler follows the longest matching rule, so the page is read though its parent is
-	// not. Only that address, ending in $: anything with a query after it (?orderby=) is not matched
-	// by the allowing rule, so the filter rules still keep it off.
+	// not. Only its own addresses, each ending in $, and never one with a wildcard in it: an
+	// allowing rule like /?*&page_id=12$ would also let in /?orderby=price&page_id=12, which the
+	// filter rules must keep off. The address the page is really served at counts too, so a
+	// translated page (/my-account/commande/?lang=fr) can still be read.
 	foreach ( $shared as $url ) {
-		foreach ( blueworx_crawler_rules_for_url( $url, $base ) as $rule ) {
-			$path = trim( substr( $rule, strlen( 'Disallow:' ) ) );
-
-			if ( '$' === substr( $path, -1 ) ) {
-				$clean = substr( $path, 0, -1 );
-			} elseif ( '/' === substr( $path, -1 ) ) {
-				$clean = $path;
-				$path .= '$';
-			} else {
-				continue;
-			}
-
+		foreach ( blueworx_crawler_allowed_addresses( $url, $base ) as $address ) {
 			foreach ( $out as $other ) {
-				$parent = trim( substr( $other, strlen( 'Disallow:' ) ) );
-
-				if ( 0 === strpos( $other, 'Disallow:' ) && '/' === substr( $parent, -1 ) && $parent !== $clean && 0 === strpos( $clean, $parent ) ) {
-					$out[] = 'Allow: ' . $path;
+				if ( 0 === strpos( $other, 'Disallow:' ) && blueworx_crawler_rule_matches( trim( substr( $other, strlen( 'Disallow:' ) ) ), $address ) ) {
+					$out[] = 'Allow: ' . $address . '$';
 					break;
 				}
 			}

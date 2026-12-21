@@ -16,7 +16,7 @@ history is in the plugin's own repository,
 - It works with SureRank: the tag goes through SureRank's own robots tag, so there is still only one, a page SureRank already marks noindex stays as it is, and the pages are removed from SureRank's sitemap. SureRank is asked to rebuild its sitemap when the store's pages change. A site without SureRank gets the same tag and sitemap treatment from WordPress itself. The page set as the posts page under Settings > Reading is covered too. The manual noindex settings made in SureRank for the thank-you, order confirmation and welcome pages on Padlx can now be cleared.
 
 ### Changed
-- The robots.txt rules no longer keep crawlers off the SureCart checkout and account pages. A page blocked in robots.txt can never be read by Google, so its noindex tag would never be seen and a page already in search results would stay there. A WooCommerce page that is also a SureCart page is opened up the same way, even when it sits below another page that stays blocked. The other WooCommerce cart, checkout and account rules and the rules for filtered shop addresses are unchanged.
+- The robots.txt rules no longer keep crawlers off the SureCart checkout and account pages. A page blocked in robots.txt can never be read by Google, so its noindex tag would never be seen and a page already in search results would stay there. A WooCommerce page that is also a SureCart page is opened up the same way, even when it sits below another page that stays blocked or is in another language, while its filtered addresses stay blocked. The other WooCommerce cart, checkout and account rules and the rules for filtered shop addresses are unchanged.
 
 ## [2.51.0] - 2026-12-17
 

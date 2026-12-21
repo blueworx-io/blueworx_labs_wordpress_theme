@@ -801,6 +801,29 @@ check( 'and only by that, so the same address with a filter on it stays kept off
 check( 'and is not kept off itself', in_array( 'Disallow: /my-account/checkout/', $rules, true ), false );
 check( 'while its parent still is', in_array( 'Disallow: /my-account/', $rules, true ), true );
 
+// A shared page picked by its number is allowed only at its own address, never by a wildcard.
+$GLOBALS['permalinks'][12] = 'https://example.test/my-account/?page_id=12';
+$rules                     = blueworx_crawler_rules();
+$allows                    = array_values( preg_grep( '#^Allow:#', $rules ) );
+check( 'a shared page picked by its number is allowed at its own address', in_array( 'Allow: /my-account/?page_id=12$', $rules, true ), true );
+check( 'with no wildcard in any allowing rule', preg_grep( '#\*#', $allows ), array() );
+$filtered = '/my-account/?orderby=price&page_id=12';
+check( 'so the same page with a filter on it stays kept off', array_filter( $allows, static fn( $rule ) => blueworx_crawler_rule_matches( trim( substr( $rule, strlen( 'Allow:' ) ) ), $filtered ) ), array() );
+check( 'by the filter rule', in_array( 'Disallow: /*?*orderby=', $rules, true ) && blueworx_crawler_rule_matches( '/*?*orderby=', $filtered ), true );
+
+// A translated shared page is allowed at the address it is really served at.
+$GLOBALS['permalinks'][12] = 'https://example.test/my-account/commande/?lang=fr';
+$rules                     = blueworx_crawler_rules();
+check( 'a translated shared page below a page kept off is allowed at its own address', in_array( 'Allow: /my-account/commande/?lang=fr$', $rules, true ), true );
+check( 'and without the language too', in_array( 'Allow: /my-account/commande/$', $rules, true ), true );
+check( 'but never with a filter after it', in_array( 'Allow: /my-account/commande/?lang=fr', $rules, true ), false );
+
+// How a rule is read.
+check( 'a rule covers an address that starts the same', blueworx_crawler_rule_matches( '/my-account/', '/my-account/commande/?lang=fr' ), true );
+check( 'a $ rule covers only that address', blueworx_crawler_rule_matches( '/a/$', '/a/?x=1' ), false );
+check( 'a * covers anything', blueworx_crawler_rule_matches( '/*?*orderby=', '/shop/?a=1&orderby=price' ), true );
+check( 'a rule does not cover an address that only looks alike', blueworx_crawler_rule_matches( '/a.b/', '/axb/' ), false );
+
 $GLOBALS['shared_page'] = false;
 $GLOBALS['wc_pages']    = array();
 $GLOBALS['permalinks']  = array();
