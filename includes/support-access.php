@@ -39,9 +39,11 @@ const BLUEWORX_SUPPORT_LOCKOUT = 900;
  * @return string Transient key.
  */
 function blueworx_support_throttle_key() {
-	$ip = isset( $_SERVER['REMOTE_ADDR'] )
-		? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) )
-		: 'unknown';
+	$ip = blueworx_throttle_address();
+
+	if ( '' === $ip ) {
+		$ip = 'unknown';
+	}
 
 	return 'blueworx_support_fail_' . md5( $ip );
 }
@@ -536,9 +538,7 @@ function blueworx_support_log_event( $type ) {
 		$log = array();
 	}
 
-	$ip = isset( $_SERVER['REMOTE_ADDR'] )
-		? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) )
-		: '';
+	$ip = blueworx_throttle_address();
 
 	$type = sanitize_key( $type );
 	$last = end( $log );

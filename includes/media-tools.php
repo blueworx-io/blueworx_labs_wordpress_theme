@@ -290,9 +290,12 @@ function blueworx_media_sanitize_svg_markup( $markup ) {
 			continue;
 		}
 
-		$name = strtolower( $node->nodeName );
+		// The name without any prefix: <x:script xmlns:x="...svg"> is the same
+		// element as <script> to a browser, so a check on the full name alone is
+		// walked straight past.
+		$name = strtolower( $node->localName );
 
-		if ( in_array( $name, $blocked, true ) && $node->parentNode ) {
+		if ( ( in_array( $name, $blocked, true ) || blueworx_media_svg_style_is_unsafe( $node ) ) && $node->parentNode ) {
 			$node->parentNode->removeChild( $node );
 			continue;
 		}
@@ -331,13 +334,15 @@ function blueworx_media_sanitize_svg_attributes( $node ) {
 	$remove = array();
 
 	foreach ( $node->attributes as $attribute ) {
-		$name  = strtolower( $attribute->nodeName );
+		// Without the prefix: q:href, with xmlns:q set to the xlink namespace, is
+		// xlink:href to a browser whatever the author called the prefix.
+		$name  = strtolower( $attribute->localName );
 		$value = (string) $attribute->nodeValue;
 
 		// Every event handler, whatever it is called: onload, onclick, and the
 		// SVG-only ones such as onbegin and onrepeat.
 		if ( 0 === strpos( $name, 'on' ) ) {
-			$remove[] = $attribute->nodeName;
+			$remove[] = $attribute;
 			continue;
 		}
 
@@ -345,27 +350,138 @@ function blueworx_media_sanitize_svg_attributes( $node ) {
 		// gradient or clip path is normally referenced that way — but an absolute
 		// or protocol-relative URL is not: it would make the logo fetch from
 		// somewhere else the moment it is rendered.
-		if ( in_array( $name, array( 'href', 'xlink:href', 'src', 'from', 'to', 'values', 'attributename', 'begin' ), true ) ) {
+		if ( in_array( $name, array( 'href', 'src', 'from', 'to', 'values', 'attributename', 'begin' ), true ) ) {
 			$trimmed = strtolower( preg_replace( '/\s+/', '', $value ) );
 
 			if ( 0 === strpos( $trimmed, '#' ) ) {
 				continue;
 			}
 
-			$remove[] = $attribute->nodeName;
+			$remove[] = $attribute;
 			continue;
 		}
 
 		// A style attribute can reach out with url() or, on old engines, run
-		// through expression().
-		if ( 'style' === $name && preg_match( '/url\s*\(|expression\s*\(|javascript\s*:/i', $value ) ) {
-			$remove[] = $attribute->nodeName;
+		// through expression(). So can a presentation attribute such as fill,
+		// filter or mask: fill="url(https://...)" is a fetch just the same. Every
+		// other attribute gets the same check; a drawing's own values never trip it.
+		if ( blueworx_media_svg_css_is_unsafe( $value ) ) {
+			$remove[] = $attribute;
 		}
 	}
 
-	foreach ( $remove as $name ) {
-		$node->removeAttribute( $name );
+	foreach ( $remove as $attribute ) {
+		$node->removeAttributeNode( $attribute );
 	}
+}
+
+/**
+ * Whether an SVG style element reaches out or runs something.
+ *
+ * Exports from Illustrator, Figma and Inkscape keep their colours in a style
+ * element, so the element is kept. One that pulls in another file (@import or
+ * url()) or holds a script-style value is not.
+ *
+ * @param DOMElement $node Element to check.
+ * @return bool True when the element should be removed.
+ */
+function blueworx_media_svg_style_is_unsafe( $node ) {
+	if ( 'style' !== strtolower( $node->localName ) ) {
+		return false;
+	}
+
+	return blueworx_media_svg_css_is_unsafe( (string) $node->textContent );
+}
+
+/**
+ * Whether some CSS from an SVG reaches out to another file or runs something.
+ *
+ * Every url() and src() must point inside the file. A reference such as
+ * url(#id) is a gradient or clip path and is kept, with or without spaces or
+ * quotes: url( "#id" ). The whitespace is matched possessively so the pattern
+ * cannot give a space back and then judge the quote to be the start of an
+ * outside address.
+ *
+ * The CSS is checked as written and again with its escapes read, because a
+ * browser reads them: \75 rl(...) and u\rl(...) are both url(...). Functions
+ * that load a file from a plain string, such as image-set("..."), are refused
+ * whatever they point at; drawing tools do not write them.
+ *
+ * @param string $css CSS from a style element or an attribute.
+ * @return bool True when it should not be kept.
+ */
+function blueworx_media_svg_css_is_unsafe( $css ) {
+	$css     = (string) $css;
+	$pattern = '/@import|(?:url|src)\s*+\(\s*+(?![\'"]?\s*+#)|image(?:-set)?\s*\(|cross-fade\s*\(|expression\s*\(|javascript\s*:|vbscript\s*:|behaviou?r\s*:|-moz-binding/i';
+
+	return 1 === preg_match( $pattern, $css ) || 1 === preg_match( $pattern, blueworx_media_svg_css_unescape( $css ) );
+}
+
+/**
+ * Reads the escapes in some CSS the way a browser does.
+ *
+ * A backslash and up to six hex digits (and one space after them) is that
+ * character; a backslash and anything else is that thing; a backslash before a
+ * line break is nothing. A character that cannot exist becomes U+FFFD, as in a
+ * browser.
+ *
+ * @param string $css CSS as written.
+ * @return string The same CSS with its escapes read.
+ */
+function blueworx_media_svg_css_unescape( $css ) {
+	$read = preg_replace_callback(
+		'/\\\\(?:([0-9a-f]{1,6})(?:\r\n|[ \t\r\n\f])?|(\r\n|[\r\n\f])|(.))/isu',
+		function ( $found ) {
+			if ( isset( $found[1] ) && '' !== $found[1] ) {
+				$code = hexdec( $found[1] );
+
+				if ( 0 === $code || $code > 0x10FFFF || ( $code >= 0xD800 && $code <= 0xDFFF ) ) {
+					$code = 0xFFFD;
+				}
+
+				return blueworx_media_utf8_chr( $code );
+			}
+
+			if ( isset( $found[2] ) && '' !== $found[2] ) {
+				return '';
+			}
+
+			return isset( $found[3] ) ? $found[3] : '';
+		},
+		$css
+	);
+
+	// Not valid UTF-8, so the escapes could not be read: judge the CSS as written,
+	// and refuse it if it has any.
+	if ( null === $read ) {
+		return false === strpos( $css, '\\' ) ? $css : 'url(';
+	}
+
+	return $read;
+}
+
+/**
+ * One character, as UTF-8, from its code point.
+ *
+ * Not mb_chr(): that is not on every host, and WordPress does not stand in for it.
+ *
+ * @param int $code Code point, at most 0x10FFFF.
+ * @return string The character.
+ */
+function blueworx_media_utf8_chr( $code ) {
+	if ( $code < 0x80 ) {
+		return chr( $code );
+	}
+
+	if ( $code < 0x800 ) {
+		return chr( 0xC0 | ( $code >> 6 ) ) . chr( 0x80 | ( $code & 0x3F ) );
+	}
+
+	if ( $code < 0x10000 ) {
+		return chr( 0xE0 | ( $code >> 12 ) ) . chr( 0x80 | ( ( $code >> 6 ) & 0x3F ) ) . chr( 0x80 | ( $code & 0x3F ) );
+	}
+
+	return chr( 0xF0 | ( $code >> 18 ) ) . chr( 0x80 | ( ( $code >> 12 ) & 0x3F ) ) . chr( 0x80 | ( ( $code >> 6 ) & 0x3F ) ) . chr( 0x80 | ( $code & 0x3F ) );
 }
 
 // phpcs:enable WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
