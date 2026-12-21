@@ -522,6 +522,8 @@ function blueworx_lock_all_guard( $check, $post_id, $meta_key, $meta_value = nul
 /**
  * Whether this is the page lock's own automatic lock on a page being made right now: no lock setting yet and nothing in the undo record.
  *
+ * Any other lock change, even one another plugin makes while a page is being made, waits for a run like a hand change does.
+ *
  * @param int   $post_id    Page ID.
  * @param mixed $meta_value The value being saved.
  * @return bool
@@ -529,6 +531,7 @@ function blueworx_lock_all_guard( $check, $post_id, $meta_key, $meta_value = nul
 function blueworx_lock_all_is_new_page_lock( $post_id, $meta_value ) {
 	// Only while WordPress is making the page (where the page lock locks a new one); no run has a page that is still being made on its list.
 	return blueworx_lock_all_being_made( $post_id )
+		&& blueworx_lock_all_auto_lock( $post_id )
 		&& 'delete_post_metadata' !== current_filter()
 		&& ! empty( $meta_value )
 		&& ! metadata_exists( 'post', $post_id, \Blueworx\PageLock\v1\Lock::META )
@@ -579,7 +582,43 @@ function blueworx_lock_all_making_starts( $post_id, $post, $update ) {
 function blueworx_lock_all_making_ends( $post_id, $post, $update ) {
 	if ( ! $update ) {
 		blueworx_lock_all_being_made( $post_id, false );
+		blueworx_lock_all_auto_lock( $post_id, false );
 	}
+}
+
+/**
+ * Whether the page lock is giving this page its automatic lock right now.
+ *
+ * @param int       $post_id Page ID.
+ * @param bool|null $set     True as the page lock is about to lock it, false once written, null to read.
+ * @return bool
+ */
+function blueworx_lock_all_auto_lock( $post_id, $set = null ) {
+	static $locking = array();
+
+	if ( null !== $set ) {
+		$locking[ (int) $post_id ] = $set;
+	}
+
+	return ! empty( $locking[ (int) $post_id ] );
+}
+
+/**
+ * Notes the page lock's automatic lock on a new page.
+ *
+ * The page lock asks this filter straight before it writes that lock, and asks
+ * it nowhere else, so the note marks that one write and no other.
+ *
+ * @param bool    $lock Whether the new page is to be locked.
+ * @param WP_Post $post The page.
+ * @return bool Unchanged.
+ */
+function blueworx_lock_all_auto_lock_starts( $lock, $post ) {
+	if ( $lock && $post instanceof WP_Post ) {
+		blueworx_lock_all_auto_lock( $post->ID, true );
+	}
+
+	return $lock;
 }
 
 /**
@@ -763,9 +802,16 @@ function blueworx_lock_all_unrecorded_pages() {
  * @return void
  */
 function blueworx_lock_all_hand_written( $meta_id, $post_id, $meta_key ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- Part of the hook signature.
+	if ( ! class_exists( '\Blueworx\PageLock\v1\Lock' ) || \Blueworx\PageLock\v1\Lock::META !== $meta_key ) {
+		return;
+	}
+
+	// The automatic lock is written: any later change to this page waits for a run like any other.
+	blueworx_lock_all_auto_lock( $post_id, false );
+
 	$state = blueworx_lock_all_hand_state();
 
-	if ( $state && (int) $post_id === $state['id'] && class_exists( '\Blueworx\PageLock\v1\Lock' ) && \Blueworx\PageLock\v1\Lock::META === $meta_key ) {
+	if ( $state && (int) $post_id === $state['id'] ) {
 		$state['written'] = true;
 		blueworx_lock_all_hand_state( $state );
 		blueworx_lock_all_hand_finish();
@@ -1280,6 +1326,15 @@ function blueworx_lock_all_handle() {
 	$skipped = isset( $locked['skipped'] ) ? $locked['skipped'] : 0;
 	$locked  = $locked['locked'];
 
+	// Pages left alone because they changed after the list was shown. One moved to Trash is no longer listed, so the note does not say where they are.
+	$skipped_note = $skipped
+		? sprintf(
+			/* translators: %s: number of pages. */
+			_n( '%s page changed or was moved to Trash after the list was shown, so it was left as it was.', '%s pages changed or were moved to Trash after the list was shown, so they were left as they were.', $skipped, 'blueworx-labs-wordpress' ),
+			number_format_i18n( $skipped )
+		)
+		: '';
+
 	if ( $failed ) {
 		blueworx_lock_all_set_notice(
 			array(
@@ -1298,9 +1353,7 @@ function blueworx_lock_all_handle() {
 						number_format_i18n( $failed )
 					)
 				),
-				'text'  => $skipped
-					? __( 'The pages that would not lock are still listed below. Press the button to try again. Any page that changed while this ran was left as it was.', 'blueworx-labs-wordpress' )
-					: __( 'The pages that would not lock are still listed below. Press the button to try again.', 'blueworx-labs-wordpress' ),
+				'text'  => trim( __( 'The pages that would not lock are still listed below. Press the button to try again.', 'blueworx-labs-wordpress' ) . ' ' . $skipped_note ),
 			)
 		);
 	} else {
@@ -1315,15 +1368,9 @@ function blueworx_lock_all_handle() {
 					)
 					: __( 'No pages were locked.', 'blueworx-labs-wordpress' ),
 				'text'  => $locked
-					? ( $skipped
-						? sprintf(
-							/* translators: %s: number of pages. */
-							_n( 'You can undo this below. %s page changed while this ran, so it was left as it was.', 'You can undo this below. %s pages changed while this ran, so they were left as they were.', $skipped, 'blueworx-labs-wordpress' ),
-							number_format_i18n( $skipped )
-						)
-						: __( 'You can undo this below.', 'blueworx-labs-wordpress' ) )
+					? trim( __( 'You can undo this below.', 'blueworx-labs-wordpress' ) . ' ' . $skipped_note )
 					: ( $skipped
-						? __( 'The pages listed changed while this ran, so they were left as they were. Any that can still be locked are listed below.', 'blueworx-labs-wordpress' )
+						? $skipped_note . ' ' . __( 'Any page that can still be locked is listed below.', 'blueworx-labs-wordpress' )
 						: __( 'The pages listed were already locked, or no longer exist.', 'blueworx-labs-wordpress' ) ),
 			)
 		);
@@ -1403,6 +1450,8 @@ if ( blueworx_feature_enabled( 'page_lock' ) ) {
 	// Ahead of the page lock's own guard (priority 10), so a refused change never reaches it.
 	add_action( 'wp_insert_post', 'blueworx_lock_all_making_starts', PHP_INT_MIN, 3 );
 	add_action( 'wp_insert_post', 'blueworx_lock_all_making_ends', PHP_INT_MAX, 3 );
+	// Last, so it sees whether the page lock really will lock the new page.
+	add_filter( 'blueworx_page_lock_new_pages', 'blueworx_lock_all_auto_lock_starts', PHP_INT_MAX, 2 );
 	add_filter( 'update_post_metadata', 'blueworx_lock_all_guard', 5, 4 );
 	add_filter( 'add_post_metadata', 'blueworx_lock_all_guard', 5, 4 );
 	add_filter( 'delete_post_metadata', 'blueworx_lock_all_guard', 5, 4 );

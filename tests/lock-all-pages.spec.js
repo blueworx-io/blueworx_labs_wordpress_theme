@@ -58,6 +58,8 @@ test.describe('Lock all pages', () => {
     let lockPressed = false;
     // Which run that was, as the undo record names it.
     let ourRun = '';
+    // The three pages with blocks that the run locks.
+    let blockIds = [];
     const marker = path.join(wpFolder, 'wp-content', `bw-lock-all-marker-${stamp}.txt`);
     const probeFile = path.join(wpFolder, 'wp-content', 'mu-plugins', `bw-lock-all-probe-${stamp}.php`);
 
@@ -98,10 +100,10 @@ add_action( 'init', function () {
 		}
 		exit;
 	}
-	// What Undo would put back now: which run, and which pages.
+	// What Undo would put back now: which run, which pages, and the fingerprint the Undo button sends for it.
 	if ( 'record' === $mode ) {
 		$record = blueworx_lock_all_undo_record();
-		echo wp_json_encode( array( 'run' => isset( $record['run'] ) ? $record['run'] : '', 'pages' => array_keys( isset( $record['pages'] ) ? $record['pages'] : array() ) ) );
+		echo wp_json_encode( array( 'run' => isset( $record['run'] ) ? $record['run'] : '', 'pages' => array_keys( isset( $record['pages'] ) ? $record['pages'] : array() ), 'token' => $record ? blueworx_lock_all_record_token( $record ) : '' ) );
 		exit;
 	}
 	if ( 'refused-update' === $mode || 'refused-delete' === $mode ) {
@@ -121,6 +123,22 @@ add_action( 'init', function () {
 		} );
 		wp_update_post( array( 'ID' => $id ) );
 		echo metadata_exists( 'post', $id, $key ) ? 'locked in the middle of the run' : 'left alone';
+		exit;
+	}
+	// Another plugin locks a page as it is made, while a run goes on. Only the page lock's own automatic lock may skip the wait, so this one waits and is refused.
+	if ( 'new-hook' === $mode ) {
+		blueworx_lock_all_claim( 'another-run|' . time() );
+		add_filter( 'blueworx_page_lock_new_pages', '__return_false' );
+		add_action( 'wp_insert_post', function ( $saved, $post, $update ) use ( $key ) {
+			if ( ! $update && 'page' === $post->post_type ) {
+				update_post_meta( $saved, $key, '1' );
+			}
+		}, 10, 3 );
+		$made = wp_insert_post( array( 'post_type' => 'page', 'post_status' => 'draft', 'post_title' => 'Lock-all hook ${stamp}' ) );
+		echo $made && metadata_exists( 'post', $made, $key ) ? 'locked in the middle of the run' : 'left alone';
+		if ( $made ) {
+			wp_delete_post( $made, true );
+		}
 		exit;
 	}
 	if ( 'refused-update' === $mode ) {
@@ -206,7 +224,7 @@ add_action( 'init', function () {
       const mixedOff = await page.request.post(`/wp-json/wp/v2/pages/${mixedId}`, { headers, data: { meta: { _blueworx_page_lock: false } } });
       expect(mixedOff.ok(), await mixedOff.text()).toBe(true);
       const waiting = [classicId, emptyId, brokenId, mixedId];
-      const blockIds = ids.slice(0, 3);
+      blockIds = ids.slice(0, 3);
 
       // A client account: an editor, which is as much as any client gets.
       const clientName = `pw-lockall-${stamp}`;
@@ -259,10 +277,12 @@ add_action( 'init', function () {
       // Locking.
       lockPressed = true;
       await page.getByRole('button', { name: /^Lock \d+ pages?$/ }).click();
-      await expect(page.locator('.bw-notice').first()).toContainText(/Locked \d+ pages?/);
-      await expect(page.getByRole('button', { name: 'Undo these locks' })).toBeVisible();
+      // Note which run this was as soon as the screen is back, before anything else can fail.
+      await expect(page.locator('.bw-notice').first()).toBeVisible();
       ourRun = (await undoRecord()).run;
       expect(ourRun, 'the undo record names the run').not.toBe('');
+      await expect(page.locator('.bw-notice').first()).toContainText(/Locked \d+ pages?/);
+      await expect(page.getByRole('button', { name: 'Undo these locks' })).toBeVisible();
       for (const id of ids) {
         const read = await page.request.get(`/wp-json/wp/v2/pages/${id}?context=edit`, { headers });
         expect((await read.json()).meta._blueworx_page_lock).toBe(!waiting.includes(id));
@@ -323,6 +343,9 @@ add_action( 'init', function () {
       // Only a page being made may skip the wait: one that is already there may be on the run's list.
       expect(await (await page.request.get(`/?bw_lock_probe=${stamp}&id=${ids[1]}&mode=save-hook`)).text()).toBe('left alone');
       expect(await probeAs('drop')).toBe('claim dropped');
+      // Nor may another plugin's lock on a page being made: only the page lock's own automatic lock skips it.
+      expect(await probeAs('new-hook')).toBe('left alone');
+      expect(await probeAs('drop')).toBe('claim dropped');
 
       // The admin changes one page's lock by hand: unlocked, then locked again.
       // It is theirs now, so Undo must leave it locked.
@@ -355,12 +378,19 @@ add_action( 'init', function () {
       if (context) await context.close();
       // If the test stopped half-way, put back what the screen locked, so the site is as it was.
       if (lockPressed) {
-        await page.goto(SCREEN).catch(() => {});
-        const undo = page.getByRole('button', { name: 'Undo these locks' });
-        // Only this test's own run: the one it noted or, if it stopped before that, one that holds its pages.
+        // Only this test's own run: the one it noted or, if it stopped before noting it, one that still holds all three of its pages.
+        // Whether a page is locked proves nothing, since the test also locks one by hand.
         const record = await undoRecord().catch(() => null);
-        const ours = !!record && (ourRun ? record.run === ourRun : record.pages.some((id) => ids.includes(Number(id))));
-        if (ours && (await undo.count())) await undo.click().catch(() => {});
+        const ours = !!record && !!record.token && (ourRun
+          ? record.run === ourRun
+          : blockIds.length > 0 && blockIds.every((id) => record.pages.map(Number).includes(id)));
+        if (ours) {
+          await page.goto(SCREEN).catch(() => {});
+          // The button undoes the record the screen shows. Press it only if that is the record just checked.
+          const shown = await page.locator('input[name="record"]').first().inputValue().catch(() => '');
+          const undo = page.getByRole('button', { name: 'Undo these locks' });
+          if (shown === record.token && (await undo.count())) await undo.click().catch(() => {});
+        }
       }
       rmSync(marker, { force: true });
       rmSync(probeFile, { force: true });
