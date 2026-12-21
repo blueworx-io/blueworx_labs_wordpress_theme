@@ -21,6 +21,7 @@ $GLOBALS['paths']    = array();
 $GLOBALS['parents']  = array();
 $GLOBALS['marked']   = array();
 $GLOBALS['missing']  = array();
+$GLOBALS['types']    = array();
 
 function add_action( $hook, $callback, $priority = 10, $args = 1 ) {
 	return true;
@@ -76,7 +77,15 @@ function get_post_meta( $post_id, $key, $single = false ) {
 }
 
 function get_post_type( $post_id ) {
-	return in_array( $post_id, $GLOBALS['missing'], true ) ? false : 'page';
+	if ( in_array( $post_id, $GLOBALS['missing'], true ) ) {
+		return false;
+	}
+
+	return isset( $GLOBALS['types'][ $post_id ] ) ? $GLOBALS['types'][ $post_id ] : 'page';
+}
+
+function get_post_stati() {
+	return array( 'publish', 'draft', 'trash', 'auto-draft' );
 }
 
 function get_post_ancestors( $post_id ) {
@@ -142,6 +151,15 @@ check( 'attachments cannot be marked', blueworx_search_visibility_post_types(), 
 $system = blueworx_search_system_pages();
 check( 'the store pages and the saved items page from the SureCart setting are found', array_keys( $system ), array( 11, 12, 13, 14, 16 ) );
 check( 'an unrelated page that has the saved items address is not hidden', isset( $system[15] ), false );
+$GLOBALS['types'][16] = 'post';
+check( 'a post named as the saved items page is not it, so the address is used', isset( blueworx_search_system_pages()[15] ) && ! isset( blueworx_search_system_pages()[16] ), true );
+$GLOBALS['types']                                   = array();
+$GLOBALS['paths']['my-own-page']                    = 17;
+$GLOBALS['filters']['blueworx_search_system_slugs'] = static function ( $slugs ) {
+	return array_merge( $slugs, array( 'my-own-page' ) );
+};
+check( 'an address a site added itself still counts when the setting names a page', isset( blueworx_search_system_pages()[17] ) && ! isset( blueworx_search_system_pages()[15] ), true );
+unset( $GLOBALS['filters']['blueworx_search_system_slugs'], $GLOBALS['paths']['my-own-page'] );
 $GLOBALS['missing'] = array( 16 );
 check( 'when the setting names a page that is gone, the address is the fallback', isset( blueworx_search_system_pages()[15] ), true );
 $GLOBALS['missing'] = array();

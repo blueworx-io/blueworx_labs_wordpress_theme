@@ -786,6 +786,20 @@ $rules                  = blueworx_crawler_rules();
 check( 'a page shared with the store that hides it from Google is left open to crawlers', in_array( 'Disallow: /checkout/', $rules, true ), false );
 check( 'while the other WooCommerce pages are still kept off', in_array( 'Disallow: /cart/', $rules, true ) && in_array( 'Disallow: /my-account/', $rules, true ), true );
 check( 'and the shop filters stay', in_array( 'Disallow: /*?*orderby=', $rules, true ), true );
+// A shared page below another page that is kept off is allowed by name.
+$GLOBALS['wc_pages']   = array(
+	'myaccount' => 13,
+	'checkout'  => 12,
+);
+$GLOBALS['permalinks'] = array(
+	13 => 'https://example.test/my-account/',
+	12 => 'https://example.test/my-account/checkout/',
+);
+$rules                 = blueworx_crawler_rules();
+check( 'a shared page below a page kept off is allowed by name', in_array( 'Allow: /my-account/checkout/', $rules, true ), true );
+check( 'and is not kept off itself', in_array( 'Disallow: /my-account/checkout/', $rules, true ), false );
+check( 'while its parent still is', in_array( 'Disallow: /my-account/', $rules, true ), true );
+
 $GLOBALS['shared_page'] = false;
 $GLOBALS['wc_pages']    = array();
 $GLOBALS['permalinks']  = array();

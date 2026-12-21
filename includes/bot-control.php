@@ -1147,6 +1147,8 @@ function blueworx_crawler_rules() {
 	// have an ordinary page at /cart/, and a search engine should find it.
 	$has_store = class_exists( 'WooCommerce' );
 
+	$shared = array();
+
 	// WooCommerce's own pages, whatever they are called or translated to.
 	if ( function_exists( 'wc_get_page_id' ) ) {
 		foreach ( array( 'cart', 'checkout', 'myaccount' ) as $key ) {
@@ -1157,12 +1159,34 @@ function blueworx_crawler_rules() {
 			// kept out by robots.txt would never read it.
 			if ( function_exists( 'blueworx_search_hidden_reason' ) && '' !== blueworx_search_hidden_reason( $page_id ) ) {
 				$has_store = true;
+
+				if ( is_string( $url ) && '' !== $url ) {
+					$shared[] = $url;
+				}
+
 				continue;
 			}
 
 			if ( is_string( $url ) && '' !== $url ) {
 				$has_store = true;
 				$out       = array_merge( $out, blueworx_crawler_rules_for_url( $url, $base ) );
+			}
+		}
+	}
+
+	// A shared page that sits below another page kept off (/my-account/checkout/) is allowed by
+	// name: a crawler follows the longest matching rule, so the page is read though its parent is not.
+	foreach ( $shared as $url ) {
+		foreach ( blueworx_crawler_rules_for_url( $url, $base ) as $rule ) {
+			$path = trim( substr( $rule, strlen( 'Disallow:' ) ) );
+
+			foreach ( $out as $other ) {
+				$parent = trim( substr( $other, strlen( 'Disallow:' ) ) );
+
+				if ( 0 === strpos( $other, 'Disallow:' ) && '/' === substr( $parent, -1 ) && $parent !== $path && 0 === strpos( $path, $parent ) ) {
+					$out[] = 'Allow: ' . $path;
+					break;
+				}
 			}
 		}
 	}

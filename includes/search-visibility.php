@@ -126,7 +126,8 @@ function blueworx_search_system_pages() {
 	foreach ( blueworx_search_system_page_labels() as $key => $label ) {
 		$id = (int) get_option( 'surecart_' . $key . '_page_id', 0 );
 
-		if ( $id > 0 ) {
+		// The saved items setting could name anything, so it counts only when it names a page.
+		if ( $id > 0 && ( 'saved_items' !== $key || 'page' === get_post_type( $id ) ) ) {
 			$pages[ $id ] = $label;
 		}
 	}
@@ -134,14 +135,18 @@ function blueworx_search_system_pages() {
 	// The saved items address is only a fallback, for a site where SureCart's own setting
 	// names no page that exists. When it does, a page that merely has that address is not it.
 	$saved = (int) get_option( 'surecart_saved_items_page_id', 0 );
+	$slugs = blueworx_search_system_slugs();
 
-	if ( $saved <= 0 || ! get_post_type( $saved ) ) {
-		foreach ( blueworx_search_system_slugs() as $slug ) {
-			$page = get_page_by_path( $slug );
+	if ( $saved > 0 && 'page' === get_post_type( $saved ) ) {
+		// Only the built-in address steps aside. Addresses a site added itself always count.
+		$slugs = array_values( array_diff( $slugs, array( 'saved-items' ) ) );
+	}
 
-			if ( $page && isset( $page->ID ) && ! isset( $pages[ (int) $page->ID ] ) ) {
-				$pages[ (int) $page->ID ] = __( 'the saved items page', 'blueworx-labs-wordpress' );
-			}
+	foreach ( $slugs as $slug ) {
+		$page = get_page_by_path( $slug );
+
+		if ( $page && isset( $page->ID ) && ! isset( $pages[ (int) $page->ID ] ) ) {
+			$pages[ (int) $page->ID ] = __( 'the saved items page', 'blueworx-labs-wordpress' );
 		}
 	}
 
@@ -163,7 +168,8 @@ function blueworx_search_descendants( $parents ) {
 		$children = get_posts(
 			array(
 				'post_type'        => 'page',
-				'post_status'      => 'any',
+				// Every status: a page in the bin still has children, and they are still on the site.
+				'post_status'      => get_post_stati(),
 				'post_parent__in'  => array_values( $parents ),
 				'fields'           => 'ids',
 				'numberposts'      => -1,
@@ -365,14 +371,14 @@ add_filter( 'wp_sitemaps_posts_query_args', 'blueworx_search_core_sitemap', 20 )
  * each is asked in its own way. A change that SureRank could not be told about
  * is not recorded, so the next try is made.
  *
- * @return void
+ * @return bool Whether SureRank is up to date: true when it was told, or has nothing to be told.
  */
 function blueworx_search_refresh_sitemap() {
 	$ids       = array_keys( blueworx_search_system_pages() );
 	$signature = md5( BLUEWORX_SEARCH_RULES_VERSION . ':' . implode( ',', $ids ) );
 
 	if ( get_option( 'blueworx_search_hidden_signature', '' ) === $signature ) {
-		return;
+		return true;
 	}
 
 	// Without SureRank there is nothing to tell, and WordPress builds its own on request.
@@ -382,13 +388,13 @@ function blueworx_search_refresh_sitemap() {
 		if ( $background ) {
 			// SureRank's own scheduled rebuild, as it asks for one when its sitemap settings change.
 			if ( ! defined( 'SureRank\Inc\Functions\Cron::SITEMAP_CRON_EVENT' ) ) {
-				return;
+				return false;
 			}
 
 			$event = constant( 'SureRank\Inc\Functions\Cron::SITEMAP_CRON_EVENT' );
 
 			if ( ! wp_next_scheduled( $event, array( 'yes' ) ) && ! wp_schedule_single_event( time() + 10, $event, array( 'yes' ) ) ) {
-				return;
+				return false;
 			}
 		} else {
 			// Any page that exists will do: SureRank rebuilds the whole kind. A setting that
@@ -416,7 +422,7 @@ function blueworx_search_refresh_sitemap() {
 
 			// With no page, or no way to ask, nothing is recorded, so it is tried again next time.
 			if ( $page <= 0 || ! method_exists( 'SureRank\Inc\Sitemap\Invalidator', 'get_instance' ) || ! method_exists( 'SureRank\Inc\Sitemap\Invalidator', 'queue_post' ) ) {
-				return;
+				return false;
 			}
 
 			\SureRank\Inc\Sitemap\Invalidator::get_instance()->queue_post( $page );
@@ -424,7 +430,28 @@ function blueworx_search_refresh_sitemap() {
 	}
 
 	update_option( 'blueworx_search_hidden_signature', $signature );
+
+	return true;
 }
+
+/**
+ * Asks for the rebuild once per set of rules, on whatever request comes first.
+ *
+ * Not only from an admin screen: after an update a site may go days without one, and
+ * SureRank would keep serving the old sitemap. The check is one saved value.
+ *
+ * @return void
+ */
+function blueworx_search_maybe_refresh_sitemap() {
+	if ( get_option( 'blueworx_search_rules_applied', '' ) === BLUEWORX_SEARCH_RULES_VERSION ) {
+		return;
+	}
+
+	if ( blueworx_search_refresh_sitemap() ) {
+		update_option( 'blueworx_search_rules_applied', BLUEWORX_SEARCH_RULES_VERSION );
+	}
+}
+add_action( 'wp_loaded', 'blueworx_search_maybe_refresh_sitemap' );
 add_action( 'admin_init', 'blueworx_search_refresh_sitemap' );
 
 /**
