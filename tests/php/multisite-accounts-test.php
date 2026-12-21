@@ -526,6 +526,15 @@ function date_i18n( $format, $time ) {
 	return gmdate( 'j F Y', (int) $time );
 }
 
+/**
+ * The address a request came from.
+ *
+ * @return string
+ */
+function blueworx_throttle_address() {
+	return '127.0.0.1';
+}
+
 require_once __DIR__ . '/../../includes/support-access.php';
 require_once __DIR__ . '/../../includes/external-access.php';
 require_once __DIR__ . '/../../includes/theme-lifecycle.php';
