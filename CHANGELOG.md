@@ -8,6 +8,11 @@ Versions 1.x were the BlueWorx Labs | WordPress Enhancements plugin. Their
 history is in the plugin's own repository,
 [blueworx-io/blueworx_labs_wordpress](https://github.com/blueworx-io/blueworx_labs_wordpress/blob/main/CHANGELOG.md).
 
+## [2.61.0] - 2026-12-21
+
+### Added
+- A one-line hint at the top of the Block tab for clients editing a locked page that already has its sections: pick a section in the list on the left (the Document Overview button at the top opens it if it is closed), then change its words, pictures and links on the page itself. Administrators, new pages and unlocked pages see nothing new, and the hint goes away if the page is unlocked while it is open.
+
 ## [2.60.0] - 2026-12-21
 
 ### Security
