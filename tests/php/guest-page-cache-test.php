@@ -219,7 +219,17 @@ check( 'one that turned into an error is not', blueworx_guest_cache_finish_wants
 
 // A page with a SureForms form: WordPress's own no-cache line is replaced, any other is not.
 $wp_nocache = 'Cache-Control: no-cache, must-revalidate, max-age=0, no-store, private';
+// Stands in for core's own header list, which runs the same filter when it is read.
+function wp_get_nocache_headers() {
+	blueworx_guest_cache_on_nocache_headers( array() );
+	return array( 'Cache-Control' => 'no-cache, must-revalidate, max-age=0, no-store, private' );
+}
+// Stands in for core: records who called, as the filter does when nocache_headers() runs.
+function nocache_headers() {
+	blueworx_guest_cache_on_nocache_headers( array() );
+}
 require __DIR__ . '/fixtures/plugins/sureforms/caller.php';
+check( 'reading WordPress no-cache value does not count as somebody asking', ( blueworx_guest_cache_wp_nocache_value() && ! blueworx_guest_cache_nocache_origin()['other'] ), true );
 check( 'WordPress no-cache headers stop an ordinary page', blueworx_guest_cache_finish_wants_header( false, array( $wp_nocache ), 200 ), false );
 check( 'a SureForms page is still stopped while nobody has said where the no-cache came from', blueworx_guest_cache_finish_wants_header( false, array( $wp_nocache ), 200, true ), false );
 sureforms_stand_in_nocache( array() );
@@ -227,7 +237,7 @@ check( 'a call from the SureForms plugin folder is noted as SureForms', blueworx
 check( 'when only SureForms asked, its no-cache line is replaced', blueworx_guest_cache_finish_wants_header( false, array( $wp_nocache ), 200, true ), true );
 check( 'but not on a page without a SureForms form', blueworx_guest_cache_finish_wants_header( false, array( $wp_nocache ), 200 ), false );
 check( 'the same line in another case and spacing counts as WordPress own line', blueworx_guest_cache_has_cache_control( array( 'cache-control:  No-Cache, Must-Revalidate, Max-Age=0, No-Store, Private' ), true ), false );
-blueworx_guest_cache_on_nocache_headers( array() );
+nocache_headers();
 check( 'a call from anywhere else is noted as another plugin', blueworx_guest_cache_nocache_origin()['other'], true );
 check( 'once another plugin asked as well, the opt-out stays', blueworx_guest_cache_finish_wants_header( false, array( $wp_nocache ), 200, true ), false );
 check( 'another plugin no-store still stops a form page', blueworx_guest_cache_finish_wants_header( false, array( 'Cache-Control: no-store' ), 200, true ), false );

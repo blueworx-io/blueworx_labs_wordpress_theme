@@ -250,7 +250,10 @@ function blueworx_guest_cache_shows_browsing_history() {
  * @return string Header value.
  */
 function blueworx_guest_cache_wp_nocache_value() {
+	// Reading the headers runs the nocache_headers filter; that is not somebody asking for them.
+	blueworx_guest_cache_nocache_origin( 'pause' );
 	$headers = function_exists( 'wp_get_nocache_headers' ) ? wp_get_nocache_headers() : array();
+	blueworx_guest_cache_nocache_origin( 'resume' );
 
 	return isset( $headers['Cache-Control'] ) ? (string) $headers['Cache-Control'] : 'no-cache, must-revalidate, max-age=0, no-store, private';
 }
@@ -258,16 +261,19 @@ function blueworx_guest_cache_wp_nocache_value() {
 /**
  * Which plugins have called nocache_headers() on this request.
  *
- * @param string $note 'sureforms' or 'other' to record a call; empty to only read.
- * @return bool[] Whether SureForms called it, and whether anything else did.
+ * @param string $note 'sureforms' or 'other' to record a call; 'pause' and 'resume' to stop and start recording; empty to only read.
+ * @return array Whether SureForms called it ('sureforms'), whether anything else did ('other'), and whether recording is paused ('paused').
  */
 function blueworx_guest_cache_nocache_origin( $note = '' ) {
 	static $seen = array(
 		'sureforms' => false,
 		'other'     => false,
+		'paused'    => false,
 	);
 
-	if ( '' !== $note && isset( $seen[ $note ] ) ) {
+	if ( 'pause' === $note || 'resume' === $note ) {
+		$seen['paused'] = 'pause' === $note;
+	} elseif ( '' !== $note && isset( $seen[ $note ] ) && ! $seen['paused'] ) {
 		$seen[ $note ] = true;
 	}
 
@@ -283,11 +289,17 @@ function blueworx_guest_cache_nocache_origin( $note = '' ) {
 function blueworx_guest_cache_on_nocache_headers( $headers ) {
 	$from = 'other';
 
+	// The file that called nocache_headers() itself; a callback of another plugin that
+	// SureForms happens to run is not SureForms. Only the plugin's own folders count
+	// (sureforms and sureforms-pro), not a plugin whose name merely starts the same.
 	foreach ( debug_backtrace( DEBUG_BACKTRACE_IGNORE_ARGS, 15 ) as $frame ) { // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_debug_backtrace -- Reads which plugin called, nothing is logged.
-		$file = isset( $frame['file'] ) ? str_replace( '\\', '/', (string) $frame['file'] ) : '';
+		if ( isset( $frame['function'] ) && 'nocache_headers' === $frame['function'] ) {
+			$file = isset( $frame['file'] ) ? str_replace( '\\', '/', (string) $frame['file'] ) : '';
 
-		if ( false !== stripos( $file, '/plugins/sureforms' ) ) {
-			$from = 'sureforms';
+			if ( 1 === preg_match( '#/plugins/sureforms(-pro)?/#i', $file ) ) {
+				$from = 'sureforms';
+			}
+
 			break;
 		}
 	}

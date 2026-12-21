@@ -50,9 +50,7 @@ check( 'SureCart form shortcode in content', blueworx_cache_never_content( 'Buy 
 check( 'plain content', blueworx_cache_never_content( '<!-- wp:paragraph --><p>Hello</p><!-- /wp:paragraph -->' ), false );
 check( 'empty content', blueworx_cache_never_content( '' ), false );
 
-echo "
-A SureForms form with a schedule or an entry limit
-";
+echo "\nA SureForms form with a schedule or an entry limit\n";
 $GLOBALS['meta'] = array(
 	10 => array( '_srfm_form_restriction' => '{"status":false,"schedulingStatus":false,"maxEntries":0}' ),
 	11 => array( '_srfm_form_restriction' => '{"status":false,"schedulingStatus":true,"startDate":"2026-12-24"}' ),
@@ -68,13 +66,13 @@ check( 'a form whose id is not known is', blueworx_cache_never_form_restricted( 
 check( 'the block id is read', blueworx_cache_never_guest_form_ids( '<!-- wp:srfm/form {"id":10,"x":1} /-->' ), array( 10 ) );
 check( 'the shortcode id is read', blueworx_cache_never_guest_form_ids( '[sureforms id="11"]' ), array( 11 ) );
 check( 'a block with no id counts as unknown', blueworx_cache_never_guest_form_ids( '<!-- wp:srfm/form /-->' ), array( 0 ) );
+check( 'a field block names its form with formId', blueworx_cache_never_guest_form_ids( '<!-- wp:srfm/input {"formId":10} /-->' ), array( 10 ) );
+check( 'a field block with no form id is left to its form', blueworx_cache_never_guest_form_ids( '<!-- wp:srfm/input {"block_id":"abc"} /-->' ), array() );
 check( 'a plain form page may be kept', blueworx_cache_never_guest_forms_ok( '<!-- wp:srfm/form {"id":10} /-->' ), true );
 check( 'a page with a scheduled form may not', blueworx_cache_never_guest_forms_ok( '<!-- wp:srfm/form {"id":10} /-->[sureforms id=11]' ), false );
 check( 'a page whose form id cannot be read may not', blueworx_cache_never_guest_forms_ok( '[sureforms]' ), false );
 
-echo "
-Forms a signed-out visitor's page may be kept with
-";
+echo "\nForms a signed-out visitor's page may be kept with\n";
 check( 'a SureForms block is one', blueworx_cache_never_guest_block( 'srfm/form' ), true );
 check( 'a LatePoint shortcode is not', blueworx_cache_never_guest_shortcode( 'latepoint_book_form' ), false );
 check( 'the SureForms shortcode is one', blueworx_cache_never_guest_shortcode( 'sureforms' ), true );

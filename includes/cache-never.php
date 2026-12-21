@@ -151,6 +151,29 @@ function blueworx_cache_never_content( $content, $skip_guest = false ) {
 }
 
 /**
+ * The id of the SureForms form a block belongs to.
+ *
+ * The form block names itself with "id"; the field blocks inside a form (text,
+ * email and so on) name their form with "formId". A field that names none is part
+ * of a form block that does, which decides for the page.
+ *
+ * @param string $name  Block name, e.g. 'srfm/form'.
+ * @param array  $attrs The block's attributes.
+ * @return int|null The form id, 0 for a form block with none, null for a field with none.
+ */
+function blueworx_cache_never_block_form_id( $name, $attrs ) {
+	if ( isset( $attrs['id'] ) ) {
+		return absint( $attrs['id'] );
+	}
+
+	if ( isset( $attrs['formId'] ) ) {
+		return absint( $attrs['formId'] );
+	}
+
+	return 'srfm/form' === strtolower( (string) $name ) ? 0 : null;
+}
+
+/**
  * The SureForms form ids a page's content names, 0 for one whose id cannot be read.
  *
  * @param string $content Raw post content.
@@ -160,10 +183,14 @@ function blueworx_cache_never_guest_form_ids( $content ) {
 	$content = (string) $content;
 	$ids     = array();
 
-	if ( preg_match_all( '/<!--\s*wp:srfm\/[a-z0-9-]+(\s+\{.*?\})?\s*\/?-->/is', $content, $blocks ) ) {
-		foreach ( $blocks[1] as $json ) {
-			$attrs = json_decode( trim( (string) $json ), true );
-			$ids[] = is_array( $attrs ) && isset( $attrs['id'] ) ? absint( $attrs['id'] ) : 0;
+	if ( preg_match_all( '/<!--\s*wp:srfm\/([a-z0-9-]+)(\s+\{.*?\})?\s*\/?-->/is', $content, $blocks, PREG_SET_ORDER ) ) {
+		foreach ( $blocks as $block ) {
+			$attrs = json_decode( trim( isset( $block[2] ) ? (string) $block[2] : '' ), true );
+			$id    = blueworx_cache_never_block_form_id( 'srfm/' . strtolower( $block[1] ), is_array( $attrs ) ? $attrs : array() );
+
+			if ( null !== $id ) {
+				$ids[] = $id;
+			}
 		}
 	}
 
@@ -330,9 +357,14 @@ function blueworx_cache_never_check_request() {
  */
 function blueworx_cache_never_on_block( $content, $block ) {
 	if ( is_array( $block ) && isset( $block['blockName'] ) && blueworx_cache_never_block( $block['blockName'] ) && blueworx_cache_never_is_page_view() ) {
-		$form_id = isset( $block['attrs']['id'] ) ? absint( $block['attrs']['id'] ) : 0;
+		$form_id = blueworx_cache_never_block_form_id( $block['blockName'], isset( $block['attrs'] ) && is_array( $block['attrs'] ) ? $block['attrs'] : array() );
 
-		if ( blueworx_cache_never_guest_block( $block['blockName'] ) && ! blueworx_cache_never_form_restricted( $form_id ) && blueworx_cache_never_guest_keepable() ) {
+		if ( blueworx_cache_never_guest_block( $block['blockName'] ) && null === $form_id ) {
+			// A field of a form that names no form: the form's own block decides for the page.
+			return $content;
+		}
+
+		if ( blueworx_cache_never_guest_block( $block['blockName'] ) && ! blueworx_cache_never_form_restricted( (int) $form_id ) && blueworx_cache_never_guest_keepable() ) {
 			blueworx_cache_never_guest_form_page( true );
 		} else {
 			blueworx_cache_never_mark();
