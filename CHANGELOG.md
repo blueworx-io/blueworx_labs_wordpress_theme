@@ -8,10 +8,15 @@ Versions 1.x were the BlueWorx Labs | WordPress Enhancements plugin. Their
 history is in the plugin's own repository,
 [blueworx-io/blueworx_labs_wordpress](https://github.com/blueworx-io/blueworx_labs_wordpress/blob/main/CHANGELOG.md).
 
-## [2.52.0] - 2026-12-19
+## [2.54.0] - 2026-12-21
 
 ### Changed
 - Client logins no longer get the code editor or the Custom HTML block in the page and post editor, on every page and post, blog posts included. A Custom HTML block already on a page stays and shows as it looks (with a plain note where it holds blocks the site draws itself); clients cannot add, copy or change one, but can still move or delete it. Administrators keep both. A Client Admin is covered too, because the rule goes by BlueWorx staff rather than by "can manage options".
+
+## [2.53.0] - 2026-12-19
+
+### Added
+- A "Lock all pages" screen under Pages, for administrators. Pages made before the page lock was switched on are not locked; this lists each one first as "Will lock" or "Can't lock yet" (a page not built from blocks, with classic text between its blocks, or with nothing on it yet, which needs building in blocks first), changes nothing until you press the button, and then locks only the "Will lock" pages, saying if any would not lock. It keeps how each page was, and an "Undo these locks" button puts them back, leaving alone any page whose lock you have changed by hand since. It only runs when you press it, never on its own when the theme updates.
 
 ## [2.51.0] - 2026-12-17
 
