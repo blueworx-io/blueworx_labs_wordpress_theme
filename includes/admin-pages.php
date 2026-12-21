@@ -556,7 +556,7 @@ function blueworx_render_embedded_page() {
 	}
 
 	$table = sprintf(
-		'<div style="overflow-x:auto"><table class="bw-table"><thead><tr><th scope="col">%1$s</th><th scope="col">%2$s</th><th scope="col">%3$s</th></tr></thead><tbody>%4$s</tbody></table></div>',
+		'<div class="bw-tablescroll"><table class="bw-table"><thead><tr><th scope="col">%1$s</th><th scope="col">%2$s</th><th scope="col">%3$s</th></tr></thead><tbody>%4$s</tbody></table></div>',
 		esc_html__( 'Where', 'blueworx-labs-wordpress' ),
 		esc_html__( 'What appears', 'blueworx-labs-wordpress' ),
 		esc_html__( 'Status', 'blueworx-labs-wordpress' ),
@@ -655,7 +655,7 @@ function blueworx_render_additions_page() {
 	}
 
 	$table = sprintf(
-		'<div style="overflow-x:auto"><table class="bw-table"><thead><tr><th scope="col">%1$s</th><th scope="col">%2$s</th><th scope="col">%3$s</th></tr></thead><tbody>%4$s</tbody></table></div>',
+		'<div class="bw-tablescroll"><table class="bw-table"><thead><tr><th scope="col">%1$s</th><th scope="col">%2$s</th><th scope="col">%3$s</th></tr></thead><tbody>%4$s</tbody></table></div>',
 		esc_html__( 'Component', 'blueworx-labs-wordpress' ),
 		esc_html__( 'Why it was needed', 'blueworx-labs-wordpress' ),
 		esc_html__( 'States', 'blueworx-labs-wordpress' ),

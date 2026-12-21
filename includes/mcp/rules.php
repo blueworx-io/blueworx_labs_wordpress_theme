@@ -69,16 +69,22 @@ function blueworx_mcp_rules_approved_plugins() {
 		$text .= ', and any plugin whose folder name starts with "' . $prefix . '"';
 	}
 
+	$blocked = isset( $list['rules']['blocked'] ) ? array_filter( array_map( 'strval', (array) $list['rules']['blocked'] ) ) : array();
+
+	if ( ! empty( $blocked ) ) {
+		$text .= ' (except these, which are never approved: ' . implode( ', ', $blocked ) . ')';
+	}
+
 	return $text;
 }
 
 /**
- * Reads the rules from the theme.
+ * Reads the rules file as it is, before the site's plugin list is put in.
  *
  * @return string The rules, as Markdown. Never empty: if the file cannot be read,
  *                a short notice says the rules could not be loaded.
  */
-function blueworx_mcp_rules_text() {
+function blueworx_mcp_rules_raw() {
 	$file  = blueworx_mcp_rules_file();
 	$rules = is_readable( $file ) ? file_get_contents( $file ) : false; // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- A file inside the theme.
 
@@ -86,7 +92,22 @@ function blueworx_mcp_rules_text() {
 		return 'BlueWorx development rules could not be loaded from this site. Do not build or change pages until an administrator has checked the BlueWorx Enhance theme.';
 	}
 
-	$rules = trim( str_replace( "\r\n", "\n", $rules ) );
+	return trim( str_replace( "\r\n", "\n", $rules ) );
+}
+
+/**
+ * The whole rules, with this site's approved plugins in them.
+ *
+ * @return string The rules, as Markdown.
+ */
+function blueworx_mcp_rules_text() {
+	$rules = blueworx_mcp_rules_raw();
+
+	// The list can mean a download from GitHub when it has gone stale, so it is
+	// only asked for when the rules are read in full, never when a client connects.
+	if ( false === strpos( $rules, '{{APPROVED_PLUGINS}}' ) ) {
+		return $rules;
+	}
 
 	return str_replace( '{{APPROVED_PLUGINS}}', blueworx_mcp_rules_approved_plugins(), $rules );
 }
@@ -100,7 +121,7 @@ function blueworx_mcp_rules_text() {
  * @return string The "In short" part of the rules, with a pointer to the rest.
  */
 function blueworx_mcp_rules_summary() {
-	$rules = blueworx_mcp_rules_text();
+	$rules = blueworx_mcp_rules_raw();
 
 	if ( 1 !== preg_match( '/^## In short\n(.*?)(?=^## )/ms', $rules, $found ) ) {
 		// No summary to be found: send the whole of it rather than nothing.

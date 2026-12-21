@@ -79,9 +79,14 @@ function blueworx_sections() {
  * @return array
  */
 function blueworx_plugin_check_list( $force = false ) {
+	++$GLOBALS['list_calls'];
+
 	return array(
 		'plugins' => $GLOBALS['approved'],
-		'rules'   => array( 'prefixes' => array( 'blueworx-' ) ),
+		'rules'   => array(
+			'prefixes' => array( 'blueworx-' ),
+			'blocked'  => array( 'blueworx-labs-clubhouse' ),
+		),
 		'fetched' => 1,
 	);
 }
@@ -98,18 +103,26 @@ require dirname( __DIR__, 2 ) . '/includes/mcp/server.php';
 require dirname( __DIR__, 2 ) . '/includes/mcp/sections.php';
 require dirname( __DIR__, 2 ) . '/includes/mcp/site.php';
 
-$uri   = blueworx_mcp_rules_uri();
+$uri = blueworx_mcp_rules_uri();
+
+// Connecting must never wait on the plugin list, which can mean a download.
+$GLOBALS['list_calls'] = 0;
+$short                 = blueworx_mcp_rules_summary();
+check( 'the short rules do not ask for the plugin list', $GLOBALS['list_calls'], 0 );
+check( 'the short rules forbid switching plugins off too', false !== strpos( $short, 'switch off' ), true );
+
 $rules = blueworx_mcp_rules_text();
+check( 'the full rules do ask for it', $GLOBALS['list_calls'], 1 );
 
 check( 'the rules live in one file in the theme', is_readable( dirname( __DIR__, 2 ) . '/includes/mcp/rules.md' ), true );
 foreach ( array( 'Page building order', 'Pages are locked', 'Approved plugins only', 'Forms use SureForms', 'Site CSS rules' ) as $heading ) {
 	check( "the rules cover: $heading", false !== strpos( $rules, $heading ), true );
 }
 check( 'the order starts with standard blocks and ends with a new theme block', 1 === preg_match( '/1\. Standard WordPress blocks.*5\. A new block in the BlueWorx theme/s', $rules ), true );
-check( 'the approved plugins come from the site own list', false !== strpos( $rules, 'SureForms, SureRank, and any plugin whose folder name starts with "blueworx-"' ), true );
+check( 'the approved plugins come from the site own list', false !== strpos( $rules, 'SureForms, SureRank, and any plugin whose folder name starts with "blueworx-" (except these, which are never approved: blueworx-labs-clubhouse)' ), true );
 check( 'and are not left as a placeholder', false === strpos( $rules, '{{' ), true );
 $GLOBALS['approved'] = array( 'surecart' => array( 'name' => 'SureCart' ) );
-check( 'a change to the list shows in the rules at once', false !== strpos( blueworx_mcp_rules_text(), 'approved list: SureCart, and any' ), true );
+check( 'a change to the list shows in the rules at once', false !== strpos( blueworx_mcp_rules_text(), 'approved list: SureCart, and any plugin' ), true );
 $GLOBALS['approved'] = array(
 	'sureforms' => array( 'name' => 'SureForms' ),
 	'surerank'  => array( 'name' => 'SureRank' ),

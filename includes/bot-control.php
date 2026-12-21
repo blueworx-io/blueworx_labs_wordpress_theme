@@ -559,6 +559,18 @@ function blueworx_cloudflare_ranges() {
 }
 
 /**
+ * The networks that mean the machine itself: a proxy set up on it.
+ *
+ * Shared with blueworx_address_is_this_machine(), so the sign-in limits and the
+ * proxy check always agree on which addresses are local.
+ *
+ * @return string[] Networks in CIDR form.
+ */
+function blueworx_this_machine_ranges() {
+	return array( '127.0.0.0/8', '::1/128' );
+}
+
+/**
  * Every network whose requests may carry a forwarded visitor address.
  *
  * Cloudflare, and the machine itself. Nothing else is trusted without being
@@ -571,7 +583,7 @@ function blueworx_cloudflare_ranges() {
 function blueworx_trusted_proxy_ranges() {
 	// Cloudflare, plus the machine itself: a proxy on the same machine is the
 	// host's own set-up.
-	$ranges = array_merge( blueworx_cloudflare_ranges(), array( '127.0.0.0/8', '::1/128' ) );
+	$ranges = array_merge( blueworx_cloudflare_ranges(), blueworx_this_machine_ranges() );
 	$extra  = apply_filters( 'blueworx_trusted_proxies', array() );
 
 	return is_array( $extra ) ? array_merge( $ranges, array_map( 'strval', $extra ) ) : $ranges;
