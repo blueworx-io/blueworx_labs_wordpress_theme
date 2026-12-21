@@ -28,7 +28,7 @@ async function signIn(page, user, pass) {
   await page.goto(cacheBust(LOGIN_PATH));
   await page.fill('#user_login', user);
   await page.fill('#user_pass', pass);
-  await page.click('#wp-submit');
+  await page.click('#wp-submit', { timeout: 90_000 });
   await expect(page.locator('body')).toHaveClass(/wp-admin|wp-core-ui/);
 }
 
@@ -230,8 +230,9 @@ test.describe('One show/hide switch for clients', () => {
       });
       wp.blocks.registerBlockType('test/spectra-like', { title: 'Spectra-like', category: 'design', attributes: {}, edit: () => wp.element.createElement('p', null, 'Spectra-like block'), save: () => null });
       const keptAtFirst = !!wp.blocks.getBlockType('test/spectra-like').attributes.responsiveConditions;
-      // WordPress registers every block again whenever another filter is added.
+      // The editor runs every block's filters again once it has started; so does a plugin that asks for it.
       wp.hooks.addFilter('blocks.registerBlockType', 'test/another-plugin', (settings) => settings);
+      wp.data.dispatch('core/blocks').reapplyBlockTypeFilters();
       return {
         settingKept: keptAtFirst && !!wp.blocks.getBlockType('test/spectra-like').attributes.responsiveConditions,
         switchesTakenAway: excluded('test/spectra-like'),
@@ -261,10 +262,14 @@ test.describe('One show/hide switch for clients', () => {
         wp.data.dispatch('core/block-editor').resetBlocks([block]);
         wp.data.dispatch('core/editor').setDeviceType('Mobile');
       });
-      const canvas = (await client.locator('iframe[name="editor-canvas"]').count()) ? client.frameLocator('iframe[name="editor-canvas"]') : client;
-      await expect(canvas.locator('[data-type="test/spectra-like"]')).toHaveClass(/spectra-responsive-hidden/, { timeout: 30_000 });
+      // Looked up each time: the editor may draw the block in a new frame when the device changes.
+      const stand = async () =>
+        ((await client.locator('iframe[name="editor-canvas"]').count()) ? client.frameLocator('iframe[name="editor-canvas"]') : client).locator('[data-type="test/spectra-like"]');
+      await expect(await stand()).toHaveClass(/spectra-responsive-hidden/, { timeout: 30_000 });
       await client.evaluate(() => wp.data.dispatch('core/editor').setDeviceType('Desktop'));
-      await expect(canvas.locator('[data-type="test/spectra-like"]')).not.toHaveClass(/spectra-responsive-hidden/);
+      await expect(async () => {
+        await expect(await stand()).not.toHaveClass(/spectra-responsive-hidden/, { timeout: 2000 });
+      }).toPass({ timeout: 30_000 });
     } finally {
       await context.close();
     }

@@ -56,7 +56,7 @@ async function signIn(page, user, pass) {
   await page.goto(cacheBust(LOGIN_PATH), { timeout: 120_000 });
   await page.fill('#user_login', user);
   await page.fill('#user_pass', pass);
-  await page.click('#wp-submit');
+  await page.click('#wp-submit', { timeout: 90_000 });
   await expect(page.locator('body')).toHaveClass(/wp-admin|wp-core-ui/);
 }
 
@@ -96,13 +96,13 @@ test.describe("Spectra's device switches, with Spectra Blocks", () => {
   test('a client sees no hide switches and saving keeps what staff set; an administrator keeps the switches', async ({ page, browser }) => {
     test.setTimeout(900_000);
     const original = state('read');
-    installSpectra();
-    expect(state('activate')).toBe('active');
-
+    // Put back at the end, whatever happens: what the site had, and Spectra itself if this run fetched it.
+    const installed = installSpectra();
     let pageId = 0;
     let userId = 0;
     let headers = {};
     try {
+      expect(state('activate')).toBe('active');
       await login(page);
       headers = { 'X-WP-Nonce': await restNonce(page) };
       const created = await page.request.post('/wp-json/wp/v2/pages', {
@@ -135,6 +135,19 @@ test.describe("Spectra's device switches, with Spectra Blocks", () => {
         await openAndSelect(client, pageId);
         expect(await sidebarWords(client), 'a client sees no Spectra hide switches').not.toContain('Responsive Conditions');
 
+        // A section staff hid on mobile is marked as hidden in the mobile preview, and not in the desktop one.
+        const section = async () =>
+          ((await client.locator('iframe[name="editor-canvas"]').count()) ? client.frameLocator('iframe[name="editor-canvas"]') : client)
+            .locator('.wp-block-spectra-container')
+            .first();
+        await client.evaluate(() => wp.data.dispatch('core/editor').setDeviceType('Mobile'));
+        await expect(await section()).toHaveClass(/spectra-responsive-hidden/, { timeout: 30_000 });
+        await client.evaluate(() => wp.data.dispatch('core/editor').setDeviceType('Desktop'));
+        // The editor may draw the section in a new frame after the switch, so it is looked up again.
+        await expect(async () => {
+          await expect(await section()).not.toHaveClass(/spectra-responsive-hidden/, { timeout: 2000 });
+        }).toPass({ timeout: 30_000 });
+
         // An unrelated edit, saved.
         await client.evaluate(() => {
           const editor = wp.data.select('core/block-editor');
@@ -159,11 +172,38 @@ test.describe("Spectra's device switches, with Spectra Blocks", () => {
       const saved = await (await page.request.get(`/wp-json/wp/v2/pages/${pageId}?context=edit`, { headers })).json();
       expect(saved.content.raw).toContain('edited');
       expect(saved.content.raw, 'what staff set is still on the section').toContain('"hideOnMobile":true');
+
+      // Visitors: hidden on a phone, shown on a desktop screen.
+      for (const [label, width, shown] of [['phone', 390, false], ['desktop', 1280, true]]) {
+        const visitor = await browser.newContext({ storageState: undefined, viewport: { width, height: 800 } });
+        try {
+          const live = await visitor.newPage();
+          await live.goto(cacheBust(saved.link), { timeout: 120_000 });
+          const box = live.locator('.wp-block-spectra-container', { hasText: 'Spectra section words, edited' });
+          if (shown) await expect(box, `shown on a ${label}`).toBeVisible();
+          else await expect(box, `hidden on a ${label}`).toBeHidden();
+        } finally {
+          await visitor.close();
+        }
+      }
     } finally {
-      headers = { 'X-WP-Nonce': await restNonce(page).catch(() => '') };
-      if (pageId) await page.request.delete(`/wp-json/wp/v2/pages/${pageId}?force=true`, { headers });
-      if (userId) await page.request.delete(`/wp-json/wp/v2/users/${userId}?force=true&reassign=1`, { headers });
-      state('restore', original);
+      // Each step on its own, so one that fails never stops the next.
+      const attempt = async (step) => {
+        try {
+          await step();
+        } catch {
+          // Reported by the test itself when it matters.
+        }
+      };
+      await attempt(async () => {
+        headers = { 'X-WP-Nonce': await restNonce(page) };
+        if (pageId) await page.request.delete(`/wp-json/wp/v2/pages/${pageId}?force=true`, { headers });
+        if (userId) await page.request.delete(`/wp-json/wp/v2/users/${userId}?force=true&reassign=1`, { headers });
+      });
+      await attempt(async () => {
+        state('restore', original);
+      });
+      if (installed) rmSync(PLUGIN_DIR, { recursive: true, force: true });
     }
   });
 });

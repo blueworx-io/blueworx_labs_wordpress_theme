@@ -8,11 +8,23 @@ Versions 1.x were the BlueWorx Labs | WordPress Enhancements plugin. Their
 history is in the plugin's own repository,
 [blueworx-io/blueworx_labs_wordpress](https://github.com/blueworx-io/blueworx_labs_wordpress/blob/main/CHANGELOG.md).
 
-## [2.59.0] - 2026-12-21
+## [2.60.0] - 2026-12-21
 
 ### Changed
 - Clients now hide a section with one switch: WordPress's own "Hide" in the block's options menu. A hidden section stays in the editor, where it can be shown again, but it does not show on the live page. The hide window now says so in plain words. The page lock lets it through, because hiding changes a setting, not the layout.
 - Spectra's own "Hide on Desktop / Tablet / Mobile" switches (under Responsive Conditions) now stay with BlueWorx staff on WordPress 6.9 and newer (where WordPress has its own Hide), so a client sees one way to hide a section, not two. A section staff hid on one device still shows as hidden in that device preview. Anything staff already set stays on the page, and a client saving the page does not lose it. Administrators see no change.
+
+## [2.59.0] - 2026-12-21
+
+### Changed
+- Locked pages now work with Spectra blocks. A client can change a Spectra block's words, links, images, alt text and screen-reader labels, show or hide it on desktop, tablet and phone, and add, remove or reorder the items of a plain list. They cannot change its colours, spacing, fonts or layout, and controls that would be refused are hidden.
+- On a locked page, the editor offers clients only standard WordPress blocks (not raw HTML or shortcodes), Spectra, SureForms and the site's own blocks.
+- Editing the words of a narrow Spectra section no longer makes it full width.
+- The page lock is now the shared version 1.2.2, copied exactly from the Foundation.
+- Checks now run against Foundation 1.32.1. The admin design check warns instead of blocking until the theme's own screens move to the new look (Backend styling 2).
+
+### Fixed
+- A Client Admin's change of words on a locked page is no longer lost, or allowed to strip a highlight, drawing, map or script that BlueWorx built. The same goes for Claude working as a Client Admin. Code they add themselves is still taken out.
 
 ## [2.58.0] - 2026-12-21
 
