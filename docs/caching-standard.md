@@ -104,7 +104,10 @@ plugin did, the page has no other Cache-Control line and sets no cookie. It mark
 `DONOTCACHEPAGE` for Breeze, which keeps pages for a day, whether or not Varnish may
 keep the page. A form with a schedule or an entry limit (SureForms checks these as the
 page is built), or one whose id cannot be read, is never kept. A site that has the guest page
-cache or the automatic refresh switched off behaves as before: never kept.
+cache or the automatic refresh switched off behaves as before: never kept. So does a
+site running a SureForms older than 2.14.3, which does not mark a page that shows a
+visitor's own value (their IP address, a cookie) as private. From 2.14.3 SureForms
+sets `DONOTCACHEPAGE` itself for such a page, and the theme then sends no public header.
 
 The lists of names the theme looks for can be changed with the filters
 `blueworx_cache_never_blocks` and `blueworx_cache_never_shortcodes`; the ones

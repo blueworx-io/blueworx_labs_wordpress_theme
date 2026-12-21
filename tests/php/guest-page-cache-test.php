@@ -219,14 +219,22 @@ check( 'one that turned into an error is not', blueworx_guest_cache_finish_wants
 
 // A page with a SureForms form: WordPress's own no-cache line is replaced, any other is not.
 $wp_nocache = 'Cache-Control: no-cache, must-revalidate, max-age=0, no-store, private';
-// Stands in for core's own header list, which runs the same filter when it is read.
+/**
+ * Stands in for core's own header list, which runs the same filter when it is read.
+ *
+ * @return array
+ */
 function wp_get_nocache_headers() {
 	blueworx_guest_cache_on_nocache_headers( array() );
 	return array( 'Cache-Control' => 'no-cache, must-revalidate, max-age=0, no-store, private' );
 }
-// Stands in for core: records who called, as the filter does when nocache_headers() runs.
+/**
+ * Stands in for core: records who called, as the filter does when nocache_headers() runs.
+ *
+ * @return void
+ */
 function nocache_headers() {
-	blueworx_guest_cache_on_nocache_headers( array() );
+	blueworx_guest_cache_on_nocache_headers( isset( $GLOBALS['filtered'] ) ? $GLOBALS['filtered'] : array() );
 }
 require __DIR__ . '/fixtures/plugins/sureforms/caller.php';
 check( 'reading WordPress no-cache value does not count as somebody asking', ( blueworx_guest_cache_wp_nocache_value() && ! blueworx_guest_cache_nocache_origin()['other'] ), true );
@@ -237,6 +245,12 @@ check( 'a call from the SureForms plugin folder is noted as SureForms', blueworx
 check( 'when only SureForms asked, its no-cache line is replaced', blueworx_guest_cache_finish_wants_header( false, array( $wp_nocache ), 200, true ), true );
 check( 'but not on a page without a SureForms form', blueworx_guest_cache_finish_wants_header( false, array( $wp_nocache ), 200 ), false );
 check( 'the same line in another case and spacing counts as WordPress own line', blueworx_guest_cache_has_cache_control( array( 'cache-control:  No-Cache, Must-Revalidate, Max-Age=0, No-Store, Private' ), true ), false );
+$GLOBALS['filtered'] = array( 'Cache-Control' => 'private, no-store' );
+blueworx_guest_cache_on_nocache_headers_first( array( 'Cache-Control' => 'no-cache' ) );
+sureforms_stand_in_nocache( array() );
+check( 'a plugin changing the headers on the way is noted, even from the SureForms folder', blueworx_guest_cache_nocache_origin()['other'], true );
+check( 'and its header is then never replaced', blueworx_guest_cache_finish_wants_header( false, array( $wp_nocache ), 200, true ), false );
+unset( $GLOBALS['filtered'] );
 nocache_headers();
 check( 'a call from anywhere else is noted as another plugin', blueworx_guest_cache_nocache_origin()['other'], true );
 check( 'once another plugin asked as well, the opt-out stays', blueworx_guest_cache_finish_wants_header( false, array( $wp_nocache ), 200, true ), false );

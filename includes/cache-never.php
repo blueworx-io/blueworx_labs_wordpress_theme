@@ -291,12 +291,31 @@ function blueworx_cache_never_guest_form_page( $set = false ) {
 }
 
 /**
+ * Whether the SureForms that is running tells page caches about per-visitor values.
+ *
+ * From 2.14.3 a field that shows something about the visitor (their IP address, a
+ * cookie) marks the page "do not cache" itself. Before that it did not, and a kept
+ * copy would show one visitor's address to the next. With SureForms not running
+ * there is no form to draw, so nothing can leak.
+ *
+ * @param string|null $version SureForms' version; null reads it from SRFM_VER.
+ * @return bool False for a SureForms older than 2.14.3.
+ */
+function blueworx_cache_never_sureforms_cache_safe( $version = null ) {
+	if ( null === $version ) {
+		$version = defined( 'SRFM_VER' ) ? (string) SRFM_VER : '';
+	}
+
+	return '' === $version || version_compare( $version, '2.14.3', '>=' );
+}
+
+/**
  * Whether the theme's guest page cache will keep this page for a signed-out visitor.
  *
- * @return bool True when its switches are on and the request qualifies.
+ * @return bool True when its switches are on, the request qualifies and SureForms looks after per-visitor values.
  */
 function blueworx_cache_never_guest_keepable() {
-	return blueworx_feature_enabled( 'guest_page_cache' ) && blueworx_feature_enabled( 'cache_auto' ) && function_exists( 'blueworx_guest_cache_allowed' ) && blueworx_guest_cache_allowed();
+	return blueworx_cache_never_sureforms_cache_safe() && blueworx_feature_enabled( 'guest_page_cache' ) && blueworx_feature_enabled( 'cache_auto' ) && function_exists( 'blueworx_guest_cache_allowed' ) && blueworx_guest_cache_allowed();
 }
 
 /**

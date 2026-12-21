@@ -281,13 +281,49 @@ function blueworx_guest_cache_nocache_origin( $note = '' ) {
 }
 
 /**
+ * Keeps the headers as WordPress made them, before any plugin changed them.
+ *
+ * @param array|null $set Headers to keep; null to take what was kept (and forget it).
+ * @return array|null The kept headers when taking, null when none.
+ */
+function blueworx_guest_cache_nocache_snapshot( $set = null ) {
+	static $kept = null;
+
+	if ( null !== $set ) {
+		$kept = $set;
+		return null;
+	}
+
+	$was  = $kept;
+	$kept = null;
+
+	return $was;
+}
+
+/**
+ * Runs first on the nocache_headers filter, to remember the headers as WordPress made them.
+ *
+ * @param array $headers The headers WordPress is about to send.
+ * @return array The same headers.
+ */
+function blueworx_guest_cache_on_nocache_headers_first( $headers ) {
+	blueworx_guest_cache_nocache_snapshot( (array) $headers );
+
+	return $headers;
+}
+
+/**
  * Notes who asked for the no-cache headers, so only SureForms' own are replaced.
+ *
+ * Runs last on the nocache_headers filter. Headers that a plugin changed on the way
+ * (private, no-store, say) are that plugin's own wish and are never replaced.
  *
  * @param array $headers The headers WordPress is about to send.
  * @return array The same headers.
  */
 function blueworx_guest_cache_on_nocache_headers( $headers ) {
 	$from = 'other';
+	$made = blueworx_guest_cache_nocache_snapshot();
 
 	// The file that called nocache_headers() itself; a callback of another plugin that
 	// SureForms happens to run is not SureForms. Only the plugin's own folders count
@@ -296,7 +332,7 @@ function blueworx_guest_cache_on_nocache_headers( $headers ) {
 		if ( isset( $frame['function'] ) && 'nocache_headers' === $frame['function'] ) {
 			$file = isset( $frame['file'] ) ? str_replace( '\\', '/', (string) $frame['file'] ) : '';
 
-			if ( 1 === preg_match( '#/plugins/sureforms(-pro)?/#i', $file ) ) {
+			if ( ( null === $made || $made === $headers ) && 1 === preg_match( '#/plugins/sureforms(-pro)?/#i', $file ) ) {
 				$from = 'sureforms';
 			}
 
@@ -547,7 +583,8 @@ function blueworx_guest_cache_send() {
 function blueworx_guest_page_cache_hooks() {
 	if ( blueworx_feature_enabled( 'guest_page_cache' ) && blueworx_feature_enabled( 'cache_auto' ) ) {
 		add_action( 'template_redirect', 'blueworx_guest_cache_send', 9999 );
-		add_filter( 'nocache_headers', 'blueworx_guest_cache_on_nocache_headers' );
+		add_filter( 'nocache_headers', 'blueworx_guest_cache_on_nocache_headers_first', PHP_INT_MIN );
+		add_filter( 'nocache_headers', 'blueworx_guest_cache_on_nocache_headers', PHP_INT_MAX );
 	}
 }
 blueworx_guest_page_cache_hooks();

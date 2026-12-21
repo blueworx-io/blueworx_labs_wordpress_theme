@@ -83,6 +83,10 @@ check( 'but not once the keepable forms are left out', blueworx_cache_never_cont
 check( 'the SureForms shortcode is left out too', blueworx_cache_never_content( '[sureforms id="3"]', true ), false );
 check( 'a LatePoint form stays, whatever else is left out', blueworx_cache_never_content( $sureforms . '[latepoint_book_form]', true ), true );
 check( 'a SureCart checkout block stays', blueworx_cache_never_content( $sureforms . '<!-- wp:surecart/checkout-form /-->', true ), true );
+check( 'a SureForms older than 2.14.3 does not protect per-visitor values', blueworx_cache_never_sureforms_cache_safe( '2.14.2' ), false );
+check( '2.14.3 does', blueworx_cache_never_sureforms_cache_safe( '2.14.3' ), true );
+check( 'a newer one does', blueworx_cache_never_sureforms_cache_safe( '2.15.0' ), true );
+check( 'with SureForms not running there is nothing to leak', blueworx_cache_never_sureforms_cache_safe(), true );
 check( 'no page is a form page until one is found', blueworx_cache_never_guest_form_page(), false );
 check( 'without the guest cache loaded, no page is kept', blueworx_cache_never_guest_keepable(), false );
 blueworx_cache_never_guest_form_page( true );
