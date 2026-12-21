@@ -155,6 +155,7 @@ require_once BLUEWORX_LABS_PATH . 'includes/sections.php';
 if ( blueworx_feature_enabled( 'page_lock' ) ) {
 	require_once BLUEWORX_LABS_PATH . 'blueworx-page-lock/blueworx-page-lock.php';
 }
+require_once BLUEWORX_LABS_PATH . 'includes/lock-all-pages.php';
 require_once BLUEWORX_LABS_PATH . 'includes/translate.php';
 require_once BLUEWORX_LABS_PATH . 'includes/profile-cleanup.php';
 require_once BLUEWORX_LABS_PATH . 'includes/user-roles.php';
@@ -179,6 +180,7 @@ require_once BLUEWORX_LABS_PATH . 'includes/plugin-marketing.php';
 require_once BLUEWORX_LABS_PATH . 'includes/plugin-mcp.php';
 require_once BLUEWORX_LABS_PATH . 'includes/surerank-ai-search.php';
 require_once BLUEWORX_LABS_PATH . 'includes/editor-menu.php';
+require_once BLUEWORX_LABS_PATH . 'includes/editor-clients.php';
 require_once BLUEWORX_LABS_PATH . 'includes/page-tab.php';
 
 require_once BLUEWORX_LABS_PATH . 'includes/admin-bar.php';
