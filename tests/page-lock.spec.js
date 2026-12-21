@@ -189,20 +189,23 @@ test.describe('Locked pages', () => {
       }
       await expect(panel).toContainText('This page is locked');
       await expect(panel.locator('input[type="checkbox"]')).toHaveCount(0);
-      await client.frameLocator('iframe[name="editor-canvas"]').locator('.wp-block-paragraph').first().click();
-      await expect(client.getByRole('button', { name: 'Move up' })).toHaveCount(0);
-      // The Block tab opens with one plain line telling a client what to do.
-      const hint = client.locator('.interface-complementary-area .blueworx-block-hint');
+      // The Block tab carries one plain line telling a client what to do, and
+      // it is there before any block is picked.
+      const hint = client.locator('.blueworx-block-hint');
+      await client.getByRole('tab', { name: 'Block', exact: true }).click();
+      await expect(client.locator('.block-editor-block-inspector__no-blocks')).toBeVisible();
       await expect(hint).toBeVisible();
       await expect(hint).toContainText('Pick a section in the list on the left');
 
-      // The hint reads the lock live: if the page stops being locked in the
-      // open editor, the line goes. (Saving that change is the client's to
-      // refuse; this only shows the line follows the editor, not the page load.)
-      await client.evaluate(() => wp.data.dispatch('core/editor').editPost({ meta: { _blueworx_page_lock: false } }));
-      await expect(hint).toHaveCount(0);
-      await client.evaluate(() => wp.data.dispatch('core/editor').editPost({ meta: { _blueworx_page_lock: true } }));
+      // Picking a block leaves the line in place, and the first click puts the
+      // cursor in the text: typing straight away lands in the block.
+      const canvas = client.frameLocator('iframe[name="editor-canvas"]');
+      await canvas.locator('.wp-block-paragraph').first().click();
+      await expect(client.getByRole('button', { name: 'Move up' })).toHaveCount(0);
       await expect(hint).toBeVisible();
+      await client.keyboard.type('Typed at once. ');
+      await expect(canvas.locator('.wp-block-paragraph').first()).toContainText('Typed at once.');
+      await expect(client.locator('.blueworx-block-hint')).toHaveCount(1);
 
       // A new page is locked from the start but has no sections yet, so the
       // client is still adding them: no hint about picking one from the list.
@@ -214,20 +217,26 @@ test.describe('Locked pages', () => {
       const freshPost = await fresh.json();
       freshId = freshPost.id;
       expect(freshPost.meta._blueworx_page_lock).toBe(true);
-      await openEditor(client, freshId);
-      await client.evaluate(() => wp.data.dispatch('core/block-editor').insertBlock(wp.blocks.createBlock(wp.data.select('core/block-editor').getInserterItems()[0].name)));
+      const second = await context.newPage();
+      await second.emulateMedia({ reducedMotion: 'reduce' });
+      await openEditor(second, freshId);
+      await second.evaluate(() => wp.data.dispatch('core/block-editor').insertBlock(wp.blocks.createBlock(wp.data.select('core/block-editor').getInserterItems()[0].name)));
       // Whichever section the page lock offers first: a new page may use them.
-      await client.getByRole('tab', { name: 'Block', exact: true }).click();
-      await expect(client.locator('.block-editor-block-inspector')).toBeVisible();
-      await expect(client.locator('.blueworx-block-hint')).toHaveCount(0);
+      await second.getByRole('tab', { name: 'Block', exact: true }).click();
+      await expect(second.locator('.block-editor-block-inspector')).toBeVisible();
+      await expect(second.locator('.blueworx-block-hint')).toHaveCount(0);
+      await second.close();
 
-      // The admin unlocks, and the client's block goes in.
+      // The admin unlocks, in their own session, while the client has the page
+      // open. The client's open editor asks the server again, so the line goes
+      // without a reload.
       const unlocked = await page.request.post(`/wp-json/wp/v2/pages/${pageId}`, {
         headers,
         data: { meta: { _blueworx_page_lock: false } },
       });
       expect(unlocked.ok(), await unlocked.text()).toBe(true);
       expect((await unlocked.json()).meta._blueworx_page_lock).toBe(false);
+      await expect(hint).toHaveCount(0, { timeout: 60_000 });
 
       const addedNow = await client.request.post(`/wp-json/wp/v2/pages/${pageId}`, {
         headers: clientHeaders,

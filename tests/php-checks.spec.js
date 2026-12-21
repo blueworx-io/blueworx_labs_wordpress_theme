@@ -49,6 +49,7 @@ const SCRIPTS = [
   'bot-control-test.php',
   'speed-test.php',
   'guest-page-cache-test.php',
+  'guest-page-cache-breeze-test.php',
   'pagespeed-test.php',
   'sections-test.php',
 ];

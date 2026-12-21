@@ -86,6 +86,7 @@ $GLOBALS['hooks'] = array();
 function blueworx_feature_enabled( $key ) {
 	return true;
 }
+function add_filter( $hook, $callback, $priority = 10, $args = 1 ) {}
 function add_action( $hook, $callback, $priority = 10, $args = 1 ) {
 	$GLOBALS['hooks'][ $hook ][] = array( $callback, $priority );
 }
@@ -215,6 +216,25 @@ check( 'the header name is read in any case', blueworx_guest_cache_finish_wants_
 check( 'a header that only mentions cookie in its value is not a cookie', blueworx_guest_cache_finish_wants_header( false, array( 'X-Note: Set-Cookie: no' ), 200 ), true );
 check( 'one already sent is not', blueworx_guest_cache_finish_wants_header( true, array(), 200 ), false );
 check( 'one that turned into an error is not', blueworx_guest_cache_finish_wants_header( false, array(), 500 ), false );
+
+// A page with a SureForms form: any no-cache header, whoever sent it, is left in place.
+$wp_nocache = 'Cache-Control: no-cache, must-revalidate, max-age=0, no-store, private';
+check( 'WordPress no-cache headers stop the page, SureForms or not', blueworx_guest_cache_finish_wants_header( false, array( $wp_nocache ), 200 ), false );
+check( 'another no-store stops it too', blueworx_guest_cache_finish_wants_header( false, array( 'Cache-Control: no-store' ), 200 ), false );
+check( 'a form page that set a cookie is not kept', blueworx_guest_cache_finish_wants_header( false, array( 'Set-Cookie: a=b' ), 200 ), false );
+check( 'a form page that turned into an error is not kept', blueworx_guest_cache_finish_wants_header( false, array(), 404 ), false );
+check( 'an expired Expires sent on its own stops the page', blueworx_guest_cache_finish_wants_header( false, array( 'Expires: Wed, 11 Jan 1984 05:00:00 GMT' ), 200 ), false );
+check( 'an Expires that cannot be read (so already expired) stops it', blueworx_guest_cache_finish_wants_header( false, array( 'expires: 0' ), 200 ), false );
+check( 'any Expires is left in charge, not overridden by ours', blueworx_guest_cache_has_expires( array( 'X-A: 1', 'Expires: Fri, 01 Jan 2100 00:00:00 GMT' ) ), true );
+check( 'a header that only mentions Expires in its value is not one', blueworx_guest_cache_has_expires( array( 'X-Note: Expires: 0' ) ), false );
+check( 'a form page is kept for an hour', blueworx_guest_cache_control_value( true ), 'public, max-age=0, s-maxage=3600' );
+$GLOBALS['filters']['blueworx_guest_cache_ttl'] = function () {
+	return 6 * 3600;
+};
+check( 'a site that lengthens the lifetime keeps an ordinary page longer', blueworx_guest_cache_control_value(), 'public, max-age=0, s-maxage=21600' );
+check( 'but a form page never beyond an hour, so its nonce is safe', blueworx_guest_cache_control_value( true ), 'public, max-age=0, s-maxage=3600' );
+unset( $GLOBALS['filters'] );
+
 define( 'DONOTCACHEPAGE', true );
 check( 'a page that said DONOTCACHEPAGE is not cacheable', decide( array() ), false );
 check( 'and a finished page that said so late gets no header', blueworx_guest_cache_finish_wants_header( false, array(), 200 ), false );

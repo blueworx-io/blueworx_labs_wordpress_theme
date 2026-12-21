@@ -63,7 +63,7 @@ function blueworx_enqueue_page_editor_hint() {
 	wp_enqueue_script(
 		'blueworx-page-editor-hint',
 		BLUEWORX_LABS_URL . 'assets/js/page-editor-hint.js',
-		array( 'wp-block-editor', 'wp-components', 'wp-compose', 'wp-element', 'wp-hooks' ),
+		array( 'wp-api-fetch', 'wp-data', 'wp-editor' ),
 		blueworx_get_admin_asset_version( 'assets/js/page-editor-hint.js' ),
 		true
 	);
@@ -71,8 +71,9 @@ function blueworx_enqueue_page_editor_hint() {
 		'blueworx-page-editor-hint',
 		'blueworxPageEditorHint',
 		array(
-			'text'    => blueworx_page_editor_hint_text(),
-			'metaKey' => \Blueworx\PageLock\v1\Lock::META,
+			'text'     => blueworx_page_editor_hint_text(),
+			'metaKey'  => \Blueworx\PageLock\v1\Lock::META,
+			'restPath' => rest_get_route_for_post( get_post() ),
 		)
 	);
 }
