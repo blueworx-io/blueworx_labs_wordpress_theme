@@ -152,7 +152,7 @@ function blueworx_email_log_render_card( $filters, $result ) {
 		return;
 	}
 
-	echo '<div style="overflow-x:auto"><table class="bw-table" data-testid="bw-email-log-table"><thead><tr>';
+	echo '<div class="bw-tablescroll"><table class="bw-table" data-testid="bw-email-log-table"><thead><tr>';
 	echo '<th scope="col">' . esc_html__( 'When', 'blueworx-labs-wordpress' ) . '</th>';
 	echo '<th scope="col">' . esc_html__( 'To', 'blueworx-labs-wordpress' ) . '</th>';
 	echo '<th scope="col">' . esc_html__( 'Subject', 'blueworx-labs-wordpress' ) . '</th>';
