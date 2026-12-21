@@ -8,6 +8,12 @@ Versions 1.x were the BlueWorx Labs | WordPress Enhancements plugin. Their
 history is in the plugin's own repository,
 [blueworx-io/blueworx_labs_wordpress](https://github.com/blueworx-io/blueworx_labs_wordpress/blob/main/CHANGELOG.md).
 
+## [2.62.0] - 2026-12-21
+
+### Changed
+- The admin screens use the new BlueWorx admin look: the BlueWorx menu pages, Design, Plugin check and the dashboard now have the updated colours, spacing, buttons, tabs and form fields. Your settings are kept.
+- The admin works on a phone: long addresses, tables and bulk-action rows on lists (Pages, Users and the like) now fit the screen instead of running off the right edge, and the menu panel no longer leaves a grey shadow down the left side while it is shut.
+
 ## [2.61.0] - 2026-12-21
 
 ### Added
