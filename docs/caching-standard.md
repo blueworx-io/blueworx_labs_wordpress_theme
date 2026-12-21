@@ -98,9 +98,12 @@ hours, and the guest page cache keeps a page for one hour (a page with a form is
 capped at one hour even if a site lengthens the lifetime), so the token in a kept
 copy is still good when it is shown. For such a page the theme does not mark
 `DONOTCACHEPAGE` early; as the page is finished it replaces WordPress's no-cache
-headers with `public, max-age=0, s-maxage=3600` (only when the page has no other
-Cache-Control line and sets no cookie), and then marks `DONOTCACHEPAGE` so Breeze,
-which keeps pages for a day, does not store it. A site that has the guest page
+headers with `public, max-age=0, s-maxage=3600`, only when SureForms itself asked for
+those headers (the theme notes which plugin called `nocache_headers()`), no other
+plugin did, the page has no other Cache-Control line and sets no cookie. It marks
+`DONOTCACHEPAGE` for Breeze, which keeps pages for a day, whether or not Varnish may
+keep the page. A form with a schedule or an entry limit (SureForms checks these as the
+page is built), or one whose id cannot be read, is never kept. A site that has the guest page
 cache or the automatic refresh switched off behaves as before: never kept.
 
 The lists of names the theme looks for can be changed with the filters

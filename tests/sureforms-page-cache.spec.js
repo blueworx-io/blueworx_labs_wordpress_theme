@@ -10,8 +10,13 @@
  * block, which is what the theme reads before the page is drawn.
  */
 
+import fs from 'node:fs';
+import path from 'node:path';
 import { request } from '@playwright/test';
 import { test, expect, baseURL, isPlaceholder, ADMIN_USER, ADMIN_PASS, login, restoreAll } from './helpers.js';
+import { MU_DIR, standInMustLoad } from './fake-store.js';
+
+const NOCACHE_FILE = path.join(MU_DIR, 'blueworx-test-other-nocache.php');
 
 async function restNonce(page) {
   return (await (await page.request.get('/wp-admin/admin-ajax.php?action=rest-nonce')).text()).trim();
@@ -94,6 +99,47 @@ test.describe('SureForms pages and the page cache', () => {
           },
         ])
       );
+    }
+  });
+
+  test("another plugin's no-cache on a SureForms page is left in place", async ({ page }) => {
+    await login(page);
+    const nonce = await restNonce(page);
+    let id = 0;
+    const guest = await request.newContext({ baseURL, extraHTTPHeaders: { 'X-Bw-Other-Nocache': '1' } });
+
+    try {
+      // A plugin (this stand-in is not SureForms) asks for no-cache on the page. Only for a request that says so, and not after ten minutes.
+      fs.mkdirSync(MU_DIR, { recursive: true });
+      fs.writeFileSync(
+        NOCACHE_FILE,
+        [
+          '<?php',
+          `if ( time() <= ${Math.floor(Date.now() / 1000 + 600)} && isset( $_SERVER['HTTP_X_BW_OTHER_NOCACHE'] ) ) {`,
+          "  add_action( 'template_redirect', function () { header( 'X-Bw-Test-Nocache: loaded' ); nocache_headers(); }, 20 );",
+          '}',
+          '',
+        ].join('\n')
+      );
+
+      const post = await createPost(page, nonce, 'Cache check: other plugin no-cache', '<!-- wp:srfm/form {"id":123} /-->');
+      id = post.id;
+
+      const res = await guest.get(post.link);
+      const loaded = res.headers()['x-bw-test-nocache'] === 'loaded';
+      if (standInMustLoad()) {
+        expect(loaded, 'the stand-in must load').toBe(true);
+      } else {
+        test.skip(!loaded, 'Needs the local test site.');
+      }
+      expect(isCacheable(res), res.headers()['cache-control']).toBe(false);
+      expect(res.headers()['cache-control'] || '').toMatch(/no-cache|no-store/);
+    } finally {
+      fs.rmSync(NOCACHE_FILE, { force: true });
+      await guest.dispose();
+      if (id) {
+        await restoreAll([['post', async () => { await page.request.delete(`/wp-json/wp/v2/posts/${id}?force=true`, { headers: { 'X-WP-Nonce': nonce } }); }]]);
+      }
     }
   });
 });

@@ -19,8 +19,9 @@
  * Its nonce lasts twelve to twenty-four hours and the page is kept for one hour
  * at most, so the token in a kept copy is still good when it is shown. Anybody
  * signed in, and any page the guest cache refuses, is marked "do not cache" as
- * before. Breeze is still told not to store such a page (the guest cache does it
- * as the page is finished), because Breeze keeps pages for a day.
+ * before. A SureForms form with a schedule or an entry limit is never kept either:
+ * it can open, close or fill up while a copy is held. Breeze is still told not to
+ * store such a page (the guest cache does it), because Breeze keeps pages for a day.
  *
  * The page is found two ways: early from its own content, so the headers can still
  * be sent, and as each block or shortcode is drawn, which also finds a form placed
@@ -150,6 +151,79 @@ function blueworx_cache_never_content( $content, $skip_guest = false ) {
 }
 
 /**
+ * The SureForms form ids a page's content names, 0 for one whose id cannot be read.
+ *
+ * @param string $content Raw post content.
+ * @return int[] One entry per SureForms block or shortcode.
+ */
+function blueworx_cache_never_guest_form_ids( $content ) {
+	$content = (string) $content;
+	$ids     = array();
+
+	if ( preg_match_all( '/<!--\s*wp:srfm\/[a-z0-9-]+(\s+\{.*?\})?\s*\/?-->/is', $content, $blocks ) ) {
+		foreach ( $blocks[1] as $json ) {
+			$attrs = json_decode( trim( (string) $json ), true );
+			$ids[] = is_array( $attrs ) && isset( $attrs['id'] ) ? absint( $attrs['id'] ) : 0;
+		}
+	}
+
+	if ( preg_match_all( '/\[sureforms\b([^\]]*)\]/i', $content, $codes ) ) {
+		foreach ( $codes[1] as $atts ) {
+			$ids[] = preg_match( '/\bid\s*=\s*["\']?(\d+)/i', (string) $atts, $id ) ? absint( $id[1] ) : 0;
+		}
+	}
+
+	return $ids;
+}
+
+/**
+ * Whether a SureForms form has a schedule or an entry limit, or cannot be checked.
+ *
+ * SureForms reads these as the page is built, so a kept copy could still say
+ * "open" after the form has closed, or "closed" after it opened.
+ *
+ * @param int $form_id The form's post id; 0 when unknown.
+ * @return bool True when a kept copy of a page holding it could be wrong.
+ */
+function blueworx_cache_never_form_restricted( $form_id ) {
+	$form_id = absint( $form_id );
+
+	if ( $form_id <= 0 ) {
+		return true;
+	}
+
+	$meta = get_post_meta( $form_id, '_srfm_form_restriction', true );
+
+	if ( '' === $meta || null === $meta || false === $meta ) {
+		return false;
+	}
+
+	$settings = is_string( $meta ) ? json_decode( $meta, true ) : $meta;
+
+	if ( ! is_array( $settings ) ) {
+		return true;
+	}
+
+	return ! empty( $settings['status'] ) || ! empty( $settings['schedulingStatus'] );
+}
+
+/**
+ * Whether none of the SureForms forms in a page's content is restricted.
+ *
+ * @param string $content Raw post content.
+ * @return bool True when the page may be kept as far as its forms go.
+ */
+function blueworx_cache_never_guest_forms_ok( $content ) {
+	foreach ( blueworx_cache_never_guest_form_ids( $content ) as $id ) {
+		if ( blueworx_cache_never_form_restricted( $id ) ) {
+			return false;
+		}
+	}
+
+	return true;
+}
+
+/**
  * Whether a block is a form that a signed-out visitor's page may be kept with.
  *
  * @param string|null $name Block name, e.g. 'srfm/form'.
@@ -180,6 +254,10 @@ function blueworx_cache_never_guest_form_page( $set = false ) {
 
 	if ( $set ) {
 		$found = true;
+
+		if ( function_exists( 'blueworx_guest_cache_form_found' ) ) {
+			blueworx_guest_cache_form_found();
+		}
 	}
 
 	return $found;
@@ -235,7 +313,7 @@ function blueworx_cache_never_check_request() {
 	}
 
 	// Only SureForms forms, on a page the guest cache will keep: let it, for an hour.
-	if ( ! blueworx_cache_never_content( $post->post_content, true ) && blueworx_cache_never_guest_keepable() ) {
+	if ( ! blueworx_cache_never_content( $post->post_content, true ) && blueworx_cache_never_guest_forms_ok( $post->post_content ) && blueworx_cache_never_guest_keepable() ) {
 		blueworx_cache_never_guest_form_page( true );
 		return;
 	}
@@ -252,7 +330,9 @@ function blueworx_cache_never_check_request() {
  */
 function blueworx_cache_never_on_block( $content, $block ) {
 	if ( is_array( $block ) && isset( $block['blockName'] ) && blueworx_cache_never_block( $block['blockName'] ) && blueworx_cache_never_is_page_view() ) {
-		if ( blueworx_cache_never_guest_block( $block['blockName'] ) && blueworx_cache_never_guest_keepable() ) {
+		$form_id = isset( $block['attrs']['id'] ) ? absint( $block['attrs']['id'] ) : 0;
+
+		if ( blueworx_cache_never_guest_block( $block['blockName'] ) && ! blueworx_cache_never_form_restricted( $form_id ) && blueworx_cache_never_guest_keepable() ) {
 			blueworx_cache_never_guest_form_page( true );
 		} else {
 			blueworx_cache_never_mark();
@@ -267,11 +347,14 @@ function blueworx_cache_never_on_block( $content, $block ) {
  *
  * @param string $output The shortcode's output.
  * @param string $tag    The shortcode tag.
+ * @param mixed  $attr   The shortcode's attributes.
  * @return string The output, unchanged.
  */
-function blueworx_cache_never_on_shortcode( $output, $tag ) {
+function blueworx_cache_never_on_shortcode( $output, $tag, $attr = array() ) {
 	if ( blueworx_cache_never_shortcode( $tag ) && blueworx_cache_never_is_page_view() ) {
-		if ( blueworx_cache_never_guest_shortcode( $tag ) && blueworx_cache_never_guest_keepable() ) {
+		$form_id = is_array( $attr ) && isset( $attr['id'] ) ? absint( $attr['id'] ) : 0;
+
+		if ( blueworx_cache_never_guest_shortcode( $tag ) && ! blueworx_cache_never_form_restricted( $form_id ) && blueworx_cache_never_guest_keepable() ) {
 			blueworx_cache_never_guest_form_page( true );
 		} else {
 			blueworx_cache_never_mark();
@@ -284,5 +367,5 @@ function blueworx_cache_never_on_shortcode( $output, $tag ) {
 if ( blueworx_feature_enabled( 'cache_setup' ) ) {
 	add_action( 'template_redirect', 'blueworx_cache_never_check_request', 5 );
 	add_filter( 'render_block', 'blueworx_cache_never_on_block', 10, 2 );
-	add_filter( 'do_shortcode_tag', 'blueworx_cache_never_on_shortcode', 10, 2 );
+	add_filter( 'do_shortcode_tag', 'blueworx_cache_never_on_shortcode', 10, 3 );
 }
