@@ -166,7 +166,7 @@ test.describe('Approved plugins', () => {
     expect((await probe(page)).breeze_calls).toHaveLength(settled);
   });
 
-  test('a page with a form is never kept by a page cache, a plain page is left alone', async ({ page }) => {
+  test('a page with a SureForms form is kept for an hour for a signed-out visitor, a plain page is left alone', async ({ page }) => {
     await login(page);
     await page.request.get('/?bw_fake_plugins_probe=seed_pages');
 
@@ -175,8 +175,10 @@ test.describe('Approved plugins', () => {
       const form = await guest.get('/bw-form-page/');
       expect(form.ok()).toBe(true);
       const formControl = form.headers()['cache-control'] || '';
-      expect(formControl).toMatch(/no-cache/i);
-      expect(formControl).not.toMatch(/\bpublic\b/i);
+      // The theme's guest page cache keeps it, for one hour at most (the form's nonce lasts longer).
+      expect(formControl).toMatch(/\bpublic\b/i);
+      expect(formControl).toMatch(/s-maxage=3600\b/);
+      expect(formControl).not.toMatch(/no-cache|no-store|private/i);
 
       const plain = await guest.get('/bw-plain-page/');
       expect(plain.ok()).toBe(true);

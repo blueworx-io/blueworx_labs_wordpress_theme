@@ -338,7 +338,7 @@ function blueworx_get_feature_definitions() {
 		),
 		'crawler_rules'         => array(
 			'label'       => __( 'Keep crawlers off cart, checkout and filtered shop pages', 'blueworx-labs-wordpress' ),
-			'description' => __( 'Adds rules to robots.txt that ask search engines and other crawlers to skip the cart, checkout, account and filtered or sorted shop pages. Works with the search engine rules above, and has no effect if a real robots.txt file sits on the server.', 'blueworx-labs-wordpress' ),
+			'description' => __( 'Adds rules to robots.txt that ask search engines and other crawlers to skip filtered or sorted shop pages and the WooCommerce cart, checkout and account pages. The SureCart checkout and account pages are left open on purpose: they carry a noindex tag, which Google can only read if it may visit them. Works with the search engine rules above, and has no effect if a real robots.txt file sits on the server.', 'blueworx-labs-wordpress' ),
 			'section'     => 'performance',
 			'detail'      => null,
 			'guide'       => false,
@@ -409,7 +409,7 @@ function blueworx_get_feature_definitions() {
 		),
 		'cache_setup'           => array(
 			'label'       => __( 'Cache setup', 'blueworx-labs-wordpress' ),
-			'description' => __( 'Sets Breeze to the BlueWorx standard the first time an administrator opens the dashboard, so no site needs setting up by hand, and puts the signed-in and checkout rules back if somebody changes them. Pages with a SureForms or LatePoint form, and SureCart checkout and account pages, are never kept by any page cache. The Cache page says whether Object Cache Pro is running.', 'blueworx-labs-wordpress' ),
+			'description' => __( 'Sets Breeze to the BlueWorx standard the first time an administrator opens the dashboard, so no site needs setting up by hand, and puts the signed-in and checkout rules back if somebody changes them. Pages with a LatePoint form, and SureCart checkout and account pages, are never kept by any page cache. A page with a SureForms form is kept for a signed-out visitor for one hour at most, and never for anybody signed in. The Cache page says whether Object Cache Pro is running.', 'blueworx-labs-wordpress' ),
 			'section'     => 'performance',
 			'detail'      => null,
 			'guide'       => false,
