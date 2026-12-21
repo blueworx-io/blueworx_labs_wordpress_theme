@@ -363,7 +363,7 @@ function blueworx_media_sanitize_svg_attributes( $node ) {
 
 		// A style attribute can reach out with url() or, on old engines, run
 		// through expression().
-		if ( 'style' === $name && preg_match( '/url\s*\(|expression\s*\(|javascript\s*:/i', $value ) ) {
+		if ( 'style' === $name && blueworx_media_svg_css_is_unsafe( $value ) ) {
 			$remove[] = $attribute;
 		}
 	}
@@ -388,8 +388,22 @@ function blueworx_media_svg_style_is_unsafe( $node ) {
 		return false;
 	}
 
-	// url(#id) points inside the file (a gradient or clip path) and is kept.
-	return 1 === preg_match( '/@import|url\s*\(\s*(?![\'"]?\s*#)|expression\s*\(|javascript\s*:|behaviou?r\s*:|-moz-binding/i', (string) $node->textContent );
+	return blueworx_media_svg_css_is_unsafe( (string) $node->textContent );
+}
+
+/**
+ * Whether some CSS from an SVG reaches out to another file or runs something.
+ *
+ * A reference such as url(#id) points inside the file (a gradient or clip path)
+ * and is kept, with or without spaces or quotes: url( "#id" ). The whitespace is matched possessively
+ * so the pattern cannot give a space back and then judge the quote to be the
+ * start of an outside address.
+ *
+ * @param string $css CSS from a style element or a style attribute.
+ * @return bool True when it should not be kept.
+ */
+function blueworx_media_svg_css_is_unsafe( $css ) {
+	return 1 === preg_match( '/@import|url\s*+\(\s*+(?![\'"]?\s*+#)|expression\s*\(|javascript\s*:|behaviou?r\s*:|-moz-binding/i', (string) $css );
 }
 
 // phpcs:enable WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase

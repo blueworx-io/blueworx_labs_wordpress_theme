@@ -48,18 +48,21 @@ upstream), the copied design-system files in `.claude/skills/`, or other plugins
    stored. It only applies when SVG upload is switched on for a role, and the
    upload then runs in the visitor's browser when someone opens the file
    directly. It now judges every element and attribute by its real name, and it
-   removes a style element that imports another file. A style element with plain
+   removes a style element that imports another file. A gradient written
+   `url( "#id" )`, with spaces or quotes, is kept. A style element with plain
    colours (what Illustrator, Figma and Inkscape write) is kept. The cleaner had
-   no test at all; `tests/php/svg-sanitiser-test.php` now has 17 checks, and 7 of
-   them fail on the old code.
+   no test at all; `tests/php/svg-sanitiser-test.php` now has 24 checks, and the
+   prefix and import ones fail on the old code.
 2. **Limits counted the proxy, not the visitor.** Three limits used the raw
    server address: wrong support-access keys (lock-out), new Claude app
    registrations, and copies of Klaviyo form posts. Behind Cloudflare or a load
    balancer that address is the same for everyone, so one person could lock out
    the whole site's support access or use up everyone's allowance. They now use
-   the visitor's own address when the site knows it (the same careful logic the
-   missing-page limiter already used), and the server address otherwise. New
-   helper: `blueworx_throttle_address()`.
+   the visitor's own address when a proxy the site is sure of vouches for it
+   (Cloudflare, or one the site names), and the server address otherwise. A proxy
+   on the same machine is not believed unless the site names it, because one
+   that passes a visitor's own header through unchanged would let them pick a
+   fresh address each time. New helper: `blueworx_throttle_address()`.
 3. **More than fifty PHP checks never ran on a pull request.** CI ran a hand-kept
    list of 36 in `tests/php-checks.spec.js`; `npm run test:php` ran a different
    list of 81; 89 files exist. Both now read the folder. All 89 pass.

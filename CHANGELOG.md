@@ -8,11 +8,11 @@ Versions 1.x were the BlueWorx Labs | WordPress Enhancements plugin. Their
 history is in the plugin's own repository,
 [blueworx-io/blueworx_labs_wordpress](https://github.com/blueworx-io/blueworx_labs_wordpress/blob/main/CHANGELOG.md).
 
-## [2.54.1] - 2026-12-21
+## [2.58.1] - 2026-12-21
 
 ### Security
-- A full code audit of the theme (written up in `docs/code-audit-2026-12.md`). The one real hole it found is closed: the SVG upload cleaner could be walked past by writing the same dangerous markup under a different namespace prefix (a script element, or a `javascript:` link, spelled with a prefix of the uploader's choosing). The cleaner now judges every element and attribute by its real name, and also removes a style element that pulls in another file. It only matters on a site where SVG uploads are switched on for a role.
-- The limits on wrong support-access keys, Claude app registrations and Klaviyo form copies now count the visitor, not the proxy in front of the site. Behind Cloudflare or a load balancer they counted every visitor as one address, so one person guessing could lock out everyone, support included. The support-access log now records the visitor's address too.
+- A full code audit of the theme (written up in `docs/code-audit-2026-12.md`). The one real hole it found is closed: the SVG upload cleaner could be walked past by writing the same dangerous markup under a different namespace prefix (a script element, or a `javascript:` link, spelled with a prefix of the uploader's choosing). The cleaner now judges every element and attribute by its real name, and also removes a style element that pulls in another file. A gradient written with spaces or quotes, such as `url( "#id" )`, is kept. It only matters on a site where SVG uploads are switched on for a role.
+- The limits on wrong support-access keys, Claude app registrations and Klaviyo form copies now count the visitor, not the proxy in front of the site. Behind Cloudflare or a load balancer they counted every visitor as one address, so one person guessing could lock out everyone, support included. A proxy on the same machine is believed only when the site names it, so a visitor cannot choose their own address through one that passes headers on unchanged. The support-access log now records the visitor's address too.
 
 ### Changed
 - The PHP checks in `tests/php` now all run on every pull request, and `npm run test:php` runs the same set. Before, the pull request ran 36 of the 89 and `test:php` ran a different list, so more than fifty checks only ran for someone who remembered them. Both now read the folder, so a new check is picked up by its file name.
@@ -20,6 +20,36 @@ history is in the plugin's own repository,
 
 ### Added
 - Checks for the SVG cleaner (it had none) and for the visitor-address helper.
+
+## [2.58.0] - 2026-12-21
+
+### Changed
+- Comments are now off for good on every site with "Comments disabled" switched on. New posts and pages start with comments and pings closed, the Discussion settings screen is gone from Settings, and the comment feeds, the public comments list and posting through the API or XML-RPC no longer work. SureDash's community content and the shop's products keep their own comment setting, even for a new one made by an importer (the default now follows the filter WordPress really uses), and a review setting changed in Quick Edit is saved while the shop shows that field (a product keeps its own setting when reviews are off storewide), and the block editor's private notes on a page keep working.
+- The first time an administrator opens the admin, the site's existing comments are saved to a file and then deleted, once per site. The copy is a spreadsheet (CSV) kept on the server outside the website, in a `blueworx-comments-backup` folder beside the site's own folder (in `private_html` on Cloudways), so no web server or CDN can send it by address. A site can name another private folder with `BLUEWORX_COMMENTS_BACKUP_DIR` in wp-config.php. If no private folder can be made, nothing is deleted and comments simply stay hidden. A notice on the dashboard says how many comments were removed and where the copy is, and has a Download button.
+- The copy stays on offer after the notice is dismissed: a "Comments backup" screen under Tools gives administrators a fresh, permission-checked download link, whether or not "Comments disabled" is still on.
+- The clean-up is safe and short. It works a few seconds at a time, at admin visits and from WordPress's scheduled tasks in between, so a site with a great many comments never has one long request. The whole copy is written first, then read back from the disk, a part at a time, and checked to hold every comment and to be as long as it was saved, and only then is anything deleted. If the check fails, nothing is deleted and the notice says so. Each batch is checked and deleted in one step: a comment that was edited after the copy was made, or no longer qualifies, is left alone, and a delete that fails is taken back whole. A comment and its meta go in one database statement (two inside the transaction on SQLite, which never reconnects mid-statement). On a database whose comment tables are not shown to be InnoDB (old MyISAM tables, or a check that cannot say), or if the database connection is replaced part way (even by one with the same number), nothing is deleted. A clean-up begun by an earlier test build of this change is carried on from its copy, and a copy it left in the uploads folder is moved out. The comment cache is cleared only once a delete is final, and a copy that was cut short while the posts were being recounted is not reported as finished. One request does the work at a time, and a request that stalled cannot take the work back once another has it. Only ordinary comments, pings and trackbacks are removed: shop order notes and product reviews, SureDash's own comments and the editor's private notes are never touched. Later updates never delete comments again.
+- Saving or Quick Editing a post does not change its comment setting, so turning "Comments disabled" off brings every post back as it was. Post types left alone (SureDash's community content) keep whatever is chosen on them.
+- The page editing screen has no "Meta Box" panel to hide. The theme adds no box of that name, and WordPress only shows its box area when something registers one. The one box the theme can add, "Link to another site", is only there when the external links tool is switched on, and that tool uses it. A test now checks that a page shows no stray box.
+
+## [2.57.0] - 2026-12-21
+
+### Changed
+- A page with a SureForms form can now be kept by the server's page cache (Cloudways Varnish) for a signed-out visitor. The theme itself sent it WordPress's "no-cache, no-store, private" headers, so Varnish never kept it and every visit waited for the page to be built. It is now sent the same public header as any other page, kept for one hour at most (the form's security token lasts twelve to twenty-four hours, so a kept copy still works). Anybody signed in, a form post, the cart, checkout and account pages, and a page with a LatePoint form or a SureCart checkout or account block are still sent the no-cache headers. Breeze, which keeps pages for a day, is still told not to store a SureForms page. A form with a schedule or an entry limit is never kept, since it can open, close or fill up while a copy is held. A no-cache header sent by anything else, SureForms included, is never replaced, a SureForms older than 2.14.3 (which does not mark a page with a visitor's IP address or cookie as private) is never kept, and Breeze is told to leave the page out whether or not Varnish may keep it, even on a site whose own code has switched the usual "do not cache" sign off. A page that already carries an Expires header is never given the public header either. This needs the guest page cache and the automatic cache refresh to be on, as for every other page.
+
+## [2.56.0] - 2026-12-21
+
+### Added
+- Private and thank-you pages are kept out of Google on every site, with nothing to set up page by page. SureCart's checkout, cart, customer account and order confirmation pages, the saved items page (from SureCart's setting, or a page called "saved-items" when that setting names no page), and any page below the account page, however deep, now carry a "noindex" tag and are left out of the sitemap. They are found from SureCart's own page settings, so a page the site moves to a new address is still covered.
+- A "Google" panel in the editor's sidebar for any page or post: "Show in Google", "Hide from Google" or "Thank-you page (hidden from Google)". A hidden page stays open to visitors. On a store page the panel says it is always hidden.
+- It works with SureRank: the tag goes through SureRank's own robots tag, so there is still only one, a page SureRank already marks noindex stays as it is, and the pages are removed from SureRank's sitemap. SureRank is asked to rebuild its sitemap when the store's pages change. A site without SureRank gets the same tag and sitemap treatment from WordPress itself. The page set as the posts page under Settings > Reading is covered too. The manual noindex settings made in SureRank for the thank-you, order confirmation and welcome pages on Padlx can now be cleared.
+
+### Changed
+- The robots.txt rules no longer keep crawlers off the SureCart checkout and account pages. A page blocked in robots.txt can never be read by Google, so its noindex tag would never be seen and a page already in search results would stay there. A WooCommerce page that is also a SureCart page is opened up the same way, even when it sits below another page that stays blocked or is in another language, while its filtered addresses stay blocked. The other WooCommerce cart, checkout and account rules and the rules for filtered shop addresses are unchanged.
+
+## [2.55.0] - 2026-12-21
+
+### Changed
+- The Page tab in the page editor is tidier for clients. They keep the title, featured image, excerpt and publish settings (status and date); the template, discussion, author, slug and page order (including the Order action in the page menu) are hidden. A Client Admin gets the same tidy tab as a client; only BlueWorx staff and Administrators see everything.
 
 ## [2.54.0] - 2026-12-21
 

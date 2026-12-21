@@ -53,6 +53,20 @@ check( 'plain colours in a style element stay', false !== strpos( $clean, '.a{fi
 $clean = blueworx_media_sanitize_svg_markup( "<svg $svg><style>.a{fill:url(#g)}</style></svg>" );
 check( 'a gradient inside the file stays', false !== strpos( $clean, 'url(#g)' ), true );
 
+foreach ( array( 'url( "#g" )', "url( '#g' )", 'url(  #g )', 'url("#g")' ) as $reference ) {
+	$clean = blueworx_media_sanitize_svg_markup( "<svg $svg><style>.a{fill:$reference}</style></svg>" );
+	check( "a gradient written $reference stays", false !== strpos( $clean, '#g' ), true );
+}
+
+$clean = blueworx_media_sanitize_svg_markup( "<svg $svg><rect style=\"fill:url( '#g' )\"/></svg>" );
+check( 'a gradient inside a style attribute stays', false !== strpos( $clean, '#g' ), true );
+
+$clean = blueworx_media_sanitize_svg_markup( "<svg $svg><rect style=\"fill:url(http://evil.example/a.svg#g)\"/></svg>" );
+check( 'an outside address in a style attribute goes', false === strpos( $clean, 'evil.example' ), true );
+
+$clean = blueworx_media_sanitize_svg_markup( "<svg $svg><style>.a{fill:url( 'http://evil.example/a.svg#g' )}</style></svg>" );
+check( 'a quoted outside address ending in #g goes', false === strpos( $clean, 'evil.example' ), true );
+
 $clean = blueworx_media_sanitize_svg_markup( "<svg $svg><style>@import url(http://evil.example/x.css);</style></svg>" );
 check( 'an import from another site goes', false === strpos( $clean, 'evil.example' ), true );
 

@@ -78,22 +78,59 @@ function blueworx_theme_active_here() {
 }
 
 /**
+ * Whether a request came straight from this machine, so from a proxy set up on it.
+ *
+ * @param string $ip Address the server saw.
+ * @return bool
+ */
+function blueworx_address_is_this_machine( $ip ) {
+	$ip = (string) $ip;
+
+	return 0 === strpos( $ip, '127.' ) || '::1' === $ip || '::ffff:127.0.0.1' === $ip;
+}
+
+/**
  * The address to count a sign-in or sign-up attempt against.
  *
- * The visitor's own address when the site can tell it (see blueworx_visitor_ip(),
- * which believes a forwarding header only from a proxy the site trusts), and
- * otherwise the address the server saw. Raw REMOTE_ADDR on its own is the proxy
- * on a site behind Cloudflare or a load balancer, so one person guessing would
- * use up every visitor's allowance.
+ * The visitor's own address when a proxy the site is sure of vouches for it
+ * (see blueworx_visitor_ip()), and otherwise the address the server saw. Raw
+ * REMOTE_ADDR on its own is the proxy on a site behind Cloudflare or a load
+ * balancer, so one person guessing would use up every visitor's allowance.
+ *
+ * A proxy on the same machine is NOT believed here unless the site's own code
+ * names it with the blueworx_trusted_proxies filter. The missing-page limiter
+ * believes it by default, but it only slows a crawler; these limits guard keys
+ * and sign-ups, and a local proxy that hands a visitor's own X-Forwarded-For
+ * through unchanged would let them pick a fresh address for every attempt.
  *
  * @return string Address, or an empty string when there is none.
  */
 function blueworx_throttle_address() {
-	$ip = function_exists( 'blueworx_visitor_ip' ) ? (string) blueworx_visitor_ip() : '';
+	$seen = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '';
 
-	if ( '' !== $ip ) {
-		return $ip;
+	if ( '' === $seen || ! function_exists( 'blueworx_visitor_ip' ) ) {
+		return $seen;
 	}
 
-	return isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '';
+	if ( blueworx_address_is_this_machine( $seen ) ) {
+		$named = false;
+		$extra = apply_filters( 'blueworx_trusted_proxies', array() );
+
+		if ( is_array( $extra ) && function_exists( 'blueworx_ip_in_range' ) ) {
+			foreach ( $extra as $range ) {
+				if ( blueworx_ip_in_range( $seen, (string) $range ) ) {
+					$named = true;
+					break;
+				}
+			}
+		}
+
+		if ( ! $named ) {
+			return $seen;
+		}
+	}
+
+	$ip = (string) blueworx_visitor_ip();
+
+	return '' !== $ip ? $ip : $seen;
 }
