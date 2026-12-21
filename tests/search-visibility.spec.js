@@ -10,6 +10,7 @@ import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { isHarness } from './test-target.js';
 import { test, expect, isPlaceholder, ADMIN_USER, ADMIN_PASS, login, cacheBust, restoreAll } from './helpers.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -76,6 +77,7 @@ test.describe('Hide private pages from Google', () => {
     isPlaceholder || !ADMIN_USER || !ADMIN_PASS,
     'No real staging/preview URL and/or WP_ADMIN_USER / WP_ADMIN_PASS configured yet.'
   );
+  test.skip(!isHarness, 'Needs the fixture on the same machine as the site.');
   test.describe.configure({ mode: 'serial' });
 
   let pages;

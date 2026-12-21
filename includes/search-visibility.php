@@ -81,7 +81,17 @@ function blueworx_search_system_page_labels() {
 		'cart'               => __( 'the cart page', 'blueworx-labs-wordpress' ),
 		'dashboard'          => __( 'the customer account page', 'blueworx-labs-wordpress' ),
 		'order-confirmation' => __( 'the order confirmation page', 'blueworx-labs-wordpress' ),
+		'saved_items'        => __( 'the saved items page', 'blueworx-labs-wordpress' ),
 	);
+}
+
+/**
+ * The customer account page SureCart is set up with, or 0. Only what sits below it is hidden with it.
+ *
+ * @return int
+ */
+function blueworx_search_account_page_id() {
+	return max( 0, (int) get_option( 'surecart_dashboard_page_id', 0 ) );
 }
 
 /**
@@ -93,7 +103,8 @@ function blueworx_search_system_slugs() {
 	/**
 	 * Page slugs that are always hidden from Google.
 	 *
-	 * @param string[] $slugs Top-level page slugs. The saved items page by default.
+	 * @param string[] $slugs Top-level page slugs. The saved items page by default, for a site
+	 *                        where SureCart's own setting for it is not set.
 	 */
 	return array_values( array_filter( array_map( 'sanitize_title', (array) apply_filters( 'blueworx_search_system_slugs', array( 'saved-items' ) ) ) ) );
 }
@@ -117,7 +128,7 @@ function blueworx_search_system_pages() {
 	foreach ( blueworx_search_system_slugs() as $slug ) {
 		$page = get_page_by_path( $slug );
 
-		if ( $page && isset( $page->ID ) ) {
+		if ( $page && isset( $page->ID ) && ! isset( $pages[ (int) $page->ID ] ) ) {
 			$pages[ (int) $page->ID ] = __( 'the saved items page', 'blueworx-labs-wordpress' );
 		}
 	}
@@ -129,12 +140,13 @@ function blueworx_search_system_pages() {
  * Pages that sit below the given ones, however deep, so the account's own sub-pages go with it.
  *
  * @param int[] $parents Page IDs.
- * @return int[] The children found. Never more than five levels down.
+ * @return int[] The children found, however many levels down.
  */
 function blueworx_search_descendants( $parents ) {
 	$found = array();
 
-	for ( $level = 0; $level < 5 && $parents; $level++ ) {
+	// Until no new page turns up. The count only stops a loop of pages that point at each other.
+	for ( $round = 0; $round < 100 && $parents; $round++ ) {
 		$children = get_posts(
 			array(
 				'post_type'        => 'page',
@@ -159,8 +171,9 @@ function blueworx_search_descendants( $parents ) {
  * @return int[]
  */
 function blueworx_search_hidden_ids() {
-	$system = array_keys( blueworx_search_system_pages() );
-	$ids    = array_merge( $system, blueworx_search_descendants( $system ) );
+	$system  = array_keys( blueworx_search_system_pages() );
+	$account = blueworx_search_account_page_id();
+	$ids     = array_merge( $system, $account > 0 ? blueworx_search_descendants( array( $account ) ) : array() );
 
 	$marked = get_posts(
 		array(
@@ -198,11 +211,12 @@ function blueworx_search_automatic_reason( $post_id ) {
 		return sprintf( __( 'This is %s, so it is always hidden from Google.', 'blueworx-labs-wordpress' ), $system[ $post_id ] );
 	}
 
-	foreach ( (array) get_post_ancestors( $post_id ) as $ancestor ) {
-		if ( isset( $system[ (int) $ancestor ] ) ) {
-			/* translators: %s: which page it sits below, such as "the customer account page". */
-			return sprintf( __( 'This page is part of %s, so it is always hidden from Google.', 'blueworx-labs-wordpress' ), $system[ (int) $ancestor ] );
-		}
+	// Only the account page takes its sub-pages with it: /checkout/help/ is an ordinary page.
+	$account = blueworx_search_account_page_id();
+
+	if ( $account > 0 && isset( $system[ $account ] ) && in_array( $account, array_map( 'intval', (array) get_post_ancestors( $post_id ) ), true ) ) {
+		/* translators: %s: which page it sits below, such as "the customer account page". */
+		return sprintf( __( 'This page is part of %s, so it is always hidden from Google.', 'blueworx-labs-wordpress' ), $system[ $account ] );
 	}
 
 	return '';
@@ -246,11 +260,17 @@ function blueworx_search_hidden_reason( $post_id ) {
  * @return bool
  */
 function blueworx_search_current_is_hidden() {
-	if ( ! is_singular() ) {
-		return false;
+	if ( is_singular() ) {
+		return '' !== blueworx_search_hidden_reason( (int) get_queried_object_id() );
 	}
 
-	return '' !== blueworx_search_hidden_reason( (int) get_queried_object_id() );
+	// The page chosen under Settings > Reading as the posts page is not a single page to
+	// WordPress, but it is still the page somebody marked.
+	if ( is_home() && ! is_front_page() ) {
+		return '' !== blueworx_search_hidden_reason( (int) get_option( 'page_for_posts', 0 ) );
+	}
+
+	return false;
 }
 
 /**
@@ -327,7 +347,10 @@ add_filter( 'wp_sitemaps_posts_query_args', 'blueworx_search_core_sitemap', 20 )
  * SureRank keeps the sitemap it built until a page is saved. The pages a site
  * marks are covered by that save. The store's own pages are set elsewhere, and
  * a site that already had a sitemap when this arrived has one that still lists
- * them, so a change in them asks SureRank to rebuild it, once.
+ * them, so a change in them asks SureRank to rebuild it, once. SureRank builds
+ * on request by default, and from a scheduled job when a site has chosen that:
+ * each is asked in its own way. A change that SureRank could not be told about
+ * is not recorded, so the next try is made.
  *
  * @return void
  */
@@ -340,25 +363,54 @@ function blueworx_search_refresh_sitemap() {
 	}
 
 	// Without SureRank there is nothing to tell, and WordPress builds its own on request.
-	if ( class_exists( '\SureRank\Inc\Sitemap\Invalidator' ) && method_exists( '\SureRank\Inc\Sitemap\Invalidator', 'get_instance' ) ) {
-		$pages = get_posts(
-			array(
-				'post_type'   => 'page',
-				'post_status' => 'publish',
-				'fields'      => 'ids',
-				'numberposts' => 1,
-			)
-		);
-		$page  = $ids ? (int) reset( $ids ) : ( $pages ? (int) reset( $pages ) : 0 );
+	if ( class_exists( 'SureRank\Inc\Sitemap\Invalidator' ) ) {
+		$background = class_exists( 'SureRank\Inc\Sitemap\Generation_Mode' ) && method_exists( 'SureRank\Inc\Sitemap\Generation_Mode', 'is_background_generation' ) && \SureRank\Inc\Sitemap\Generation_Mode::is_background_generation();
 
-		if ( $page > 0 && method_exists( '\SureRank\Inc\Sitemap\Invalidator', 'queue_post' ) ) {
-			\SureRank\Inc\Sitemap\Invalidator::get_instance()->queue_post( $page );
+		if ( $background ) {
+			// SureRank's own scheduled rebuild, as it asks for one when its sitemap settings change.
+			if ( ! defined( 'SureRank\Inc\Functions\Cron::SITEMAP_CRON_EVENT' ) ) {
+				return;
+			}
+
+			$event = constant( 'SureRank\Inc\Functions\Cron::SITEMAP_CRON_EVENT' );
+
+			if ( ! wp_next_scheduled( $event, array( 'yes' ) ) && ! wp_schedule_single_event( time() + 10, $event, array( 'yes' ) ) ) {
+				return;
+			}
+		} else {
+			$pages = get_posts(
+				array(
+					'post_type'   => 'page',
+					'post_status' => 'publish',
+					'fields'      => 'ids',
+					'numberposts' => 1,
+				)
+			);
+			$page  = $ids ? (int) reset( $ids ) : ( $pages ? (int) reset( $pages ) : 0 );
+
+			if ( $page > 0 && method_exists( 'SureRank\Inc\Sitemap\Invalidator', 'get_instance' ) && method_exists( 'SureRank\Inc\Sitemap\Invalidator', 'queue_post' ) ) {
+				\SureRank\Inc\Sitemap\Invalidator::get_instance()->queue_post( $page );
+			}
 		}
 	}
 
 	update_option( 'blueworx_search_hidden_signature', $signature );
 }
 add_action( 'admin_init', 'blueworx_search_refresh_sitemap' );
+
+/**
+ * Runs the refresh the moment one of SureCart's page settings is set or changed, by any route.
+ *
+ * @return void
+ */
+function blueworx_search_watch_store_pages() {
+	foreach ( array_keys( blueworx_search_system_page_labels() ) as $key ) {
+		add_action( 'add_option_surecart_' . $key . '_page_id', 'blueworx_search_refresh_sitemap' );
+		add_action( 'update_option_surecart_' . $key . '_page_id', 'blueworx_search_refresh_sitemap' );
+		add_action( 'delete_option_surecart_' . $key . '_page_id', 'blueworx_search_refresh_sitemap' );
+	}
+}
+add_action( 'init', 'blueworx_search_watch_store_pages' );
 
 /**
  * Lets the editor read and write the choice, for anyone who can edit the page.

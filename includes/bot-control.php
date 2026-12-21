@@ -1160,14 +1160,14 @@ function blueworx_crawler_rules() {
 		}
 	}
 
-	// The store's own checkout and account pages, wherever they have been put.
+	// The store's own checkout and account pages are not listed here. They carry a
+	// "noindex" tag (see search-visibility.php), and a crawler shut out of a page by
+	// robots.txt never reads that tag, so a page already in search results would stay
+	// there. They still mean the site has a shop, so the filter rules below apply.
 	if ( function_exists( 'blueworx_store_page_url' ) ) {
 		foreach ( array( 'checkout', 'dashboard' ) as $key ) {
-			$url = blueworx_store_page_url( $key );
-
-			if ( '' !== $url ) {
+			if ( '' !== blueworx_store_page_url( $key ) ) {
 				$has_store = true;
-				$out       = array_merge( $out, blueworx_crawler_rules_for_url( $url, $base ) );
 			}
 		}
 	}

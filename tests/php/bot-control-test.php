@@ -620,7 +620,8 @@ check( 'with no store, nothing is kept off for being called cart or checkout', b
 // A store of its own: only the pages it has configured are kept off.
 $GLOBALS['store_urls'] = array( 'checkout' => 'https://example.test/pay-here/' );
 $only_own              = blueworx_crawler_rules();
-check( 'a store without WooCommerce keeps off its own checkout', in_array( 'Disallow: /pay-here/', $only_own, true ), true );
+check( 'a store without WooCommerce leaves its own checkout open, so Google can read its noindex tag', in_array( 'Disallow: /pay-here/', $only_own, true ), false );
+check( 'but its filtered shop addresses are still kept off', in_array( 'Disallow: /*?*orderby=', $only_own, true ), true );
 check( 'but not a /cart or /checkout it never made', array_intersect( array( 'Disallow: /cart/', 'Disallow: /checkout/', 'Disallow: /my-account/' ), $only_own ), array() );
 $GLOBALS['store_urls'] = array();
 
@@ -741,15 +742,30 @@ $GLOBALS['store_urls'] = array(
 	'dashboard' => 'https://example.test/?page_id=7',
 );
 $rules                 = blueworx_crawler_rules();
-check( "the store's own checkout address is kept off", in_array( 'Disallow: /pay-here/', $rules, true ), true );
+check( "the store's own checkout and account are never shut out of robots.txt", array_filter( $rules, static fn( $rule ) => false !== strpos( $rule, 'pay-here' ) || false !== strpos( $rule, 'page_id=7' ) ), array() );
+$GLOBALS['store_urls'] = array();
+
+// How an address becomes a rule, shown with the WooCommerce pages.
+$GLOBALS['wc_pages']   = array(
+	'checkout'  => 31,
+	'myaccount' => 32,
+);
+$GLOBALS['permalinks'] = array(
+	31 => 'https://example.test/pay-here/',
+	32 => 'https://example.test/?page_id=7',
+);
+$rules                 = blueworx_crawler_rules();
+check( "the shop's own checkout address is kept off", in_array( 'Disallow: /pay-here/', $rules, true ), true );
 check( 'with or without the closing slash', in_array( 'Disallow: /pay-here$', $rules, true ), true );
 check( 'without catching a page that starts the same way', in_array( 'Disallow: /pay-here', $rules, true ), false );
 check( 'a plain-permalink page is kept off by its exact address', in_array( 'Disallow: /?page_id=7$', $rules, true ), true );
 check( 'and with more arguments after it', in_array( 'Disallow: /?page_id=7&', $rules, true ), true );
 check( 'never the whole site', in_array( 'Disallow: /', $rules, true ), false );
-$GLOBALS['store_urls'] = array( 'checkout' => 'https://example.test/?foo=bar' );
+$GLOBALS['wc_pages']   = array( 'checkout' => 31 );
+$GLOBALS['permalinks'] = array( 31 => 'https://example.test/?foo=bar' );
 check( 'an unknown query adds nothing', in_array( 'Disallow: /?foo=bar$', blueworx_crawler_rules(), true ), false );
-$GLOBALS['store_urls'] = array();
+$GLOBALS['wc_pages']   = array();
+$GLOBALS['permalinks'] = array();
 
 // A store that keeps its pages elsewhere: the usual addresses are ordinary pages.
 $GLOBALS['wc_pages']   = array(

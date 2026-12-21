@@ -50,6 +50,14 @@ function is_singular() {
 	return $GLOBALS['singular'] > 0;
 }
 
+function is_home() {
+	return ! empty( $GLOBALS['home'] );
+}
+
+function is_front_page() {
+	return ! empty( $GLOBALS['front'] );
+}
+
 function get_queried_object_id() {
 	return $GLOBALS['singular'];
 }
@@ -102,10 +110,17 @@ $GLOBALS['options']['surecart_checkout_page_id']           = 11;
 $GLOBALS['options']['surecart_cart_page_id']               = 12;
 $GLOBALS['options']['surecart_dashboard_page_id']          = 13;
 $GLOBALS['options']['surecart_order-confirmation_page_id'] = 14;
+$GLOBALS['options']['surecart_saved_items_page_id']        = 16;
 $GLOBALS['paths']['saved-items']                           = 15;
 $GLOBALS['parents']                                        = array(
 	21 => array( 13 ),
 	22 => array( 21, 13 ),
+	23 => array( 22, 21, 13 ),
+	24 => array( 23, 22, 21, 13 ),
+	25 => array( 24, 23, 22, 21, 13 ),
+	26 => array( 25, 24, 23, 22, 21, 13 ),
+	27 => array( 26, 25, 24, 23, 22, 21, 13 ),
+	40 => array( 11 ),
 	30 => array(),
 );
 
@@ -120,13 +135,13 @@ check( 'attachments cannot be marked', blueworx_search_visibility_post_types(), 
 // --- Which pages are hidden by themselves ----------------------------------------------
 
 $system = blueworx_search_system_pages();
-check( 'the store pages and saved items are found', array_keys( $system ), array( 11, 12, 13, 14, 15 ) );
-check( 'a page below the account page is hidden too', blueworx_search_descendants( array( 13 ) ), array( 21, 22 ) );
+check( 'the store pages and saved items are found, the saved items by the SureCart setting and by its address', array_keys( $system ), array( 11, 12, 13, 14, 16, 15 ) );
+check( 'a page below the account page is hidden too, however deep', blueworx_search_descendants( array( 13 ) ), array( 21, 22, 23, 24, 25, 26, 27 ) );
 
 $GLOBALS['marked'] = array( 30, 31 );
 $hidden            = blueworx_search_hidden_ids();
 sort( $hidden );
-check( 'the sitemap list holds the store pages, their children and the marked pages', $hidden, array( 11, 12, 13, 14, 15, 21, 22, 30, 31 ) );
+check( 'the sitemap list holds the store pages, the sub-pages of the account and the marked pages, and not a page below the checkout', $hidden, array( 11, 12, 13, 14, 15, 16, 21, 22, 23, 24, 25, 26, 27, 30, 31 ) );
 
 $GLOBALS['options'] = array();
 $GLOBALS['paths']   = array();
@@ -144,6 +159,14 @@ check( 'the checkout is hidden', blueworx_search_current_is_hidden(), true );
 check( 'with a reason a person can read', blueworx_search_hidden_reason( 11 ), 'This is the checkout page, so it is always hidden from Google.' );
 $GLOBALS['singular'] = 22;
 check( 'a page deep below the account page is hidden', blueworx_search_current_is_hidden(), true );
+$GLOBALS['singular'] = 27;
+check( 'and so is one more than five levels down', blueworx_search_current_is_hidden(), true );
+$GLOBALS['singular'] = 40;
+check( 'a page below the checkout is an ordinary page', blueworx_search_current_is_hidden(), false );
+$GLOBALS['meta'][40] = 'hide';
+check( 'and can be hidden by its own choice', blueworx_search_current_is_hidden(), true );
+$GLOBALS['meta'][40] = '';
+$GLOBALS['singular'] = 22;
 check( 'and says why', blueworx_search_hidden_reason( 22 ), 'This page is part of the customer account page, so it is always hidden from Google.' );
 $GLOBALS['singular'] = 14;
 check( 'the order confirmation is hidden', blueworx_search_current_is_hidden(), true );
@@ -161,6 +184,19 @@ $GLOBALS['meta'][30] = '';
 
 $GLOBALS['singular'] = 0;
 check( 'a page that is not one post is not hidden', blueworx_search_current_is_hidden(), false );
+
+// The page chosen under Settings > Reading as the posts page.
+$GLOBALS['home']                      = true;
+$GLOBALS['options']['page_for_posts'] = 50;
+check( 'a posts page nobody marked is shown', blueworx_search_current_is_hidden(), false );
+$GLOBALS['meta'][50] = 'hide';
+check( 'a posts page marked Hide from Google is hidden', blueworx_search_current_is_hidden(), true );
+$GLOBALS['front'] = true;
+check( 'a front page that lists the posts is not that page', blueworx_search_current_is_hidden(), false );
+$GLOBALS['home']  = false;
+$GLOBALS['front'] = false;
+$GLOBALS['meta']  = array();
+unset( $GLOBALS['options']['page_for_posts'] );
 
 // --- WordPress's own robots tag --------------------------------------------------------
 
@@ -188,12 +224,12 @@ check( 'a shown page keeps SureRank\'s tag', blueworx_search_surerank_robots( ar
 $GLOBALS['marked'] = array( 30 );
 $excluded          = blueworx_search_surerank_sitemap( array( 99 ) );
 sort( $excluded );
-check( 'SureRank\'s sitemap keeps what was excluded and adds the hidden pages', $excluded, array( 11, 13, 14, 21, 22, 30, 99 ) );
+check( 'SureRank\'s sitemap keeps what was excluded and adds the hidden pages', $excluded, array( 11, 13, 14, 21, 22, 23, 24, 25, 26, 27, 30, 99 ) );
 check( 'a comma list from another plugin is understood', in_array( 7, blueworx_search_surerank_sitemap( '7,8' ), true ), true );
 
 $args = blueworx_search_core_sitemap( array( 'post__not_in' => array( 5 ) ) );
 sort( $args['post__not_in'] );
-check( 'WordPress\'s sitemap leaves the same pages out', $args['post__not_in'], array( 5, 11, 13, 14, 21, 22, 30 ) );
+check( 'WordPress\'s sitemap leaves the same pages out', $args['post__not_in'], array( 5, 11, 13, 14, 21, 22, 23, 24, 25, 26, 27, 30 ) );
 check( 'and works when nothing was excluded', in_array( 11, blueworx_search_core_sitemap( array() )['post__not_in'], true ), true );
 
 // --- Wiring ----------------------------------------------------------------------------
