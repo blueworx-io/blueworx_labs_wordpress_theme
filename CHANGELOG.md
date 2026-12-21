@@ -8,7 +8,7 @@ Versions 1.x were the BlueWorx Labs | WordPress Enhancements plugin. Their
 history is in the plugin's own repository,
 [blueworx-io/blueworx_labs_wordpress](https://github.com/blueworx-io/blueworx_labs_wordpress/blob/main/CHANGELOG.md).
 
-## [2.52.0] - 2026-12-21
+## [2.56.0] - 2026-12-21
 
 ### Added
 - Private and thank-you pages are kept out of Google on every site, with nothing to set up page by page. SureCart's checkout, cart, customer account and order confirmation pages, the saved items page (from SureCart's setting, or a page called "saved-items" when that setting names no page), and any page below the account page, however deep, now carry a "noindex" tag and are left out of the sitemap. They are found from SureCart's own page settings, so a page the site moves to a new address is still covered.
@@ -17,6 +17,21 @@ history is in the plugin's own repository,
 
 ### Changed
 - The robots.txt rules no longer keep crawlers off the SureCart checkout and account pages. A page blocked in robots.txt can never be read by Google, so its noindex tag would never be seen and a page already in search results would stay there. A WooCommerce page that is also a SureCart page is opened up the same way, even when it sits below another page that stays blocked or is in another language, while its filtered addresses stay blocked. The other WooCommerce cart, checkout and account rules and the rules for filtered shop addresses are unchanged.
+
+## [2.55.0] - 2026-12-21
+
+### Changed
+- The Page tab in the page editor is tidier for clients. They keep the title, featured image, excerpt and publish settings (status and date); the template, discussion, author, slug and page order (including the Order action in the page menu) are hidden. A Client Admin gets the same tidy tab as a client; only BlueWorx staff and Administrators see everything.
+
+## [2.54.0] - 2026-12-21
+
+### Changed
+- Client logins no longer get the code editor or the Custom HTML block in the page and post editor, on every page and post, blog posts included. A Custom HTML block already on a page stays and shows as it looks (with a plain note where it holds blocks the site draws itself); clients cannot add, copy or change one, but can still move or delete it. Administrators keep both. A Client Admin is covered too, because the rule goes by BlueWorx staff rather than by "can manage options".
+
+## [2.53.0] - 2026-12-19
+
+### Added
+- A "Lock all pages" screen under Pages, for administrators. Pages made before the page lock was switched on are not locked; this lists each one first as "Will lock" or "Can't lock yet" (a page not built from blocks, with classic text between its blocks, or with nothing on it yet, which needs building in blocks first), changes nothing until you press the button, and then locks only the "Will lock" pages, saying if any would not lock. It keeps how each page was, and an "Undo these locks" button puts them back, leaving alone any page whose lock you have changed by hand since. It only runs when you press it, never on its own when the theme updates.
 
 ## [2.51.0] - 2026-12-17
 
