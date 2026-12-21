@@ -338,7 +338,7 @@ function blueworx_get_feature_definitions() {
 		),
 		'crawler_rules'         => array(
 			'label'       => __( 'Keep crawlers off cart, checkout and filtered shop pages', 'blueworx-labs-wordpress' ),
-			'description' => __( 'Adds rules to robots.txt that ask search engines and other crawlers to skip the cart, checkout, account and filtered or sorted shop pages. Works with the search engine rules above, and has no effect if a real robots.txt file sits on the server.', 'blueworx-labs-wordpress' ),
+			'description' => __( 'Adds rules to robots.txt that ask search engines and other crawlers to skip filtered or sorted shop pages and the WooCommerce cart, checkout and account pages. The SureCart checkout and account pages are left open on purpose: they carry a noindex tag, which Google can only read if it may visit them. Works with the search engine rules above, and has no effect if a real robots.txt file sits on the server.', 'blueworx-labs-wordpress' ),
 			'section'     => 'performance',
 			'detail'      => null,
 			'guide'       => false,
