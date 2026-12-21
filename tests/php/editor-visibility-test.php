@@ -17,7 +17,7 @@ define( 'BLUEWORX_LABS_URL', 'https://example.test/theme/' );
 
 $GLOBALS['staff']    = false;
 $GLOBALS['wp']       = '7.2';
-$GLOBALS['screen']   = (object) array( 'base' => 'post' );
+$GLOBALS['screen']   = (object) array( 'base' => 'post', 'post_type' => 'page' );
 $GLOBALS['scripts']  = array();
 $GLOBALS['localize'] = array();
 $GLOBALS['actions']  = array();
@@ -86,7 +86,20 @@ $GLOBALS['screen']  = (object) array( 'base' => 'site-editor' );
 $GLOBALS['scripts'] = array();
 blueworx_editor_visibility_enqueue();
 check( 'the Site Editor gets nothing', $GLOBALS['scripts'], array() );
-$GLOBALS['screen'] = null;
+foreach ( array( 'post', 'page' ) as $type ) {
+	$GLOBALS['screen']  = (object) array( 'base' => 'post', 'post_type' => $type );
+	$GLOBALS['scripts'] = array();
+	blueworx_editor_visibility_enqueue();
+	check( "a $type gets the script", isset( $GLOBALS['scripts']['blueworx-editor-visibility'] ), true );
+}
+foreach ( array( 'wp_block', 'product', '' ) as $type ) {
+	$GLOBALS['screen']  = (object) array( 'base' => 'post', 'post_type' => $type );
+	$GLOBALS['scripts'] = array();
+	blueworx_editor_visibility_enqueue();
+	check( "'$type' (a synced pattern or another post type) gets nothing", $GLOBALS['scripts'], array() );
+}
+$GLOBALS['screen']  = null;
+$GLOBALS['scripts'] = array();
 blueworx_editor_visibility_enqueue();
 check( 'no screen, no script', $GLOBALS['scripts'], array() );
 

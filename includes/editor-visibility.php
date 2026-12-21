@@ -63,6 +63,13 @@ function blueworx_editor_visibility_enqueue() {
 		return;
 	}
 
+	// Pages and posts only, as for the code view and Custom HTML. Synced patterns and other post types are left as they are.
+	$types = (array) apply_filters( 'blueworx_editor_clients_post_types', array( 'page', 'post' ) );
+
+	if ( empty( $screen->post_type ) || ! in_array( $screen->post_type, $types, true ) ) {
+		return;
+	}
+
 	wp_enqueue_script(
 		'blueworx-editor-visibility',
 		BLUEWORX_LABS_URL . 'assets/js/editor-visibility.js',
