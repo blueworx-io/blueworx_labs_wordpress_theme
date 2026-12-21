@@ -158,7 +158,7 @@ function blueworx_design_uploaded_fonts_list() {
 		// PHP turns a key such as "3270" into a whole number; it is a name all the same.
 		$slug = (string) $slug;
 
-		if ( '' === $slug || $slug !== blueworx_design_font_slug( $slug ) || ! is_array( $entry ) ) {
+		if ( '' === $slug || blueworx_design_font_slug( $slug ) !== $slug || ! is_array( $entry ) ) {
 			continue;
 		}
 
@@ -252,8 +252,12 @@ function blueworx_design_uploaded_fonts() {
 		);
 
 		foreach ( $entry['files'] as $file ) {
-			$key                             = $file['italic'] ? 'italic_files' : 'files';
-			$font[ $key ][ $file['weight'] ] = $dir['url'] . '/' . $file['file'];
+			$key = $file['italic'] ? 'italic_files' : 'files';
+			$url = $dir['url'] . '/' . $file['file'];
+
+			// A secure page cannot load a font over http, and a site can still
+			// have an http uploads address behind an https front.
+			$font[ $key ][ $file['weight'] ] = is_ssl() ? set_url_scheme( $url, 'https' ) : $url;
 		}
 
 		if ( ! $font['files'] ) {
@@ -318,6 +322,18 @@ function blueworx_design_font_structure_ok( $path, $ext ) {
 
 		if ( $h['length'] !== $size || $h['tables'] < 1 || $h['tables'] > 100 ) {
 			return false;
+		}
+
+		// A woff2's compressed font data and its optional notes must sit inside the
+		// file. Its data is compressed with Brotli, which cannot be unpacked here,
+		// so a file damaged in the middle that keeps its length is caught by the
+		// browser and not by this check.
+		if ( 'woff2' === $ext ) {
+			$w = unpack( 'Nsfnt/Ncompressed/nmajor/nminor/NmetaOffset/NmetaLength/NmetaOrig/NprivOffset/NprivLength', substr( $head, 16, 32 ) );
+
+			if ( $w['compressed'] < 1 || 48 + $w['compressed'] > $size || ( $w['metaLength'] && $w['metaOffset'] + $w['metaLength'] > $size ) || ( $w['privLength'] && $w['privOffset'] + $w['privLength'] > $size ) ) {
+				return false;
+			}
 		}
 
 		// A woff also lists where each table sits; a woff2 packs its list too tightly to read here.
@@ -434,7 +450,7 @@ function blueworx_design_font_add( $family, $weight, $italic, $tmp, $name ) {
 	// WordPress's upload policy: on a network, the site's storage allowance and
 	// largest file, and whatever else a plugin enforces on uploads.
 	$checked = apply_filters(
-		'wp_handle_upload_prefilter',
+		'wp_handle_upload_prefilter', // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WordPress's own upload hook, run so its rules apply.
 		array(
 			'name'     => (string) $name,
 			'type'     => 'application/octet-stream',
@@ -457,6 +473,13 @@ function blueworx_design_font_add( $family, $weight, $italic, $tmp, $name ) {
 	$list     = blueworx_design_uploaded_fonts_list();
 	$have     = 0;
 	$replaces = false;
+
+	// "Aero Matics" and "Aero-Matics" share a slug, so a file for one would
+	// silently replace the other's. The name already held is the one to use.
+	if ( isset( $list[ $slug ] ) && strtolower( $list[ $slug ]['family'] ) !== strtolower( $family ) ) {
+		/* translators: %s: the font name already on the site. */
+		return new WP_Error( 'name', sprintf( __( 'This site already has a font called "%s", which this name would be mixed up with. Use that name to add to it, or pick a different one.', 'blueworx-labs-wordpress' ), $list[ $slug ]['family'] ) );
+	}
 
 	foreach ( $list as $key => $entry ) {
 		$have += count( $entry['files'] );
@@ -491,6 +514,8 @@ function blueworx_design_font_add( $family, $weight, $italic, $tmp, $name ) {
 	if ( ! copy( $tmp, $to ) ) {
 		return new WP_Error( 'move', __( 'The font file could not be saved. Check that the uploads folder can be written to.', 'blueworx-labs-wordpress' ) );
 	}
+
+	blueworx_design_font_forget_usage( $to );
 
 	if ( ! isset( $list[ $slug ] ) ) {
 		$list[ $slug ] = array(
@@ -550,7 +575,7 @@ function blueworx_design_font_add( $family, $weight, $italic, $tmp, $name ) {
  * @return bool Whether the file is gone (including when it was never there).
  */
 function blueworx_design_font_delete_file( $dir, $file ) {
-	if ( $file !== basename( $file ) ) {
+	if ( basename( $file ) !== $file ) {
 		return false;
 	}
 
@@ -559,9 +584,26 @@ function blueworx_design_font_delete_file( $dir, $file ) {
 	if ( is_file( $path ) ) {
 		wp_delete_file( $path );
 		clearstatcache( true, $path );
+		blueworx_design_font_forget_usage( $path );
 	}
 
 	return ! is_file( $path );
+}
+
+/**
+ * Tells WordPress the uploads folder's size has changed.
+ *
+ * On a network with storage limits, WordPress keeps the folder's size and
+ * checks new uploads against it; files written or deleted behind its back would
+ * leave that figure wrong until it next expires.
+ *
+ * @param string $path A file just written or deleted.
+ * @return void
+ */
+function blueworx_design_font_forget_usage( $path ) {
+	if ( function_exists( 'clean_dirsize_cache' ) ) {
+		clean_dirsize_cache( $path );
+	}
 }
 
 /**
@@ -601,9 +643,11 @@ function blueworx_design_font_remove( $slug, $file ) {
 
 	$dir = blueworx_design_font_dir();
 
-	if ( is_wp_error( $dir ) || ! blueworx_design_font_delete_file( $dir['path'], $file ) ) {
+	if ( is_wp_error( $dir ) ) {
 		return false;
 	}
+
+	$before = $list;
 
 	if ( $kept ) {
 		$list[ $slug ]['files'] = $kept;
@@ -611,7 +655,20 @@ function blueworx_design_font_remove( $slug, $file ) {
 		unset( $list[ $slug ] );
 	}
 
-	return (bool) update_option( blueworx_design_uploaded_fonts_option(), $list, false );
+	// The list first: if it cannot be saved, nothing has been deleted and the
+	// font is still there and still listed. Then the file: if that cannot be
+	// deleted, the list goes back as it was, so it stays visible to try again.
+	if ( ! update_option( blueworx_design_uploaded_fonts_option(), $list, false ) ) {
+		return false;
+	}
+
+	if ( ! blueworx_design_font_delete_file( $dir['path'], $file ) ) {
+		update_option( blueworx_design_uploaded_fonts_option(), $before, false );
+
+		return false;
+	}
+
+	return true;
 }
 
 /**

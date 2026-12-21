@@ -18,6 +18,12 @@
 require __DIR__ . '/stubs.php';
 require __DIR__ . '/font-fixtures.php';
 
+/**
+ * Everyone may, as far as this check goes.
+ *
+ * @param string $capability Unused.
+ * @return bool
+ */
 function current_user_can( $capability ) {
 	return true;
 }
@@ -86,7 +92,33 @@ function content_url( $path = '' ) {
 	return 'https://site.test/wp-content/' . ltrim( $path, '/' );
 }
 
-// The uploads folder: set by the check that uses it, an error until then.
+/**
+ * The files a pattern matches, or none.
+ *
+ * @param string $pattern A glob pattern.
+ * @return string[]
+ */
+function files_matching( $pattern ) {
+	$found = glob( $pattern );
+
+	return false === $found ? array() : $found;
+}
+
+function is_ssl() {
+	return ! empty( $GLOBALS['ssl'] );
+}
+
+function set_url_scheme( $url, $scheme = null ) {
+	return preg_replace( '#^[a-z]+://#i', $scheme . '://', $url );
+}
+
+/**
+ * The uploads folder: set by the check that uses it, an error until then.
+ *
+ * @param mixed $time   Unused.
+ * @param bool  $create Unused.
+ * @return array
+ */
 function wp_upload_dir( $time = null, $create = true ) {
 	return isset( $GLOBALS['uploads'] ) ? $GLOBALS['uploads'] : array( 'error' => 'No uploads folder.' );
 }
@@ -202,7 +234,7 @@ $GLOBALS['uploads'] = array(
 	'baseurl' => 'http://site.test/files',
 	'error'   => false,
 );
-$make = function ( $head, $name ) use ( $scratch ) {
+$make               = function ( $head, $name ) use ( $scratch ) {
 	file_put_contents( $scratch . '/in/' . $name, font_fixture_bytes( $head ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- Scratch file.
 	return $scratch . '/in/' . $name;
 };
@@ -257,26 +289,47 @@ $GLOBALS['filters']['blueworx_design_fonts'] = function ( $fonts ) {
 	);
 	return $fonts;
 };
-$twin = blueworx_design_download_manifest( array_merge( blueworx_design_defaults(), array( 'heading_font' => 'twin' ) ) );
-$same = array_values( preg_grep( '#^fonts/.*font.woff2$#', array_keys( $twin ) ) );
+$twin                                        = blueworx_design_download_manifest( array_merge( blueworx_design_defaults(), array( 'heading_font' => 'twin' ) ) );
+$same                                        = array_values( preg_grep( '#^fonts/.*font.woff2$#', array_keys( $twin ) ) );
 check( 'two sources with one file name both go in the zip', count( $same ), 2 );
 check( 'under different names', count( array_unique( $same ) ), 2 );
 check( 'each name holds its own file', array( file_get_contents( $twin[ $same[0] ]['file'] ) !== file_get_contents( $twin[ $same[1] ]['file'] ) ), array( true ) );
-check( 'fonts.css points the upright and italic faces at different files', 2, count( array_unique( array_map( function ( $n ) use ( $twin ) { return false !== strpos( $twin['fonts/fonts.css']['content'], 'url("' . basename( $n ) . '")' ) ? $n : ''; }, $same ) ) ) );
+check(
+	'fonts.css points the upright and italic faces at different files',
+	2,
+	count(
+		array_unique(
+			array_map(
+				function ( $n ) use ( $twin ) {
+					return false !== strpos( $twin['fonts/fonts.css']['content'], 'url("' . basename( $n ) . '")' ) ? $n : '';
+				},
+				$same
+			)
+		)
+	)
+);
 check( 'neither is reported missing', false === strpos( $twin['README.md']['content'], 'Not included' ), true );
 unset( $GLOBALS['filters']['blueworx_design_fonts'] );
+
+// An uploads address that is the whole site must not hide the theme's own files.
+$GLOBALS['uploads'] = array(
+	'basedir' => $scratch . '/uploads2',
+	'baseurl' => 'https://site.test',
+	'error'   => false,
+);
+check( 'the theme\'s own fonts are still found when uploads share the site address', blueworx_design_local_path( BLUEWORX_LABS_URL . 'assets/fonts/inter-400.woff2' ), BLUEWORX_LABS_PATH . 'assets/fonts/inter-400.woff2' );
 unlink( $scratch . '/uploads2/a/font.woff2' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink -- Scratch file.
 unlink( $scratch . '/uploads2/b/font.woff2' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink -- Scratch file.
 rmdir( $scratch . '/uploads2/a' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.rmdir_rmdir -- Scratch folder.
 rmdir( $scratch . '/uploads2/b' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.rmdir_rmdir -- Scratch folder.
 rmdir( $scratch . '/uploads2' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.rmdir_rmdir -- Scratch folder.
 
-foreach ( array_merge( glob( $scratch . '/*/*' ) ?: array(), glob( $scratch . '/*/*/*' ) ?: array() ) as $file ) {
+foreach ( array_merge( files_matching( $scratch . '/*/*' ), files_matching( $scratch . '/*/*/*' ) ) as $file ) {
 	if ( is_file( $file ) ) {
 		unlink( $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink -- Scratch file.
 	}
 }
-foreach ( glob( $scratch . '/uploads/blueworx-fonts' ) ?: array() as $folder ) {
+foreach ( files_matching( $scratch . '/uploads/blueworx-fonts' ) as $folder ) {
 	rmdir( $folder ); // phpcs:ignore WordPress.WP.AlternativeFunctions.rmdir_rmdir -- Scratch folder.
 }
 rmdir( $scratch . '/uploads' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.rmdir_rmdir -- Scratch folder.

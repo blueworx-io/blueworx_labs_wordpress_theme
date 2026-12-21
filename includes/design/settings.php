@@ -292,6 +292,7 @@ function blueworx_design_fonts() {
 	// upload called "Inter" beside the built-in Inter could be drawn from either
 	// file. The upload is told apart under its own name; its label stays as typed.
 	$taken = array();
+	$clash = array();
 
 	foreach ( $valid as $font ) {
 		if ( ! $font['uploaded'] && '' !== $font['family'] ) {
@@ -299,11 +300,30 @@ function blueworx_design_fonts() {
 		}
 	}
 
+	// Uploads that keep their own name first; then those that clash get a new one
+	// that no other font, uploaded or not, already answers to.
 	foreach ( $valid as $id => $font ) {
-		if ( $font['uploaded'] && isset( $taken[ strtolower( $font['family'] ) ] ) ) {
-			$valid[ $id ]['family'] = $font['family'] . ' Uploaded';
-			$valid[ $id ]['stack']  = '"' . $font['family'] . ' Uploaded", system-ui, sans-serif';
+		if ( ! $font['uploaded'] ) {
+			continue;
 		}
+
+		if ( isset( $taken[ strtolower( $font['family'] ) ] ) ) {
+			$clash[] = $id;
+		} else {
+			$taken[ strtolower( $font['family'] ) ] = true;
+		}
+	}
+
+	foreach ( $clash as $id ) {
+		$family = $valid[ $id ]['family'];
+
+		while ( isset( $taken[ strtolower( $family ) ] ) ) {
+			$family .= ' Uploaded';
+		}
+
+		$taken[ strtolower( $family ) ] = true;
+		$valid[ $id ]['family']         = $family;
+		$valid[ $id ]['stack']          = '"' . $family . '", system-ui, sans-serif';
 	}
 
 	return $valid;

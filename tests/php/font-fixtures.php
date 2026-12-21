@@ -21,7 +21,8 @@ function font_fixture_bytes( $head ) {
 	$body = str_repeat( 'x', 64 );
 
 	if ( 'wOF2' === $head ) {
-		$header = 'wOF2' . 'OTTO' . pack( 'N', 48 + 64 ) . pack( 'n', 1 ) . str_repeat( "\0", 34 );
+		// Signature, flavour, length, one table, reserved, sizes, then version and notes (none).
+		$header = 'wOF2OTTO' . pack( 'N', 48 + 64 ) . pack( 'n', 1 ) . pack( 'n', 0 ) . pack( 'N', 64 ) . pack( 'N', 64 ) . str_repeat( "\0", 24 );
 
 		return $header . $body;
 	}
@@ -29,7 +30,7 @@ function font_fixture_bytes( $head ) {
 	if ( 'wOFF' === $head ) {
 		// 44-byte header, one 20-byte table entry, then the table.
 		$total  = 44 + 20 + 64;
-		$header = 'wOFF' . 'OTTO' . pack( 'N', $total ) . pack( 'n', 1 ) . str_repeat( "\0", 30 );
+		$header = 'wOFFOTTO' . pack( 'N', $total ) . pack( 'n', 1 ) . str_repeat( "\0", 30 );
 		$entry  = 'head' . pack( 'N', 64 ) . pack( 'N', 64 ) . pack( 'N', 64 ) . pack( 'N', 0 );
 
 		return $header . $entry . $body;

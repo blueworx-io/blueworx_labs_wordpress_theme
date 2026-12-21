@@ -42,16 +42,28 @@ function current_user_can( $capability ) {
 	return ! isset( $GLOBALS['cannot'] ) || ! in_array( $capability, $GLOBALS['cannot'], true );
 }
 
+function is_ssl() {
+	return ! empty( $GLOBALS['ssl'] );
+}
+
+function set_url_scheme( $url, $scheme = null ) {
+	return preg_replace( '#^[a-z]+://#i', $scheme . '://', $url );
+}
+
 function wp_upload_dir( $time = null, $create = true ) {
 	return array(
 		'basedir' => $GLOBALS['scratch'] . '/uploads',
-		'baseurl' => 'https://site.test/wp-content/uploads',
+		'baseurl' => isset( $GLOBALS['baseurl'] ) ? $GLOBALS['baseurl'] : 'https://site.test/wp-content/uploads',
 		'error'   => false,
 	);
 }
 
 function wp_mkdir_p( $dir ) {
 	return is_dir( $dir ) || mkdir( $dir, 0777, true ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_mkdir -- Stub.
+}
+
+function clean_dirsize_cache( $path ) {
+	$GLOBALS['dirsize_cleaned'][] = basename( $path );
 }
 
 function wp_delete_file( $path ) {
@@ -70,6 +82,18 @@ require dirname( __DIR__, 2 ) . '/includes/design/color.php';
 require dirname( __DIR__, 2 ) . '/includes/design/fonts.php';
 require dirname( __DIR__, 2 ) . '/includes/design/settings.php';
 require dirname( __DIR__, 2 ) . '/includes/design/tokens.php';
+
+/**
+ * The files a pattern matches, or none.
+ *
+ * @param string $pattern A glob pattern.
+ * @return string[]
+ */
+function files_matching( $pattern ) {
+	$found = glob( $pattern );
+
+	return false === $found ? array() : $found;
+}
 
 /**
  * Writes a pretend upload and returns its path.
@@ -233,7 +257,8 @@ foreach ( blueworx_design_uploaded_fonts_list()['slanted']['files'] as $file ) {
 
 // --- The limit on files. ---
 $full = array();
-for ( $i = 0; $i < blueworx_design_font_max_files(); $i++ ) {
+$max  = blueworx_design_font_max_files();
+for ( $i = 0; $i < $max; $i++ ) {
 	$full[ 'f' . $i ] = array(
 		'family' => 'F' . $i,
 		'files'  => array(
@@ -245,15 +270,26 @@ for ( $i = 0; $i < blueworx_design_font_max_files(); $i++ ) {
 		),
 	);
 }
-$before                                         = $GLOBALS['options']['blueworx_design_uploaded_fonts'];
+$before = $GLOBALS['options']['blueworx_design_uploaded_fonts'];
 $GLOBALS['options']['blueworx_design_uploaded_fonts'] = $full;
 $over = blueworx_design_font_add( 'Brand New', 400, false, font_upload( 'wOF2' ), 'n.woff2' );
 check( 'at the limit a new file is refused', is_wp_error( $over ), true );
 check( 'at the limit a file for a weight already held is taken', is_wp_error( blueworx_design_font_add( 'F7', 400, false, font_upload( 'wOF2' ), 'r.woff2' ) ), false );
-check( 'replacing keeps the count', array_sum( array_map( function ( $e ) { return count( $e['files'] ); }, blueworx_design_uploaded_fonts_list() ) ), blueworx_design_font_max_files() );
+check(
+	'replacing keeps the count',
+	array_sum(
+		array_map(
+			function ( $e ) {
+				return count( $e['files'] );
+			},
+			blueworx_design_uploaded_fonts_list()
+		)
+	),
+	blueworx_design_font_max_files()
+);
 check( 'at the limit an italic of a held family is a new file and is refused', is_wp_error( blueworx_design_font_add( 'F7', 400, true, font_upload( 'wOF2' ), 'i.woff2' ) ), true );
 $GLOBALS['options']['blueworx_design_uploaded_fonts'] = $before;
-foreach ( glob( $dir . '/f7-*' ) ?: array() as $file ) {
+foreach ( files_matching( $dir . '/f7-*' ) as $file ) {
 	unlink( $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink -- Scratch file.
 }
 
@@ -281,7 +317,17 @@ check( 'a file PHP did not receive is refused', isset( $res['error'] ) && ! isse
 check( 'and is not stored', isset( blueworx_design_uploaded_fonts_list()['other'] ), false );
 $res = blueworx_design_fonts_apply( array(), array( 'error' => UPLOAD_ERR_INI_SIZE ), 'Other', 400, false, $yes );
 check( 'a file too big for the server says so', false !== strpos( $res['error'], 'too big' ), true );
-$res = blueworx_design_fonts_apply( array(), array( 'error' => UPLOAD_ERR_PARTIAL, 'tmp_name' => '' ), 'Other', 400, false, $yes );
+$res = blueworx_design_fonts_apply(
+	array(),
+	array(
+		'error'    => UPLOAD_ERR_PARTIAL,
+		'tmp_name' => '',
+	),
+	'Other',
+	400,
+	false,
+	$yes
+);
 check( 'a broken upload says to try again', false !== strpos( $res['error'], 'did not upload' ), true );
 $res = blueworx_design_fonts_apply( array(), $up( '<?ph', 'x.woff2' ), 'Other', 400, false, $yes );
 check( 'a file that is not a font gives the reason', false !== strpos( $res['error'], 'not a font' ), true );
@@ -289,20 +335,27 @@ $file = blueworx_design_uploaded_fonts_list()['via-save']['files'][0]['file'];
 $res  = blueworx_design_fonts_apply( array( 'via-save|' . $file, 'via-save|' . $file, 'nope|x.woff2', 'bad', array( 'x' ) ), array( 'error' => UPLOAD_ERR_NO_FILE ), '', 0, false, $yes );
 check( 'a ticked file is removed, once, and junk is ignored', $res, array( 'removed' => 1 ) );
 check( 'the family went with its last file', isset( blueworx_design_uploaded_fonts_list()['via-save'] ), false );
-$res = blueworx_design_fonts_apply( array(), $up( 'wOF2', 'y.woff2' ), 'Both', 400, false, $yes );
+$res  = blueworx_design_fonts_apply( array(), $up( 'wOF2', 'y.woff2' ), 'Both', 400, false, $yes );
 $file = blueworx_design_uploaded_fonts_list()['both']['files'][0]['file'];
 $res  = blueworx_design_fonts_apply( array( 'both|' . $file ), $up( 'wOF2', 'z.woff2' ), 'Both', 700, false, $yes );
-check( 'removing and adding in one save says both', $res, array( 'removed' => 1, 'added' => 'Both' ) );
+check(
+	'removing and adding in one save says both',
+	$res,
+	array(
+		'removed' => 1,
+		'added'   => 'Both',
+	)
+);
 
 // --- Truncated and damaged files. ---
-$good   = font_fixture_bytes( 'wOF2' );
-$cut    = $scratch . '/cut.woff2';
+$good = font_fixture_bytes( 'wOF2' );
+$cut  = $scratch . '/cut.woff2';
 file_put_contents( $cut, substr( $good, 0, 70 ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- Scratch file.
 check( 'a cut-short woff2 is not a font', blueworx_design_font_detect( $cut ), '' );
 foreach ( array(
-	'wOFF'         => 'woff',
+	'wOFF'             => 'woff',
 	"\x00\x01\x00\x00" => 'ttf',
-	'OTTO'         => 'otf',
+	'OTTO'             => 'otf',
 ) as $sig => $label ) {
 	file_put_contents( $cut, substr( font_fixture_bytes( $sig ), 0, 50 ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- Scratch file.
 	check( "a cut-short $label is not a font", blueworx_design_font_detect( $cut ), '' );
@@ -380,11 +433,57 @@ check( 'a plugin font with the same name in another case is told apart too', blu
 unset( $GLOBALS['filters']['blueworx_design_fonts'] );
 check( 'with no other font of that name, the upload keeps it', blueworx_design_fonts()['upload-syne']['family'], 'Syne' );
 
+// --- Names that would be mixed up. ---
+blueworx_design_font_add( 'Aero Matics', 700, false, font_upload( 'wOF2' ), 'a.woff2' );
+$held = count( blueworx_design_uploaded_fonts_list()['aero-matics']['files'] );
+$res  = blueworx_design_font_add( 'Aero-Matics', 700, false, font_upload( 'wOF2' ), 'a.woff2' );
+check( 'a name that shares a slug with another is refused, naming the other', is_wp_error( $res ) && 'name' === $res->get_error_code() && false !== strpos( $res->get_error_message(), 'Aero Matics' ), true );
+check( 'so the first font is untouched', count( blueworx_design_uploaded_fonts_list()['aero-matics']['files'] ), $held );
+check( 'the same name in another case adds to it', is_wp_error( blueworx_design_font_add( 'AERO MATICS', 400, false, font_upload( 'wOF2' ), 'a.woff2' ) ), false );
+
+// --- Browser names stay unique among uploads too. ---
+blueworx_design_font_add( 'Inter Uploaded', 400, false, font_upload( 'wOF2' ), 'u.woff2' );
+$names = array_column( blueworx_design_fonts(), 'family' );
+$lc    = array_map( 'strtolower', array_filter( $names ) );
+check( 'an upload named like a built-in and another upload still get different browser names', array_diff_key( $lc, array_unique( $lc ) ), array() );
+check( 'the upload that does not clash keeps its name', blueworx_design_fonts()['upload-inter-uploaded']['family'], 'Inter Uploaded' );
+check( 'the one that does is moved on to a free name', blueworx_design_fonts()['upload-inter']['family'], 'Inter Uploaded Uploaded' );
+
+// --- Secure pages. ---
+$GLOBALS['baseurl'] = 'http://site.test/wp-content/uploads';
+check( 'on a plain page an http uploads address is left alone', 0 === strpos( blueworx_design_fonts()['upload-rubik']['files'][400] ?? blueworx_design_fonts()['upload-aero-matics']['files'][400], 'http://' ), true );
+$GLOBALS['ssl'] = true;
+check( 'on a secure page the font is asked for over https', 0 === strpos( blueworx_design_fonts()['upload-aero-matics']['files'][400], 'https://' ), true );
+unset( $GLOBALS['ssl'], $GLOBALS['baseurl'] );
+
+// --- WordPress's storage count. ---
+$GLOBALS['dirsize_cleaned'] = array();
+blueworx_design_font_add( 'Counted', 400, false, font_upload( 'wOF2' ), 'c.woff2' );
+check( 'adding a font tells WordPress the folder changed', count( $GLOBALS['dirsize_cleaned'] ), 1 );
+$counted = blueworx_design_uploaded_fonts_list()['counted']['files'][0]['file'];
+blueworx_design_font_remove( 'counted', $counted );
+check( 'and so does removing one', count( $GLOBALS['dirsize_cleaned'] ), 2 );
+
+// --- A removal whose list cannot be saved leaves the font whole. ---
+blueworx_design_font_add( 'Stays', 400, false, font_upload( 'wOF2' ), 's.woff2' );
+$stays                          = blueworx_design_uploaded_fonts_list()['stays']['files'][0]['file'];
+$GLOBALS['update_option_fails'] = true;
+$res                            = blueworx_design_font_remove( 'stays', $stays );
+unset( $GLOBALS['update_option_fails'] );
+check( 'a removal that cannot be saved fails', $res, false );
+check( 'and the file is still there', is_file( $dir . '/' . $stays ), true );
+check( 'and still listed', isset( blueworx_design_uploaded_fonts_list()['stays'] ), true );
+
+// --- A woff2 whose own header does not add up. ---
+$broken = font_fixture_bytes( 'wOF2' );
+file_put_contents( $cut, substr( $broken, 0, 20 ) . pack( 'N', 9999999 ) . substr( $broken, 24 ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- Scratch file.
+check( 'a woff2 whose data runs past its end is not a font', blueworx_design_font_detect( $cut ), '' );
+
 // Tidy the scratch folder.
-foreach ( glob( $dir . '/*' ) ?: array() as $file ) {
+foreach ( files_matching( $dir . '/*' ) as $file ) {
 	unlink( $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink -- Scratch file.
 }
-foreach ( glob( $scratch . '/*' ) ?: array() as $file ) {
+foreach ( files_matching( $scratch . '/*' ) as $file ) {
 	if ( is_file( $file ) ) {
 		unlink( $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink -- Scratch file.
 	}

@@ -469,7 +469,16 @@ function blueworx_design_intro_css( $settings = null ) {
 		return '';
 	}
 
-	return ':root{--font-intro-chosen:' . blueworx_design_tokens( $s )['--font-intro'] . ';}';
+	$css = ':root{--font-intro-chosen:' . blueworx_design_tokens( $s )['--font-intro'] . ';}';
+
+	// The base styles' own lead text, only when they are on and only now: a rule
+	// that is always there would switch a lead-sized heading or a block with its
+	// own font to the body font whenever no intro font was picked.
+	if ( function_exists( 'blueworx_feature_enabled' ) && blueworx_feature_enabled( 'site_styles' ) ) {
+		$css .= ':where(.has-lead-font-size,.is-style-lead){font-family:var(--font-intro-chosen);}';
+	}
+
+	return $css;
 }
 
 /**

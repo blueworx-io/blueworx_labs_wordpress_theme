@@ -43,17 +43,26 @@ function blueworx_design_download_folder( $site_name ) {
  * @return string The absolute path, or an empty string.
  */
 function blueworx_design_local_path( $url ) {
-	$roots   = array();
+	$roots   = array(
+		BLUEWORX_LABS_URL                => BLUEWORX_LABS_PATH,
+		trailingslashit( content_url() ) => trailingslashit( WP_CONTENT_DIR ),
+	);
 	$uploads = wp_upload_dir( null, false );
 
-	// The uploads folder first: its address usually sits inside wp-content's, and
-	// the broader match would send the file to the wrong place on disk.
 	if ( is_array( $uploads ) && empty( $uploads['error'] ) && ! empty( $uploads['baseurl'] ) && ! empty( $uploads['basedir'] ) ) {
 		$roots[ trailingslashit( $uploads['baseurl'] ) ] = trailingslashit( $uploads['basedir'] );
 	}
 
-	$roots[ BLUEWORX_LABS_URL ]                = BLUEWORX_LABS_PATH;
-	$roots[ trailingslashit( content_url() ) ] = trailingslashit( WP_CONTENT_DIR );
+	// The longest address first. Each is the start of the next shorter one's
+	// territory (uploads inside wp-content, the theme inside it too, or an uploads
+	// address that is the whole site), and the broader match would send the file
+	// to the wrong place on disk.
+	uksort(
+		$roots,
+		function ( $a, $b ) {
+			return strlen( $b ) - strlen( $a );
+		}
+	);
 
 	$url = (string) preg_replace( '#^https?:#i', '', (string) $url );
 
