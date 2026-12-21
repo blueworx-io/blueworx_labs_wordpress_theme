@@ -113,6 +113,10 @@ test.describe('Locked pages', () => {
         await adminPanel.locator('.components-panel__body-toggle').click();
       }
       await expect(adminPanel.locator('input[type="checkbox"]')).toBeChecked();
+      // An administrator is not given the client's hint: wait for the Block tab, then look.
+      await page.frameLocator('iframe[name="editor-canvas"]').locator('.wp-block-paragraph').first().click();
+      await expect(page.locator('.block-editor-block-inspector')).toBeVisible();
+      await expect(page.locator('.blueworx-block-hint')).toHaveCount(0);
       // Leave the editor so the admin is not still "editing" while the client is.
       await page.goto('/wp-admin/edit.php?post_type=page');
 
@@ -186,6 +190,10 @@ test.describe('Locked pages', () => {
       await expect(panel.locator('input[type="checkbox"]')).toHaveCount(0);
       await client.frameLocator('iframe[name="editor-canvas"]').locator('.wp-block-paragraph').first().click();
       await expect(client.getByRole('button', { name: 'Move up' })).toHaveCount(0);
+      // The Block tab opens with one plain line telling a client what to do.
+      const hint = client.locator('.interface-complementary-area .blueworx-block-hint');
+      await expect(hint).toBeVisible();
+      await expect(hint).toContainText('Pick a section in the list on the left');
 
       // The admin unlocks, and the client's block goes in.
       const unlocked = await page.request.post(`/wp-json/wp/v2/pages/${pageId}`, {
