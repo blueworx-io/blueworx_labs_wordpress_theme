@@ -27,7 +27,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * @return string
  */
 function blueworx_page_editor_hint_text() {
-	return __( 'Pick a section in the list on the left, then change its words, pictures and links here.', 'blueworx-labs-wordpress' );
+	return __( 'Pick a section in the list on the left (the List View button at the top opens it if it is closed), then change its words, pictures and links on the page itself.', 'blueworx-labs-wordpress' );
 }
 
 /**
