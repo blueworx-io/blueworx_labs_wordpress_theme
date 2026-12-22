@@ -46,13 +46,16 @@ let original = {};
 /**
  * Uploads one font file and saves the screen.
  */
-async function uploadFont(page, { family, weight = '400', italic = false, name = 'font.woff2', buffer }) {
+async function uploadFont(page, { family, weight = '400', italic = false, name = 'font.woff2', buffer, skipBrowserCheck = false }) {
   if (!created.includes(family)) created.push(family);
   await page.goto(DESIGN_PATH);
   await page.fill('#blueworx_font_family', family);
   await page.selectOption('#blueworx_font_weight', weight);
   if (italic) await page.locator('label.bw-check', { hasText: 'This file is the italic' }).click();
   await page.setInputFiles('#blueworx_font_file', { name, mimeType: 'application/octet-stream', buffer });
+  // The screen asks the browser to read a font before sending it. Tests of what the server
+  // does with a bad file say the browser has already looked, so the file still reaches it.
+  if (skipBrowserCheck) await page.evaluate(() => { document.getElementById('blueworx_font_file').form.dataset.blueworxFontChecked = '1'; });
   await page.locator('.bw-savebar button[type="submit"]').click();
   await page.waitForLoadState('domcontentloaded');
 }
@@ -210,21 +213,44 @@ test.describe('BlueWorx > Design: the site\'s own fonts', () => {
       family: bad.name,
       name: 'trick.woff2',
       buffer: Buffer.from('<?php echo 1; ?> not a font at all'),
+      skipBrowserCheck: true,
     });
     await expect(page.locator('.bw-notice--danger')).toContainText('The font was not added');
     await expect(page.locator('.bw-notice--danger')).toContainText('Everything else was saved');
 
     const whole = themeFont('inter-400.woff2');
-    await uploadFont(page, { family: bad.name, name: 'cut.woff2', buffer: whole.subarray(0, Math.floor(whole.length / 2)) });
+    await uploadFont(page, { family: bad.name, name: 'cut.woff2', buffer: whole.subarray(0, Math.floor(whole.length / 2)), skipBrowserCheck: true });
     await expect(page.locator('.bw-notice--danger')).toContainText('damaged or cut short');
     await expect(page.locator('#blueworx_design_heading_font option', { hasText: bad.name })).toHaveCount(0);
 
     // A cut-short file never replaces one that works.
     const keep = newFamily('Keep');
     await uploadFont(page, { family: keep.name, name: 'good.woff2', buffer: whole });
-    await uploadFont(page, { family: keep.name, name: 'cut.woff2', buffer: whole.subarray(0, 100) });
+    await uploadFont(page, { family: keep.name, name: 'cut.woff2', buffer: whole.subarray(0, 100), skipBrowserCheck: true });
     await expect(page.locator('.bw-notice--danger')).toContainText('damaged or cut short');
     await expect(page.locator('#blueworx_design_heading_font option', { hasText: keep.name })).toHaveCount(1);
+  });
+
+  test('a font damaged in the middle is caught by the browser before it is sent', async ({ page }) => {
+    const keep = newFamily('Intact');
+    const whole = themeFont('inter-400.woff2');
+    await uploadFont(page, { family: keep.name, name: 'good.woff2', buffer: whole });
+    await expect(page.locator('.bw-notice--success')).toContainText(`${keep.name} is added`);
+
+    // The same length, the same header, but the compressed data in the middle is gone.
+    const damaged = Buffer.from(whole);
+    damaged.fill(0, 200, whole.length - 100);
+
+    await page.goto(DESIGN_PATH);
+    await page.fill('#blueworx_font_family', keep.name);
+    await page.setInputFiles('#blueworx_font_file', { name: 'damaged.woff2', mimeType: 'application/octet-stream', buffer: damaged });
+    await page.locator('.bw-savebar button[type="submit"]').click();
+
+    await expect.poll(() => page.evaluate(() => document.getElementById('blueworx_font_file').validationMessage)).toContain('could not read that file as a font');
+    // Nothing was sent: the screen is still the one that was filled in.
+    await expect(page.locator('#blueworx_font_family')).toHaveValue(keep.name);
+    await page.goto(DESIGN_PATH);
+    await expect(page.locator('label.bw-check', { hasText: `Remove ${keep.name},` })).toHaveCount(1);
   });
 
   test('a request bigger than the server takes says so and saves nothing', async ({ page }) => {
@@ -232,7 +258,7 @@ test.describe('BlueWorx > Design: the site\'s own fonts', () => {
     const before = await readChoices(page);
 
     // Past PHP's post_max_size the whole form is dropped; past our own limit it is refused with a reason.
-    await uploadFont(page, { family: big.name, name: 'huge.woff2', buffer: Buffer.concat([Buffer.from('wOF2'), Buffer.alloc(12 * 1024 * 1024)]) });
+    await uploadFont(page, { family: big.name, name: 'huge.woff2', buffer: Buffer.concat([Buffer.from('wOF2'), Buffer.alloc(12 * 1024 * 1024)]), skipBrowserCheck: true });
     await expect(page.locator('.bw-notice--danger')).toContainText(/Nothing was saved|too big/);
     await expect(page.locator('#blueworx_design_heading_font option', { hasText: big.name })).toHaveCount(0);
     expect(await readChoices(page)).toEqual(before);

@@ -311,6 +311,14 @@ check(
 check( 'neither is reported missing', false === strpos( $twin['README.md']['content'], 'Not included' ), true );
 unset( $GLOBALS['filters']['blueworx_design_fonts'] );
 
+// An uploads address with no http or https at the start, inside wp-content's.
+$GLOBALS['uploads'] = array(
+	'basedir' => $scratch . '/uploads2',
+	'baseurl' => '//site.test/wp-content/cdn',
+	'error'   => false,
+);
+check( 'a protocol-relative uploads address is found before the wider wp-content one', blueworx_design_local_path( 'https://site.test/wp-content/cdn/a/font.woff2' ), $scratch . '/uploads2/a/font.woff2' );
+
 // An uploads address that is the whole site must not hide the theme's own files.
 $GLOBALS['uploads'] = array(
 	'basedir' => $scratch . '/uploads2',

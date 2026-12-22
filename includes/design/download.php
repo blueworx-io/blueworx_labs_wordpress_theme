@@ -43,14 +43,20 @@ function blueworx_design_download_folder( $site_name ) {
  * @return string The absolute path, or an empty string.
  */
 function blueworx_design_local_path( $url ) {
+	// Addresses are compared without http or https, which the site, its admin
+	// and the uploads folder do not always agree on. The start is dropped
+	// before they are ordered, so the order is of what is compared.
+	$strip   = function ( $address ) {
+		return (string) preg_replace( '#^https?:#i', '', (string) $address );
+	};
 	$roots   = array(
-		BLUEWORX_LABS_URL                => BLUEWORX_LABS_PATH,
-		trailingslashit( content_url() ) => trailingslashit( WP_CONTENT_DIR ),
+		$strip( BLUEWORX_LABS_URL )                => BLUEWORX_LABS_PATH,
+		$strip( trailingslashit( content_url() ) ) => trailingslashit( WP_CONTENT_DIR ),
 	);
 	$uploads = wp_upload_dir( null, false );
 
 	if ( is_array( $uploads ) && empty( $uploads['error'] ) && ! empty( $uploads['baseurl'] ) && ! empty( $uploads['basedir'] ) ) {
-		$roots[ trailingslashit( $uploads['baseurl'] ) ] = trailingslashit( $uploads['basedir'] );
+		$roots[ $strip( trailingslashit( $uploads['baseurl'] ) ) ] = trailingslashit( $uploads['basedir'] );
 	}
 
 	// The longest address first. Each is the start of the next shorter one's
@@ -64,11 +70,9 @@ function blueworx_design_local_path( $url ) {
 		}
 	);
 
-	$url = (string) preg_replace( '#^https?:#i', '', (string) $url );
+	$url = $strip( $url );
 
 	foreach ( $roots as $base_url => $base_path ) {
-		$base_url = (string) preg_replace( '#^https?:#i', '', (string) $base_url );
-
 		if ( 0 !== strpos( $url, $base_url ) ) {
 			continue;
 		}

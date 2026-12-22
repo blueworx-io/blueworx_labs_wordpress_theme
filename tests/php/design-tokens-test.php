@@ -247,7 +247,7 @@ function blueworx_feature_enabled( $feature ) {
 
 check( 'no lead text rule is written for the base styles while they are off', false === strpos( blueworx_design_intro_css( with( array( 'intro_font' => 'serif' ) ) ), 'has-lead-font-size' ), true );
 $GLOBALS['site_styles_on'] = true;
-check( 'with the base styles on and an intro font chosen, lead text takes it', false !== strpos( blueworx_design_intro_css( with( array( 'intro_font' => 'serif' ) ) ), ':where(.has-lead-font-size,.is-style-lead){font-family:var(--font-intro-chosen)' ), true );
+check( 'with the base styles on and an intro font chosen, lead text takes it', false !== strpos( blueworx_design_intro_css( with( array( 'intro_font' => 'serif' ) ) ), '.has-lead-font-size,.is-style-lead{font-family:var(--font-intro-chosen)' ), true );
 check( 'with no intro font chosen nothing is written, so lead text and lead-sized headings keep their fonts', blueworx_design_intro_css( blueworx_design_defaults() ), '' );
 unset( $GLOBALS['site_styles_on'] );
 check( 'a chosen intro font is named for the base styles', 0 === strpos( blueworx_design_intro_css( with( array( 'intro_font' => 'serif' ) ) ), ':root{--font-intro-chosen:Georgia' ), true );

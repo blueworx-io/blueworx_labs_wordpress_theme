@@ -473,9 +473,12 @@ function blueworx_design_intro_css( $settings = null ) {
 
 	// The base styles' own lead text, only when they are on and only now: a rule
 	// that is always there would switch a lead-sized heading or a block with its
-	// own font to the body font whenever no intro font was picked.
+	// own font to the body font whenever no intro font was picked. Written with
+	// the weight of a class, not as a :where() rule, so that once a font is
+	// chosen it wins over the heading style, which loads after it. A font a
+	// block sets for itself is a preset class or an inline style and still wins.
 	if ( function_exists( 'blueworx_feature_enabled' ) && blueworx_feature_enabled( 'site_styles' ) ) {
-		$css .= ':where(.has-lead-font-size,.is-style-lead){font-family:var(--font-intro-chosen);}';
+		$css .= '.has-lead-font-size,.is-style-lead{font-family:var(--font-intro-chosen);}';
 	}
 
 	return $css;

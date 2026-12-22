@@ -73,8 +73,9 @@ function blueworx_design_screen_assets() {
 		'blueworx-design-screen',
 		'blueworxDesignScreen',
 		array(
-			'choose' => __( 'Choose an image', 'blueworx-labs-wordpress' ),
-			'use'    => __( 'Use this image', 'blueworx-labs-wordpress' ),
+			'choose'  => __( 'Choose an image', 'blueworx-labs-wordpress' ),
+			'use'     => __( 'Use this image', 'blueworx-labs-wordpress' ),
+			'fontBad' => __( 'Your browser could not read that file as a font, so it is probably damaged. Export it again and try again.', 'blueworx-labs-wordpress' ),
 		)
 	);
 }

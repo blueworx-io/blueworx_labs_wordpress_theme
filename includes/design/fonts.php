@@ -647,7 +647,15 @@ function blueworx_design_font_remove( $slug, $file ) {
 		return false;
 	}
 
-	$before = $list;
+	$gone = array();
+
+	foreach ( $list[ $slug ]['files'] as $existing ) {
+		if ( $existing['file'] === $file ) {
+			$gone = $existing;
+		}
+	}
+
+	$family = $list[ $slug ]['family'];
 
 	if ( $kept ) {
 		$list[ $slug ]['files'] = $kept;
@@ -663,7 +671,20 @@ function blueworx_design_font_remove( $slug, $file ) {
 	}
 
 	if ( ! blueworx_design_font_delete_file( $dir['path'], $file ) ) {
-		update_option( blueworx_design_uploaded_fonts_option(), $before, false );
+		// Put this one file back into the list as it stands now, rather than
+		// the list as it was a moment ago: someone else may have saved a font
+		// change in between, and theirs must not be lost.
+		$now = blueworx_design_uploaded_fonts_list();
+
+		if ( ! isset( $now[ $slug ] ) ) {
+			$now[ $slug ] = array(
+				'family' => $family,
+				'files'  => array(),
+			);
+		}
+
+		$now[ $slug ]['files'][] = $gone;
+		update_option( blueworx_design_uploaded_fonts_option(), $now, false );
 
 		return false;
 	}

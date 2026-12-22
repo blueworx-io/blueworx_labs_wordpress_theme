@@ -6,6 +6,11 @@
  * that means "work it out". And opens WordPress's media library for the logo
  * pickers, writing the chosen image's id into the hidden field beside it.
  *
+ * A third: before a font file is sent, the browser is asked to read it as a
+ * font. A file damaged in the middle can keep its length and its header, which
+ * the server cannot tell from a good one (a woff2's data is compressed); the
+ * browser can, because it is the one that has to draw with it.
+ *
  * Without this script the hex boxes still work and the logos keep what they
  * have, so nothing here is needed to save the screen.
  */
@@ -103,6 +108,44 @@
       frame.open();
     });
   });
+
+  var fontInput = document.getElementById('blueworx_font_file');
+  var fontForm = fontInput ? fontInput.form : null;
+
+  if (fontInput && fontForm && window.FontFace && window.File && File.prototype.arrayBuffer) {
+    fontInput.addEventListener('change', function () {
+      fontInput.setCustomValidity('');
+      delete fontForm.dataset.blueworxFontChecked;
+    });
+
+    fontForm.addEventListener('submit', function (event) {
+      var file = fontInput.files && fontInput.files[0];
+
+      // Nothing to check, or already checked: let the form go.
+      if (!file || fontForm.dataset.blueworxFontChecked) {
+        return;
+      }
+
+      event.preventDefault();
+
+      file
+        .arrayBuffer()
+        .then(function (bytes) {
+          return new FontFace('blueworx-upload-check', bytes).load();
+        })
+        .then(function () {
+          fontInput.setCustomValidity('');
+          fontForm.dataset.blueworxFontChecked = '1';
+          fontForm.submit();
+        })
+        .catch(function () {
+          var labels = window.blueworxDesignScreen || {};
+
+          fontInput.setCustomValidity(labels.fontBad || 'That file could not be read as a font.');
+          fontInput.reportValidity();
+        });
+    });
+  }
 
   document.querySelectorAll('[data-blueworx-clear]').forEach(function (button) {
     button.addEventListener('click', function (event) {

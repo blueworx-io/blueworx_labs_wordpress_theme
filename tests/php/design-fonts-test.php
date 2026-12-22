@@ -67,6 +67,11 @@ function clean_dirsize_cache( $path ) {
 }
 
 function wp_delete_file( $path ) {
+	// A check can make something else happen while a file is being deleted.
+	if ( isset( $GLOBALS['during_delete'] ) ) {
+		call_user_func( $GLOBALS['during_delete'] );
+	}
+
 	if ( ! empty( $GLOBALS['delete_fails'] ) ) {
 		return;
 	}
@@ -386,6 +391,21 @@ $res = blueworx_design_fonts_apply( array( 'keep-me|' . $keep ), array( 'error' 
 check( 'the save says it could not delete it', isset( $res['error'] ) && ! isset( $res['removed'] ), true );
 unset( $GLOBALS['delete_fails'] );
 check( 'tried again, it goes', blueworx_design_font_remove( 'keep-me', $keep ), true );
+
+// --- A rollback keeps what someone else saved meanwhile. ---
+blueworx_design_font_add( 'Mine', 400, false, font_upload( 'wOF2' ), 'm.woff2' );
+$mine                     = blueworx_design_uploaded_fonts_list()['mine']['files'][0]['file'];
+$GLOBALS['delete_fails']  = true;
+$GLOBALS['during_delete'] = function () use ( $scratch ) {
+	unset( $GLOBALS['during_delete'] );
+	blueworx_design_font_add( 'Theirs', 400, false, font_upload( 'wOF2', 'theirs.bin' ), 't.woff2' );
+};
+check( 'a removal that cannot delete the file fails', blueworx_design_font_remove( 'mine', $mine ), false );
+unset( $GLOBALS['delete_fails'] );
+check( 'the font whose file would not go is listed again', isset( blueworx_design_uploaded_fonts_list()['mine'] ), true );
+check( 'and the font added by someone else in the meantime is still there', isset( blueworx_design_uploaded_fonts_list()['theirs'] ), true );
+blueworx_design_font_remove( 'mine', $mine );
+blueworx_design_font_remove( 'theirs', blueworx_design_uploaded_fonts_list()['theirs']['files'][0]['file'] );
 
 // --- Who may upload, and the site's own upload rules. ---
 $GLOBALS['cannot'] = array( 'upload_files' );
