@@ -85,18 +85,22 @@ test.describe('Google speed checks', () => {
   test.afterEach(() => removeFakeGoogle());
   test.afterAll(() => removeFakeGoogle());
 
-  test('is on by default, with its settings, and the collector is off', async ({ page }) => {
+  test('is off by default, with its settings, and the collector is off', async ({ page }) => {
     await login(page);
     await page.goto(SETTINGS_PATH);
     await openSectionFor(page, 'pagespeed');
 
+    // Off until a Google key is set up, so a new site asks Google nothing.
     await expect(page.locator('input.blueworx-feature-toggle[data-blueworx-feature="pagespeed"]')).toHaveCount(1);
+    await expect(page.locator('input.blueworx-feature-toggle[data-blueworx-feature="pagespeed"]')).not.toBeChecked();
     await expect(page.locator('input.blueworx-feature-toggle[data-blueworx-feature="pagespeed_hub"]')).toHaveCount(1);
     // The settings are on a page of their own, which Enhancements points at.
     await expect(page.locator('#blueworx_psi_threshold')).toHaveCount(0);
-    await page.locator('[data-blueworx-detail="pagespeed"]').getByRole('link', { name: 'Open Google speed check page' }).click();
-    await expect(page).toHaveURL(/page=blueworx-speed-check/);
-    await expect(page.locator('#adminmenu a[href$="page=blueworx-speed-check"]')).toHaveCount(1);
+    await expect(page.locator('[data-blueworx-detail="pagespeed"] a[href$="page=blueworx-speed-check"]')).toHaveCount(1);
+    // Switched off, it has no row in the menu, but its page still opens and says so.
+    await expect(page.locator('#adminmenu a[href$="page=blueworx-speed-check"]')).toHaveCount(0);
+    await page.goto(SPEED_PATH);
+    await expect(page.locator('.bw-notice').first()).toContainText('switched off');
     await expect(page.locator('#blueworx_psi_threshold')).toHaveValue(/^[0-9]+$/);
     await expect(page.locator('[data-testid="bw-psi-now"]')).toHaveCount(1);
     // A key is never written back into the page.
@@ -107,12 +111,35 @@ test.describe('Google speed checks', () => {
   test('a site Google cannot reach says so and runs nothing', async ({ page }) => {
     // The local test site is on 127.0.0.1, which Google cannot reach.
     await login(page);
-    await page.goto(SPEED_PATH);
-    await expect(page.locator('[data-blueworx-detail="pagespeed"]')).toContainText('not on a public address');
+    await page.goto(SETTINGS_PATH);
+    await openSectionFor(page, 'pagespeed');
+    const wasOn = await featureIsOn(page, 'pagespeed');
 
-    await page.locator('[data-testid="bw-psi-now"]').click();
-    await page.waitForURL(/blueworx_speed=private/);
-    await expect(page.locator('[data-blueworx-detail="pagespeed"] .bw-notice').first()).toContainText('Google cannot reach this site');
+    await restoreAll([
+      [
+        'ask for a round',
+        async () => {
+          // Off by default, and a round only starts once it is saved on.
+          await setFeature(page, 'pagespeed', true);
+          await save(page);
+
+          await page.goto(SPEED_PATH);
+          await expect(page.locator('[data-blueworx-detail="pagespeed"]')).toContainText('not on a public address');
+
+          await page.locator('[data-testid="bw-psi-now"]').click();
+          await page.waitForURL(/blueworx_speed=private/);
+          await expect(page.locator('[data-blueworx-detail="pagespeed"] .bw-notice').first()).toContainText('Google cannot reach this site');
+        },
+      ],
+      [
+        'restore',
+        async () => {
+          await page.goto(SETTINGS_PATH);
+          await setFeature(page, 'pagespeed', wasOn);
+          await save(page);
+        },
+      ],
+    ]);
   });
 
   test('a round runs page by page, is kept, and flags the page below the level', async ({ page }) => {
