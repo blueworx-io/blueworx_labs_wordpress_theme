@@ -8,6 +8,11 @@ Versions 1.x were the BlueWorx Labs | WordPress Enhancements plugin. Their
 history is in the plugin's own repository,
 [blueworx-io/blueworx_labs_wordpress](https://github.com/blueworx-io/blueworx_labs_wordpress/blob/main/CHANGELOG.md).
 
+## [2.66.0] - 2026-12-22
+
+### Changed
+- Google speed checks now start switched off. Sites that never changed the switch stop asking Google each week, since checks need a Google key that isn't set up yet. Switch it on under Enhancements, Performance once a key is added.
+
 ## [2.65.0] - 2026-12-22
 
 ### Added
