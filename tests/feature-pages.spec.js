@@ -8,7 +8,19 @@
  * each function; this covers where they live and how the switch relates.
  */
 
-import { test, expect, isPlaceholder, ADMIN_USER, ADMIN_PASS, login, setFeature, openSectionFor } from './helpers.js';
+import {
+  test,
+  expect,
+  isPlaceholder,
+  ADMIN_USER,
+  ADMIN_PASS,
+  login,
+  setFeature,
+  featureIsOn,
+  saveEnhancements,
+  restoreAll,
+  openSectionFor,
+} from './helpers.js';
 
 const ENHANCEMENTS = '/wp-admin/admin.php?page=blueworx-labs-wordpress';
 
@@ -22,13 +34,37 @@ test.describe('Functions with a page of their own', () => {
     await login(page);
     await page.goto(ENHANCEMENTS);
 
-    for (const slug of ['blueworx-support', 'blueworx-speed-check']) {
-      await expect(page.locator(`#adminmenu > li > a[href$="page=${slug}"]`)).toHaveCount(1);
-      await expect(page.locator(`#toplevel_page_blueworx-labs-wordpress .wp-submenu a[href$="page=${slug}"]`)).toHaveCount(0);
-    }
+    // The speed check starts switched off, and has a row only while it is on.
+    await openSectionFor(page, 'pagespeed');
+    const speedWasOn = await featureIsOn(page, 'pagespeed');
 
-    // Email logs left the Theme menu.
-    await expect(page.locator('#toplevel_page_blueworx-theme .wp-submenu a[href$="page=blueworx-email-log"]')).toHaveCount(0);
+    await restoreAll([
+      [
+        'check the rows',
+        async () => {
+          if (!speedWasOn) {
+            await setFeature(page, 'pagespeed', true);
+            await saveEnhancements(page);
+          }
+
+          for (const slug of ['blueworx-support', 'blueworx-speed-check']) {
+            await expect(page.locator(`#adminmenu > li > a[href$="page=${slug}"]`)).toHaveCount(1);
+            await expect(page.locator(`#toplevel_page_blueworx-labs-wordpress .wp-submenu a[href$="page=${slug}"]`)).toHaveCount(0);
+          }
+
+          // Email logs left the Theme menu.
+          await expect(page.locator('#toplevel_page_blueworx-theme .wp-submenu a[href$="page=blueworx-email-log"]')).toHaveCount(0);
+        },
+      ],
+      [
+        'restore',
+        async () => {
+          await page.goto(ENHANCEMENTS);
+          await setFeature(page, 'pagespeed', speedWasOn);
+          await saveEnhancements(page);
+        },
+      ],
+    ]);
   });
 
   test('switched off, a function has no row, its page still explains itself, and Enhancements switches it back on', async ({ page }) => {
