@@ -38,6 +38,7 @@ function esc_url_raw( $url ) {
 
 require dirname( __DIR__, 2 ) . '/includes/client-admin-core.php';
 require dirname( __DIR__, 2 ) . '/includes/design/color.php';
+require dirname( __DIR__, 2 ) . '/includes/design/fonts.php';
 require dirname( __DIR__, 2 ) . '/includes/design/settings.php';
 
 check( 'fresh site gets defaults', blueworx_design_settings(), blueworx_design_defaults() );

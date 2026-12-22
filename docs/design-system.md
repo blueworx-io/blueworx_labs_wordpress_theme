@@ -63,6 +63,7 @@ The list only grows; a name is never renamed or removed.
 | `--color-success-tint` etc. | Message backgrounds | worked out |
 | `--font-heading`, `--font-body` | Font stacks | Sora, Inter |
 | `--font-label` | Labels and small text: tags, numbers, captions | the body font |
+| `--font-intro` | Intro text: the larger line under a heading (the lead size) | the body font |
 | `--text-display`, `--text-h1` … `--text-h6` | Heading sizes (smaller below 640px) | 64, 48, 36, 28, 22, 18, 14px |
 | `--text-lead`, `--text-body`, `--text-small`, `--text-caption` | Text sizes | 19, 16, 14, 12px |
 | `--space-1`, `-2`, `-3`, `-4`, `-6`, `-8`, `-12`, `-16`, `-24` | Spacing | 4 … 96px |
@@ -106,7 +107,9 @@ readable (4.5:1). The Design screen flags any pairing that cannot.
 
 ## Filters
 
-**Add a font.** A plugin that needs a typeface ships its own files:
+**Upload a font.** A site's own fonts are uploaded on the Design screen (Your own fonts): `.woff2`, `.woff`, `.ttf` or `.otf`, one file for each weight and each italic. They are kept on that site, in `wp-content/uploads/blueworx-fonts`, and never in the theme (some client fonts are licensed and the theme's code is public). They are chosen for headings, body text, labels and intro text like any other font, load from the site itself (nothing from Google, and not held back by the cookie banner) and show in the block editor. Each file is checked to be a whole font, an upload named like another font (say Inter) is told apart from it in the browser, and a family needs an upright file before it can be chosen. Lead text (the Lead size and the lead style) only changes font once an intro font is picked: until then it keeps whatever font it inherits, a lead-sized heading keeps its heading font, and `--font-intro-chosen` does not exist. A woff2 damaged in the middle keeps its length and header, so its compressed data has to be unpacked to catch it. The server does that when PHP has its brotli extension. Before a font file is sent, the Design screen also asks the browser to read it as a font, stops a file the browser cannot read, and sends the file's checksum with one it can; a server without brotli refuses a woff2 that arrives without that checksum.
+
+**Add a font from a plugin.** A plugin that needs a typeface can ship its own files. Add `'italic_files'` (the same list, for italic faces) when it has them:
 
 ```php
 add_filter( 'blueworx_design_fonts', function ( $fonts ) {
@@ -144,7 +147,7 @@ add_filter( 'blueworx_design_presets', function ( $presets ) {
 
 Settings a preset can set: `primary`, `accent`, `third`, `fourth` (each
 empty for automatic), `background`, `text`, `heading_font`, `body_font`,
-`label_font` (empty for the body font), `type_scale`
+`label_font` and `intro_font` (each empty for the body font), `type_scale`
 (compact, standard, large), `spacing` (compact, standard, roomy), `corners`
 (square, subtle, rounded, round), `buttons` (square, rounded, pill).
 
@@ -167,7 +170,7 @@ weight, so a plugin's own styles always win.
 
 The switch also gives the block editor the site's colours (main, second,
 third, fourth, text, secondary text, panel, background), its type sizes, and
-its three fonts (Heading, Body, Label) in the font picker, so block plugins
+its four fonts (Heading, Body, Label, Intro) in the font picker, so block plugins
 such as Spectra can pick them and follow the Design screen.
 
 ### Spectra Blocks
@@ -176,7 +179,7 @@ With Spectra Blocks (or the older Spectra) active and Site styles on, the
 theme steers Spectra to the site's design (`includes/design/spectra.php`):
 
 - Its colour, font and size pickers offer only the theme's lists: the ten
-  colours, the three fonts, the six text sizes, and nine spacing sizes
+  colours, the four fonts, the six text sizes, and nine spacing sizes
   (`1` to `24`, each `var(--space-N)`). WordPress's own colours, gradients
   and sizes, and the custom colour, size and spacing controls, are off. A block
   set to a colour stores `var(--wp--preset--color--<slug>)`, so it follows the

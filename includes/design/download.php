@@ -32,26 +32,65 @@ function blueworx_design_download_folder( $site_name ) {
 }
 
 /**
- * The file on this site behind a URL in the theme or wp-content.
+ * The file on this site behind a URL in the theme, wp-content or the uploads folder.
  *
- * Only ever a file inside those two folders, so a crafted URL cannot reach
- * anything else on the server.
+ * Only ever a file inside those folders, so a crafted URL cannot reach
+ * anything else on the server. The uploads folder is asked for separately
+ * because it can sit outside wp-content, and http and https are treated as the
+ * same address, since the site and its admin do not always agree on which.
  *
  * @param string $url A URL.
  * @return string The absolute path, or an empty string.
  */
 function blueworx_design_local_path( $url ) {
-	$roots = array(
-		BLUEWORX_LABS_URL                => BLUEWORX_LABS_PATH,
-		trailingslashit( content_url() ) => trailingslashit( WP_CONTENT_DIR ),
+	// Addresses are compared without http or https, which the site, its admin
+	// and the uploads folder do not always agree on. The start is dropped
+	// before they are ordered, so the order is of what is compared.
+	$strip = function ( $address ) {
+		return (string) preg_replace( '#^https?:#i', '', (string) $address );
+	};
+	// A list of pairs, not a map keyed by address: two folders can share one
+	// address once the protocol is gone, and both must be tried.
+	$roots   = array(
+		array( $strip( BLUEWORX_LABS_URL ), BLUEWORX_LABS_PATH ),
+		array( $strip( trailingslashit( content_url() ) ), trailingslashit( WP_CONTENT_DIR ) ),
+	);
+	$uploads = wp_upload_dir( null, false );
+
+	if ( is_array( $uploads ) && empty( $uploads['error'] ) && ! empty( $uploads['baseurl'] ) && ! empty( $uploads['basedir'] ) ) {
+		$roots[] = array( $strip( trailingslashit( $uploads['baseurl'] ) ), trailingslashit( $uploads['basedir'] ) );
+	}
+
+	// The longest address first. Each is the start of the next shorter one's
+	// territory (uploads inside wp-content, the theme inside it too, or an uploads
+	// address that is the whole site), and the broader match would send the file
+	// to the wrong place on disk.
+	usort(
+		$roots,
+		function ( $a, $b ) {
+			return strlen( $b[0] ) - strlen( $a[0] );
+		}
 	);
 
-	foreach ( $roots as $base_url => $base_path ) {
-		if ( 0 !== strpos( (string) $url, $base_url ) ) {
+	$url = $strip( $url );
+
+	$matched = null;
+
+	foreach ( $roots as list( $base_url, $base_path ) ) {
+		if ( 0 !== strpos( $url, $base_url ) ) {
 			continue;
 		}
 
-		$relative = substr( (string) $url, strlen( $base_url ) );
+		// Folders at the very same address are all tried. A wider address is
+		// not: the more specific one owns the file, and if it is not there, a
+		// copy under the wider folder is an old one, not this font.
+		if ( null !== $matched && strlen( $base_url ) !== $matched ) {
+			break;
+		}
+
+		$matched = strlen( $base_url );
+
+		$relative = substr( $url, strlen( $base_url ) );
 
 		if ( false !== strpos( $relative, '..' ) || false !== strpos( $relative, '?' ) ) {
 			return '';
@@ -59,10 +98,37 @@ function blueworx_design_local_path( $url ) {
 
 		$path = $base_path . $relative;
 
-		return is_readable( $path ) && is_file( $path ) ? $path : '';
+		// The first folder that really holds the file; the next one is tried
+		// when this one does not.
+		if ( is_readable( $path ) && is_file( $path ) ) {
+			return $path;
+		}
 	}
 
 	return '';
+}
+
+/**
+ * The file on this site behind an uploaded font's address.
+ *
+ * An uploaded font is only ever in the fonts folder, so it is looked for
+ * there by name and nowhere else. Going by its address could find an old copy
+ * in another folder that shares that address.
+ *
+ * @param string $url An uploaded font's address.
+ * @return string The absolute path, or an empty string when it is not there.
+ */
+function blueworx_design_uploaded_font_path( $url ) {
+	$dir  = blueworx_design_font_dir();
+	$file = basename( (string) strtok( (string) $url, '?#' ) );
+
+	if ( is_wp_error( $dir ) || ! preg_match( '/^[a-z0-9][a-z0-9.-]*$/', $file ) || false !== strpos( $file, '..' ) ) {
+		return '';
+	}
+
+	$path = $dir['path'] . '/' . $file;
+
+	return is_readable( $path ) && is_file( $path ) ? $path : '';
 }
 
 /**
@@ -119,23 +185,37 @@ function blueworx_design_download_manifest( $settings = null ) {
 			$files[ 'fonts/' . basename( $licence ) ] = array( 'file' => $licence );
 		}
 
-		foreach ( $font['files'] as $weight => $url ) {
-			$path = blueworx_design_local_path( $url );
+		foreach ( array(
+			'normal' => 'files',
+			'italic' => 'italic_files',
+		) as $style => $key ) {
+			foreach ( $font[ $key ] as $weight => $url ) {
+				$path = ! empty( $font['uploaded'] ) ? blueworx_design_uploaded_font_path( $url ) : blueworx_design_local_path( $url );
 
-			if ( '' === $path ) {
-				$missing[] = $font['label'];
-				continue;
+				if ( '' === $path ) {
+					$missing[] = $font['label'];
+					continue;
+				}
+
+				$file = basename( $path );
+
+				// Two sources can share a file name (an upright and an italic kept in
+				// separate folders): the second gets its own name in the zip.
+				while ( isset( $files[ 'fonts/' . $file ] ) && $files[ 'fonts/' . $file ]['file'] !== $path ) {
+					$file = $style . '-' . absint( $weight ) . '-' . $file;
+				}
+
+				$files[ 'fonts/' . $file ] = array( 'file' => $path );
+
+				$faces .= sprintf(
+					"@font-face {\n  font-family: \"%1\$s\";\n  font-weight: %2\$d;\n  font-style: %3\$s;\n  font-display: swap;\n  src: url(\"%4\$s\") format(\"%5\$s\");\n}\n\n",
+					preg_replace( '/[^A-Za-z0-9 _-]/', '', $font['family'] ),
+					absint( $weight ),
+					$style,
+					$file,
+					blueworx_design_font_format( $file )
+				);
 			}
-
-			$file                      = basename( $path );
-			$files[ 'fonts/' . $file ] = array( 'file' => $path );
-
-			$faces .= sprintf(
-				"@font-face {\n  font-family: \"%1\$s\";\n  font-weight: %2\$d;\n  font-style: normal;\n  font-display: swap;\n  src: url(\"%3\$s\") format(\"woff2\");\n}\n\n",
-				preg_replace( '/[^A-Za-z0-9 _-]/', '', $font['family'] ),
-				absint( $weight ),
-				$file
-			);
 		}
 	}
 
@@ -196,6 +276,7 @@ function blueworx_design_download_readme( $name, $s, $logos, $missing ) {
 		'- Headings: ' . $fonts[ $s['heading_font'] ]['label'],
 		'- Body: ' . $fonts[ $s['body_font'] ]['label'],
 		'- Labels: ' . $fonts[ blueworx_design_label_font( $s ) ]['label'],
+		'- Intro text: ' . $fonts[ blueworx_design_intro_font( $s ) ]['label'],
 	);
 
 	if ( $missing ) {
@@ -262,12 +343,17 @@ function blueworx_design_build_zip( $manifest, $folder ) {
 	$list = array();
 
 	foreach ( $manifest as $name => $entry ) {
-		$content = isset( $entry['content'] ) ? $entry['content'] : (string) file_get_contents( $entry['file'] ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- A file on this site, found by blueworx_design_local_path() or get_attached_file().
-
-		$list[] = array(
-			PCLZIP_ATT_FILE_NAME    => $folder . '/' . $name,
-			PCLZIP_ATT_FILE_CONTENT => $content,
-		);
+		// A file goes in by its path, so a large collection of fonts is read one
+		// file at a time by the archive and never all held in memory.
+		$list[] = isset( $entry['content'] )
+			? array(
+				PCLZIP_ATT_FILE_NAME    => $folder . '/' . $name,
+				PCLZIP_ATT_FILE_CONTENT => $entry['content'],
+			)
+			: array(
+				PCLZIP_ATT_FILE_NAME          => $entry['file'],
+				PCLZIP_ATT_FILE_NEW_FULL_NAME => $folder . '/' . $name,
+			);
 	}
 
 	if ( 0 === $zip->create( $list ) ) {

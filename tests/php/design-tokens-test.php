@@ -37,6 +37,7 @@ function esc_url_raw( $url ) {
 // phpcs:enable Squiz.Commenting.FunctionComment.Missing
 
 require dirname( __DIR__, 2 ) . '/includes/design/color.php';
+require dirname( __DIR__, 2 ) . '/includes/design/fonts.php';
 require dirname( __DIR__, 2 ) . '/includes/design/settings.php';
 require dirname( __DIR__, 2 ) . '/includes/design/tokens.php';
 
@@ -98,6 +99,7 @@ $named = array(
 	'--font-heading',
 	'--font-body',
 	'--font-label',
+	'--font-intro',
 	'--text-display',
 	'--text-h1',
 	'--text-h2',
@@ -232,6 +234,23 @@ $css = blueworx_design_css( blueworx_design_defaults() );
 check( 'css is a root block and a phone block', (bool) preg_match( '/^:root\{[^}]+\}@media \(max-width:639px\)\{:root\{[^}]+\}\}$/', $css ), true );
 check( 'css carries the primary', false !== strpos( $css, '--color-primary:#2f5bea;' ), true );
 
+check( 'no intro font named for the base styles until one is chosen', blueworx_design_intro_css( blueworx_design_defaults() ), '' );
+/**
+ * Whether the base styles are on, as set by the check.
+ *
+ * @param string $feature Unused.
+ * @return bool
+ */
+function blueworx_feature_enabled( $feature ) {
+	return ! empty( $GLOBALS['site_styles_on'] );
+}
+
+check( 'no lead text rule is written for the base styles while they are off', false === strpos( blueworx_design_intro_css( with( array( 'intro_font' => 'serif' ) ) ), 'has-lead-font-size' ), true );
+$GLOBALS['site_styles_on'] = true;
+check( 'with the base styles on and an intro font chosen, lead text takes it', false !== strpos( blueworx_design_intro_css( with( array( 'intro_font' => 'serif' ) ) ), '.has-lead-font-size,.is-style-lead{font-family:var(--font-intro-chosen)' ), true );
+check( 'with no intro font chosen nothing is written, so lead text and lead-sized headings keep their fonts', blueworx_design_intro_css( blueworx_design_defaults() ), '' );
+unset( $GLOBALS['site_styles_on'] );
+check( 'a chosen intro font is named for the base styles', 0 === strpos( blueworx_design_intro_css( with( array( 'intro_font' => 'serif' ) ) ), ':root{--font-intro-chosen:Georgia' ), true );
 check( 'only the chosen fonts load', substr_count( blueworx_design_font_face_css( blueworx_design_defaults() ), '@font-face' ), 6 );
 check( 'one font for both loads once', substr_count( blueworx_design_font_face_css( with( array( 'body_font' => 'sora' ) ) ), '@font-face' ), 3 );
 $mono_faces = blueworx_design_font_face_css( with( array( 'label_font' => 'jetbrains-mono' ) ) );

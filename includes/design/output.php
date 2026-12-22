@@ -29,7 +29,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * @return string CSS.
  */
 function blueworx_design_page_css() {
-	return blueworx_design_font_face_css() . blueworx_design_css();
+	return blueworx_design_font_face_css() . blueworx_design_css() . blueworx_design_intro_css();
 }
 
 /**
@@ -243,7 +243,7 @@ function blueworx_design_editor_supports() {
 add_action( 'after_setup_theme', 'blueworx_design_editor_supports' );
 
 /**
- * Offers the site's three fonts in the block editor's font picker.
+ * Offers the site's four fonts in the block editor's font picker.
  *
  * Each points at its named style, so text set in the label font follows the
  * Design screen when the font there changes. Block plugins that use the
@@ -279,6 +279,11 @@ function blueworx_design_font_families( $theme_json ) {
 							'name'       => __( 'Label font', 'blueworx-labs-wordpress' ),
 							'slug'       => 'label',
 							'fontFamily' => 'var(--font-label)',
+						),
+						array(
+							'name'       => __( 'Intro font', 'blueworx-labs-wordpress' ),
+							'slug'       => 'intro',
+							'fontFamily' => 'var(--font-intro)',
 						),
 					),
 				),

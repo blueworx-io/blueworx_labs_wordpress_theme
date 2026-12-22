@@ -455,6 +455,7 @@
 
 .blueworx-list__description {
 	color: var(--color-text-muted);
+	font-family: var(--font-intro-chosen, inherit);
 	font-size: var(--text-lead);
 }
 
@@ -741,6 +742,7 @@
 .blueworx-404__text {
 	margin: var(--space-3) 0 0;
 	color: var(--color-text-muted);
+	font-family: var(--font-intro-chosen, inherit);
 	font-size: var(--text-lead);
 }
 

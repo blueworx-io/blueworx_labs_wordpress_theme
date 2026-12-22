@@ -239,7 +239,7 @@ test.describe('Spectra Blocks and the site design', () => {
       ['theme', ['primary', 'accent', 'third', 'fourth', 'third-tint', 'fourth-tint', 'ink', 'muted', 'surface', 'bg']],
     ]);
     expect(nonEmpty(offered.gradients)).toEqual([]);
-    expect(nonEmpty(offered.fonts)).toEqual([['theme', ['heading', 'body', 'label']]]);
+    expect(nonEmpty(offered.fonts)).toEqual([['theme', ['heading', 'body', 'label', 'intro']]]);
     expect(nonEmpty(offered.textSizes)).toEqual([['theme', ['small', 'body', 'lead', 'h3', 'h2', 'h1']]]);
     expect(nonEmpty(offered.spacing)).toEqual([['theme', ['1', '2', '3', '4', '6', '8', '12', '16', '24']]]);
     expect(offered.customColors).toBe(false);

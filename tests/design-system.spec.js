@@ -250,8 +250,8 @@ test.describe('BlueWorx > Design', () => {
   });
 
   test('a plugin reads every named style', async ({ page }) => {
-    // The contract in docs/design-system.md: 83 named styles.
-    expect(await homeHtml(page)).toContain('<!-- design tokens seen: 83,');
+    // The contract in docs/design-system.md: 84 named styles.
+    expect(await homeHtml(page)).toContain('<!-- design tokens seen: 84,');
   });
 
   test('site name and social links save', async ({ page }) => {
@@ -334,7 +334,7 @@ test.describe('Site design system alongside existing content and plugins', () =>
       expect(slugs).toContain('primary');
       expect(slugs).toEqual(expect.arrayContaining(['accent', 'third', 'fourth']));
 
-      // The three fonts are in the editor's font picker, each following the Design screen.
+      // The site's fonts are in the editor's font picker, each following the Design screen.
       const fonts = await page.evaluate(() => {
         const settings = wp.data.select('core/block-editor').getSettings();
         const families = settings.__experimentalFeatures?.typography?.fontFamilies?.theme || [];
@@ -345,6 +345,7 @@ test.describe('Site design system alongside existing content and plugins', () =>
           ['heading', 'var(--font-heading)'],
           ['body', 'var(--font-body)'],
           ['label', 'var(--font-label)'],
+          ['intro', 'var(--font-intro)'],
         ])
       );
       // "text" would collide with core's has-text-color class on every coloured block.

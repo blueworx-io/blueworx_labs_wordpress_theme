@@ -24,6 +24,7 @@ $blueworx_tagline  = wp_specialchars_decode( (string) get_bloginfo( 'description
 $blueworx_heading  = $blueworx_fonts[ $blueworx_settings['heading_font'] ];
 $blueworx_body     = $blueworx_fonts[ $blueworx_settings['body_font'] ];
 $blueworx_label    = $blueworx_fonts[ blueworx_design_label_font( $blueworx_settings ) ];
+$blueworx_intro    = $blueworx_fonts[ blueworx_design_intro_font( $blueworx_settings ) ];
 $blueworx_icon_url = get_site_icon_url( 128 );
 $blueworx_palette  = blueworx_design_palette();
 
@@ -209,8 +210,8 @@ $blueworx_chevron = blueworx_design_reference_icon( 'expand', 18 );
 		<div class="bw-ref-sec__body">
 			<p class="bw-ref-lede">
 				<?php
-				/* translators: 1: heading font, 2: body font, 3: label font. */
-				echo esc_html( sprintf( __( '%1$s sets headings. %2$s carries body text, buttons and forms. %3$s sets labels and small text: tags, numbers, captions. Fonts load from the site itself, never from Google. Headings have a desktop and a smaller phone size.', 'blueworx-labs-wordpress' ), $blueworx_heading['label'], $blueworx_body['label'], $blueworx_label['label'] ) );
+				/* translators: 1: heading font, 2: body font, 3: label font, 4: intro font. */
+				echo esc_html( sprintf( __( '%1$s sets headings. %2$s carries body text, buttons and forms. %3$s sets labels and small text: tags, numbers, captions. %4$s sets intro text, the larger line under a heading. Fonts load from the site itself, never from Google. Headings have a desktop and a smaller phone size.', 'blueworx-labs-wordpress' ), $blueworx_heading['label'], $blueworx_body['label'], $blueworx_label['label'], $blueworx_intro['label'] ) );
 				?>
 			</p>
 			<div class="bw-ref-fonts">
@@ -219,6 +220,7 @@ $blueworx_chevron = blueworx_design_reference_icon( 'expand', 18 );
 					array( __( 'Headings', 'blueworx-labs-wordpress' ), $blueworx_heading, 'var(--font-heading)', 700 ),
 					array( __( 'Body', 'blueworx-labs-wordpress' ), $blueworx_body, 'var(--font-body)', 400 ),
 					array( __( 'Labels', 'blueworx-labs-wordpress' ), $blueworx_label, 'var(--font-label)', 500 ),
+					array( __( 'Intro text', 'blueworx-labs-wordpress' ), $blueworx_intro, 'var(--font-intro)', 400 ),
 				) as $blueworx_font ) :
 					$blueworx_weights = $blueworx_font[1]['files'] ? implode( ' · ', array_map( 'absint', array_keys( $blueworx_font[1]['files'] ) ) ) : __( 'Every weight the device has', 'blueworx-labs-wordpress' );
 					?>
@@ -301,7 +303,7 @@ $blueworx_chevron = blueworx_design_reference_icon( 'expand', 18 );
 					<?php
 					foreach ( array(
 						'reading' => array( __( 'Reading', 'blueworx-labs-wordpress' ), 50 ),
-						'page'    => array( __( 'Page', 'blueworx-labs-wordpress' ), 83 ),
+						'page'    => array( __( 'Page', 'blueworx-labs-wordpress' ), 84 ),
 						'wide'    => array( __( 'Wide', 'blueworx-labs-wordpress' ), 100 ),
 					) as $blueworx_width => $blueworx_meta ) :
 						?>

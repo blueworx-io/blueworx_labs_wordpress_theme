@@ -172,8 +172,8 @@ test.describe('Design system reference page', () => {
 
     await expect(page.locator('#colours [data-token="--color-third"] .bw-ref-hex')).toHaveText(/^#[0-9a-f]{6}$/);
     await expect(page.locator('#colours [data-token="--color-fourth-tint"] .bw-ref-hex')).toHaveText(/^#[0-9a-f]{6}$/);
-    // Three font cards: headings, body and labels, the last following the body font by default.
-    await expect(page.locator('#typography .bw-ref-font')).toHaveCount(3);
+    // Four font cards: headings, body, labels and intro text, the last two following the body font by default.
+    await expect(page.locator('#typography .bw-ref-font')).toHaveCount(4);
     await expect(page.locator('#typography .bw-ref-font').nth(2)).toContainText('Labels');
     await expect(page.locator('#typography .bw-ref-font').nth(2)).toContainText('Inter');
   });

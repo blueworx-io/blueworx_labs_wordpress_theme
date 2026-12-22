@@ -155,6 +155,7 @@ function blueworx_design_tokens( $settings = null ) {
 	$t['--font-heading'] = blueworx_design_clean_font_value( $fonts[ $s['heading_font'] ]['stack'] );
 	$t['--font-body']    = blueworx_design_clean_font_value( $fonts[ $s['body_font'] ]['stack'] );
 	$t['--font-label']   = blueworx_design_clean_font_value( $fonts[ blueworx_design_label_font( $s ) ]['stack'] );
+	$t['--font-intro']   = blueworx_design_clean_font_value( $fonts[ blueworx_design_intro_font( $s ) ]['stack'] );
 
 	$type = $choices['type_scale'][ $s['type_scale'] ]['value'];
 
@@ -391,13 +392,13 @@ function blueworx_design_css( $settings = null ) {
 }
 
 /**
- * The fonts a set of choices uses: heading, body and label, each once.
+ * The fonts a set of choices uses: heading, body, label and intro, each once.
  *
  * @param array $settings Clean settings.
  * @return string[] Font ids.
  */
 function blueworx_design_chosen_fonts( $settings ) {
-	return array_values( array_unique( array( $settings['heading_font'], $settings['body_font'], blueworx_design_label_font( $settings ) ) ) );
+	return array_values( array_unique( array( $settings['heading_font'], $settings['body_font'], blueworx_design_label_font( $settings ), blueworx_design_intro_font( $settings ) ) ) );
 }
 
 /**
@@ -416,26 +417,68 @@ function blueworx_design_font_face_css( $settings = null ) {
 
 	foreach ( blueworx_design_chosen_fonts( $s ) as $id ) {
 		$family = preg_replace( '/[^A-Za-z0-9 _-]/', '', (string) $fonts[ $id ]['family'] );
-		$files  = isset( $fonts[ $id ]['files'] ) && is_array( $fonts[ $id ]['files'] ) ? $fonts[ $id ]['files'] : array();
 
 		if ( '' === $family ) {
 			continue;
 		}
 
-		foreach ( $files as $weight => $url ) {
-			$url = preg_replace( '/["\'()<>;{}\s\\\\]/', '', esc_url_raw( (string) $url ) );
+		// Upright faces, then italic ones.
+		foreach ( array(
+			'normal' => 'files',
+			'italic' => 'italic_files',
+		) as $style => $key ) {
+			$files = isset( $fonts[ $id ][ $key ] ) && is_array( $fonts[ $id ][ $key ] ) ? $fonts[ $id ][ $key ] : array();
 
-			if ( '' === $url ) {
-				continue;
+			foreach ( $files as $weight => $url ) {
+				$url = preg_replace( '/["\'()<>;{}\s\\\\]/', '', esc_url_raw( (string) $url ) );
+
+				if ( '' === $url ) {
+					continue;
+				}
+
+				$css .= sprintf(
+					'@font-face{font-family:"%1$s";font-style:%2$s;font-weight:%3$d;font-display:swap;src:url(%4$s) format("%5$s");}',
+					$family,
+					$style,
+					absint( $weight ),
+					$url,
+					blueworx_design_font_format( $url )
+				);
 			}
-
-			$css .= sprintf(
-				'@font-face{font-family:"%1$s";font-style:normal;font-weight:%2$d;font-display:swap;src:url(%3$s) format("woff2");}',
-				$family,
-				absint( $weight ),
-				$url
-			);
 		}
+	}
+
+	return $css;
+}
+
+/**
+ * Names the intro font for the base styles, but only once one is chosen.
+ *
+ * Intro text keeps the font it inherits until an intro font is picked: a lead
+ * paragraph inside a block with its own font must not be switched to the body
+ * font by an update. The base styles read this name with "inherit" as the
+ * fallback, so it exists only when there is a choice to apply.
+ *
+ * @param array|null $settings Choices; null reads the site's.
+ * @return string CSS.
+ */
+function blueworx_design_intro_css( $settings = null ) {
+	$s = null === $settings ? blueworx_design_settings() : blueworx_design_sanitize( $settings );
+
+	if ( '' === $s['intro_font'] ) {
+		return '';
+	}
+
+	$css = ':root{--font-intro-chosen:' . blueworx_design_tokens( $s )['--font-intro'] . ';}';
+
+	// The base styles' own lead text, only when they are on and only now: a rule
+	// that is always there would switch a lead-sized heading or a block with its
+	// own font to the body font whenever no intro font was picked. Written with
+	// the weight of a class, not as a :where() rule, so that once a font is
+	// chosen it wins over the heading style, which loads after it. A font a
+	// block sets for itself is a preset class or an inline style and still wins.
+	if ( function_exists( 'blueworx_feature_enabled' ) && blueworx_feature_enabled( 'site_styles' ) ) {
+		$css .= '.has-lead-font-size,.is-style-lead{font-family:var(--font-intro-chosen);}';
 	}
 
 	return $css;
