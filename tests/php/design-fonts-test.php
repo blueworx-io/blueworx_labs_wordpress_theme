@@ -62,6 +62,11 @@ function wp_mkdir_p( $dir ) {
 	return is_dir( $dir ) || mkdir( $dir, 0777, true ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_mkdir -- Stub.
 }
 
+function wp_cache_delete( $key, $group = '' ) {
+	$GLOBALS['cache_deleted'][] = $group . ':' . $key;
+	return true;
+}
+
 function clean_dirsize_cache( $path ) {
 	$GLOBALS['dirsize_cleaned'][] = basename( $path );
 }
@@ -402,9 +407,24 @@ $GLOBALS['during_delete'] = function () use ( $scratch ) {
 };
 check( 'a removal that cannot delete the file fails', blueworx_design_font_remove( 'mine', $mine ), false );
 unset( $GLOBALS['delete_fails'] );
+check( 'the list is read afresh before a failed removal is put back', in_array( 'options:blueworx_design_uploaded_fonts', $GLOBALS['cache_deleted'], true ), true );
 check( 'the font whose file would not go is listed again', isset( blueworx_design_uploaded_fonts_list()['mine'] ), true );
 check( 'and the font added by someone else in the meantime is still there', isset( blueworx_design_uploaded_fonts_list()['theirs'] ), true );
 blueworx_design_font_remove( 'mine', $mine );
+
+// If someone uploads the same weight and style while the old file will not delete, theirs stays.
+blueworx_design_font_add( 'Mine', 400, false, font_upload( 'wOF2' ), 'm.woff2' );
+$mine                     = blueworx_design_uploaded_fonts_list()['mine']['files'][0]['file'];
+$GLOBALS['delete_fails']  = true;
+$GLOBALS['during_delete'] = function () {
+	unset( $GLOBALS['during_delete'] );
+	blueworx_design_font_add( 'Mine', 400, false, font_upload( 'wOF2', 'newer.bin' ), 'newer.woff2' );
+};
+blueworx_design_font_remove( 'mine', $mine );
+unset( $GLOBALS['delete_fails'] );
+$now = blueworx_design_uploaded_fonts_list()['mine']['files'];
+check( 'a newer file for the same weight stays the one in use', array( count( $now ), $now[0]['file'] === $mine ), array( 1, false ) );
+blueworx_design_font_remove( 'mine', $now[0]['file'] );
 blueworx_design_font_remove( 'theirs', blueworx_design_uploaded_fonts_list()['theirs']['files'][0]['file'] );
 
 // --- Who may upload, and the site's own upload rules. ---

@@ -46,33 +46,35 @@ function blueworx_design_local_path( $url ) {
 	// Addresses are compared without http or https, which the site, its admin
 	// and the uploads folder do not always agree on. The start is dropped
 	// before they are ordered, so the order is of what is compared.
-	$strip   = function ( $address ) {
+	$strip = function ( $address ) {
 		return (string) preg_replace( '#^https?:#i', '', (string) $address );
 	};
+	// A list of pairs, not a map keyed by address: two folders can share one
+	// address once the protocol is gone, and both must be tried.
 	$roots   = array(
-		$strip( BLUEWORX_LABS_URL )                => BLUEWORX_LABS_PATH,
-		$strip( trailingslashit( content_url() ) ) => trailingslashit( WP_CONTENT_DIR ),
+		array( $strip( BLUEWORX_LABS_URL ), BLUEWORX_LABS_PATH ),
+		array( $strip( trailingslashit( content_url() ) ), trailingslashit( WP_CONTENT_DIR ) ),
 	);
 	$uploads = wp_upload_dir( null, false );
 
 	if ( is_array( $uploads ) && empty( $uploads['error'] ) && ! empty( $uploads['baseurl'] ) && ! empty( $uploads['basedir'] ) ) {
-		$roots[ $strip( trailingslashit( $uploads['baseurl'] ) ) ] = trailingslashit( $uploads['basedir'] );
+		$roots[] = array( $strip( trailingslashit( $uploads['baseurl'] ) ), trailingslashit( $uploads['basedir'] ) );
 	}
 
 	// The longest address first. Each is the start of the next shorter one's
 	// territory (uploads inside wp-content, the theme inside it too, or an uploads
 	// address that is the whole site), and the broader match would send the file
 	// to the wrong place on disk.
-	uksort(
+	usort(
 		$roots,
 		function ( $a, $b ) {
-			return strlen( $b ) - strlen( $a );
+			return strlen( $b[0] ) - strlen( $a[0] );
 		}
 	);
 
 	$url = $strip( $url );
 
-	foreach ( $roots as $base_url => $base_path ) {
+	foreach ( $roots as list( $base_url, $base_path ) ) {
 		if ( 0 !== strpos( $url, $base_url ) ) {
 			continue;
 		}
@@ -85,7 +87,11 @@ function blueworx_design_local_path( $url ) {
 
 		$path = $base_path . $relative;
 
-		return is_readable( $path ) && is_file( $path ) ? $path : '';
+		// The first folder that really holds the file; the next one is tried
+		// when this one does not.
+		if ( is_readable( $path ) && is_file( $path ) ) {
+			return $path;
+		}
 	}
 
 	return '';

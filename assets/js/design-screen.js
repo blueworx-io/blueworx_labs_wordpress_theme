@@ -134,12 +134,23 @@
           return new FontFace('blueworx-upload-check', bytes).load();
         })
         .then(function () {
+          // A different file was picked while this one was being read: the form
+          // would send that one, which has not been looked at. Pressing Save
+          // again checks it.
+          if (fontInput.files[0] !== file) {
+            return;
+          }
+
           fontInput.setCustomValidity('');
           fontForm.dataset.blueworxFontChecked = '1';
           fontForm.submit();
         })
         .catch(function () {
           var labels = window.blueworxDesignScreen || {};
+
+          if (fontInput.files[0] !== file) {
+            return;
+          }
 
           fontInput.setCustomValidity(labels.fontBad || 'That file could not be read as a font.');
           fontInput.reportValidity();

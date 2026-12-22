@@ -56,14 +56,21 @@ async function uploadFont(page, { family, weight = '400', italic = false, name =
   // The screen asks the browser to read a font before sending it. Tests of what the server
   // does with a bad file say the browser has already looked, so the file still reaches it.
   if (skipBrowserCheck) await page.evaluate(() => { document.getElementById('blueworx_font_file').form.dataset.blueworxFontChecked = '1'; });
-  await page.locator('.bw-savebar button[type="submit"]').click();
-  await page.waitForLoadState('domcontentloaded');
+  await save(page);
 }
 
-/** Saves the screen as it stands. */
+/**
+ * Saves the screen as it stands, and waits until the page that follows has loaded.
+ *
+ * Waits for the navigation itself, not only for "loaded": with a font file in the form the
+ * browser reads it before sending, so the page can still be the old one for a moment, and
+ * moving on then would cut the upload short.
+ */
 async function save(page) {
-  await page.locator('.bw-savebar button[type="submit"]').click();
-  await page.waitForLoadState('domcontentloaded');
+  await Promise.all([
+    page.waitForNavigation({ waitUntil: 'domcontentloaded' }),
+    page.locator('.bw-savebar button[type="submit"]').click(),
+  ]);
 }
 
 /** The font choices the site has right now. */

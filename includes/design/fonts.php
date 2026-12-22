@@ -674,17 +674,31 @@ function blueworx_design_font_remove( $slug, $file ) {
 		// Put this one file back into the list as it stands now, rather than
 		// the list as it was a moment ago: someone else may have saved a font
 		// change in between, and theirs must not be lost.
-		$now = blueworx_design_uploaded_fonts_list();
+		// The list is read afresh: within one request WordPress hands back the
+		// copy it read at the start, which is exactly what may be out of date.
+		wp_cache_delete( blueworx_design_uploaded_fonts_option(), 'options' );
 
-		if ( ! isset( $now[ $slug ] ) ) {
+		$now   = blueworx_design_uploaded_fonts_list();
+		$taken = false;
+
+		if ( isset( $now[ $slug ] ) ) {
+			// If someone has since uploaded a file for the same weight and style,
+			// theirs is the one the site should use: the old one is not put back
+			// over it.
+			foreach ( $now[ $slug ]['files'] as $existing ) {
+				$taken = $taken || ( $existing['weight'] === $gone['weight'] && $existing['italic'] === $gone['italic'] );
+			}
+		} else {
 			$now[ $slug ] = array(
 				'family' => $family,
 				'files'  => array(),
 			);
 		}
 
-		$now[ $slug ]['files'][] = $gone;
-		update_option( blueworx_design_uploaded_fonts_option(), $now, false );
+		if ( ! $taken ) {
+			$now[ $slug ]['files'][] = $gone;
+			update_option( blueworx_design_uploaded_fonts_option(), $now, false );
+		}
 
 		return false;
 	}

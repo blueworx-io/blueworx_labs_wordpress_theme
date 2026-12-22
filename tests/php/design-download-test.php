@@ -319,6 +319,14 @@ $GLOBALS['uploads'] = array(
 );
 check( 'a protocol-relative uploads address is found before the wider wp-content one', blueworx_design_local_path( 'https://site.test/wp-content/cdn/a/font.woff2' ), $scratch . '/uploads2/a/font.woff2' );
 
+// Two folders at one address once the protocol is gone: the one without the file does not hide the other.
+$GLOBALS['uploads'] = array(
+	'basedir' => $scratch . '/uploads2',
+	'baseurl' => 'http://site.test/wp-content/themes/blueworx-labs-wordpress-theme/',
+	'error'   => false,
+);
+check( 'a folder that shares an address but lacks the file does not hide the one that has it', blueworx_design_local_path( BLUEWORX_LABS_URL . 'assets/fonts/inter-400.woff2' ), BLUEWORX_LABS_PATH . 'assets/fonts/inter-400.woff2' );
+
 // An uploads address that is the whole site must not hide the theme's own files.
 $GLOBALS['uploads'] = array(
 	'basedir' => $scratch . '/uploads2',
