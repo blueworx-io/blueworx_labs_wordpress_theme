@@ -482,7 +482,7 @@ function blueworx_design_fonts_card() {
 					'name'  => 'blueworx_font_remove[]',
 					'value' => $slug . '|' . $file['file'],
 					/* translators: 1: font family, 2: weight such as "Bold (700)", 3: "Upright" or "Italic". */
-					'label' => sprintf( __( 'Remove %1$s, %2$s, %3$s', 'blueworx-labs-wordpress' ), $entry['family'], $weights[ $file['weight'] ], $file['italic'] ? __( 'italic', 'blueworx-labs-wordpress' ) : __( 'upright', 'blueworx-labs-wordpress' ) ),
+					'label' => sprintf( __( 'Remove %1$s, %2$s, %3$s', 'blueworx-labs-wordpress' ), $entry['family'], $weights[ $file['weight'] ], $file['italic'] ? __( 'italic', 'blueworx-labs-wordpress' ) : __( 'upright', 'blueworx-labs-wordpress' ) ) . ( $file['stale'] ? ' ' . __( '(old copy that could not be deleted)', 'blueworx-labs-wordpress' ) : '' ),
 				)
 			);
 		}
@@ -490,7 +490,7 @@ function blueworx_design_fonts_card() {
 		$upright = false;
 
 		foreach ( $entry['files'] as $file ) {
-			$upright = $upright || ! $file['italic'];
+			$upright = $upright || ( ! $file['italic'] && ! $file['stale'] );
 		}
 
 		$held .= blueworx_ds_field(

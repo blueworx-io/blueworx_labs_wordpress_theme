@@ -92,6 +92,26 @@ function content_url( $path = '' ) {
 	return 'https://site.test/wp-content/' . ltrim( $path, '/' );
 }
 
+function add_option( $key, $value = '', $deprecated = '', $autoload = 'yes' ) {
+	if ( array_key_exists( $key, $GLOBALS['options'] ) ) {
+		return false;
+	}
+
+	$GLOBALS['options'][ $key ] = $value;
+
+	return true;
+}
+
+function delete_option( $key ) {
+	unset( $GLOBALS['options'][ $key ] );
+
+	return true;
+}
+
+function wp_cache_delete( $key, $group = '' ) {
+	return true;
+}
+
 /**
  * The files a pattern matches, or none.
  *
@@ -326,6 +346,20 @@ $GLOBALS['uploads'] = array(
 	'error'   => false,
 );
 check( 'a folder that shares an address but lacks the file does not hide the one that has it', blueworx_design_local_path( BLUEWORX_LABS_URL . 'assets/fonts/inter-400.woff2' ), BLUEWORX_LABS_PATH . 'assets/fonts/inter-400.woff2' );
+
+// A font missing from the folder that owns its address is missing, even if wp-content holds an old copy.
+$old_dir = dirname( __DIR__, 2 ) . '/.wp-test-none/cdn';
+mkdir( $old_dir, 0777, true ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_mkdir -- A scratch folder for this check only.
+file_put_contents( $old_dir . '/stale.woff2', font_fixture_bytes( 'wOF2' ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- Scratch file.
+$GLOBALS['uploads'] = array(
+	'basedir' => $scratch . '/uploads2',
+	'baseurl' => 'https://site.test/wp-content/cdn',
+	'error'   => false,
+);
+check( 'an old copy under wp-content is not taken for a font missing from the uploads folder', blueworx_design_local_path( 'https://site.test/wp-content/cdn/stale.woff2' ), '' );
+unlink( $old_dir . '/stale.woff2' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink -- Scratch file.
+rmdir( $old_dir ); // phpcs:ignore WordPress.WP.AlternativeFunctions.rmdir_rmdir -- Scratch folder.
+rmdir( dirname( $old_dir ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.rmdir_rmdir -- Scratch folder.
 
 // An uploads address that is the whole site must not hide the theme's own files.
 $GLOBALS['uploads'] = array(

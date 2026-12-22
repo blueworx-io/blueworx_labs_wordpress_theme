@@ -186,6 +186,7 @@ function blueworx_design_uploaded_fonts_list() {
 				'file'   => $file['file'],
 				'weight' => $weight,
 				'italic' => ! empty( $file['italic'] ),
+				'stale'  => ! empty( $file['stale'] ),
 			);
 		}
 
@@ -252,6 +253,12 @@ function blueworx_design_uploaded_fonts() {
 		);
 
 		foreach ( $entry['files'] as $file ) {
+			// An old copy that could not be deleted is listed so it can be removed,
+			// and is never served or chosen.
+			if ( $file['stale'] ) {
+				continue;
+			}
+
 			$key = $file['italic'] ? 'italic_files' : 'files';
 			$url = $dir['url'] . '/' . $file['file'];
 
@@ -470,6 +477,73 @@ function blueworx_design_font_add( $family, $weight, $italic, $tmp, $name ) {
 		return $dir;
 	}
 
+	// One change to the list at a time: it is read, changed and saved, and two
+	// people doing that together would lose one of the changes.
+	if ( ! blueworx_design_fonts_lock() ) {
+		return new WP_Error( 'busy', __( 'Another change to the fonts is being made. Try again in a moment.', 'blueworx-labs-wordpress' ) );
+	}
+
+	try {
+		return blueworx_design_font_store( $family, $slug, $weight, $italic, $tmp, $real, $dir );
+	} finally {
+		blueworx_design_fonts_unlock();
+	}
+}
+
+/**
+ * Takes the lock on the list of uploaded fonts.
+ *
+ * WordPress has no way to change an option only if it is as it was read, so
+ * changes to this list take turns. The lock is an option that can only be
+ * added once; one left by a request that died is taken over after 30 seconds.
+ *
+ * @return bool Whether this request now holds the lock.
+ */
+function blueworx_design_fonts_lock() {
+	$name     = 'blueworx_design_fonts_lock';
+	$attempts = (int) apply_filters( 'blueworx_design_fonts_lock_attempts', 30 );
+
+	for ( $i = 0; $i < $attempts; $i++ ) {
+		if ( add_option( $name, time(), '', false ) ) {
+			return true;
+		}
+
+		wp_cache_delete( $name, 'options' );
+		$held = (int) get_option( $name );
+
+		if ( $held && time() - $held > 30 ) {
+			delete_option( $name );
+			continue;
+		}
+
+		usleep( 100000 );
+	}
+
+	return false;
+}
+
+/**
+ * Lets go of the lock on the list of uploaded fonts.
+ *
+ * @return void
+ */
+function blueworx_design_fonts_unlock() {
+	delete_option( 'blueworx_design_fonts_lock' );
+}
+
+/**
+ * Stores a font file whose checks have passed, with the lock held.
+ *
+ * @param string $family Clean family name.
+ * @param string $slug   Its slug.
+ * @param int    $weight Weight.
+ * @param bool   $italic Whether italic.
+ * @param string $tmp    Path of the file.
+ * @param string $real   Its real type (extension).
+ * @param array  $dir    From blueworx_design_font_dir().
+ * @return string|WP_Error The family name, or what went wrong.
+ */
+function blueworx_design_font_store( $family, $slug, $weight, $italic, $tmp, $real, $dir ) {
 	$list     = blueworx_design_uploaded_fonts_list();
 	$have     = 0;
 	$replaces = false;
@@ -488,7 +562,7 @@ function blueworx_design_font_add( $family, $weight, $italic, $tmp, $name ) {
 		// so it does not count against the limit.
 		if ( (string) $key === $slug ) {
 			foreach ( $entry['files'] as $existing ) {
-				$replaces = $replaces || ( $existing['weight'] === $weight && $existing['italic'] === $italic );
+				$replaces = $replaces || ( ! $existing['stale'] && $existing['weight'] === $weight && $existing['italic'] === $italic );
 			}
 		}
 	}
@@ -528,7 +602,7 @@ function blueworx_design_font_add( $family, $weight, $italic, $tmp, $name ) {
 	$kept     = array();
 
 	foreach ( $list[ $slug ]['files'] as $existing ) {
-		if ( $existing['weight'] === $weight && $existing['italic'] === $italic ) {
+		if ( ! $existing['stale'] && $existing['weight'] === $weight && $existing['italic'] === $italic ) {
 			$replaced[] = $existing['file'];
 		} else {
 			$kept[] = $existing;
@@ -560,8 +634,22 @@ function blueworx_design_font_add( $family, $weight, $italic, $tmp, $name ) {
 	}
 
 	if ( $stuck ) {
+		// An old file that will not delete is still public, so it goes back into the
+		// list as an old copy: it is never served, but it shows on the Design screen
+		// to be removed again.
+		foreach ( $stuck as $old ) {
+			$list[ $slug ]['files'][] = array(
+				'file'   => $old,
+				'weight' => $weight,
+				'italic' => $italic,
+				'stale'  => true,
+			);
+		}
+
+		update_option( blueworx_design_uploaded_fonts_option(), $list, false );
+
 		/* translators: %s: file names. */
-		return new WP_Error( 'cleanup', sprintf( __( 'The new file is in place, but the old one (%s) could not be deleted from the uploads folder. Delete it by hand.', 'blueworx-labs-wordpress' ), implode( ', ', $stuck ) ) );
+		return new WP_Error( 'cleanup', sprintf( __( 'The new file is in place, but the old one (%s) could not be deleted from the uploads folder. It is listed as an old copy: tick Remove beside it to try again.', 'blueworx-labs-wordpress' ), implode( ', ', $stuck ) ) );
 	}
 
 	return $family;
@@ -619,7 +707,25 @@ function blueworx_design_font_forget_usage( $path ) {
  * @return bool Whether the file was removed.
  */
 function blueworx_design_font_remove( $slug, $file ) {
-	$slug = (string) $slug;
+	if ( ! blueworx_design_fonts_lock() ) {
+		return false;
+	}
+
+	try {
+		return blueworx_design_font_remove_locked( (string) $slug, $file );
+	} finally {
+		blueworx_design_fonts_unlock();
+	}
+}
+
+/**
+ * Removes one uploaded font file, with the lock held.
+ *
+ * @param string $slug A family's slug.
+ * @param string $file The file's name, as stored.
+ * @return bool Whether the file was removed.
+ */
+function blueworx_design_font_remove_locked( $slug, $file ) {
 	$list = blueworx_design_uploaded_fonts_list();
 
 	if ( ! isset( $list[ $slug ] ) ) {
@@ -686,7 +792,7 @@ function blueworx_design_font_remove( $slug, $file ) {
 			// theirs is the one the site should use: the old one is not put back
 			// over it.
 			foreach ( $now[ $slug ]['files'] as $existing ) {
-				$taken = $taken || ( $existing['weight'] === $gone['weight'] && $existing['italic'] === $gone['italic'] );
+				$taken = $taken || ( ! $existing['stale'] && ! $gone['stale'] && $existing['weight'] === $gone['weight'] && $existing['italic'] === $gone['italic'] );
 			}
 		} else {
 			$now[ $slug ] = array(

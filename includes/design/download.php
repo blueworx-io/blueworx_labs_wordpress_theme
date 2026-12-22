@@ -74,10 +74,21 @@ function blueworx_design_local_path( $url ) {
 
 	$url = $strip( $url );
 
+	$matched = null;
+
 	foreach ( $roots as list( $base_url, $base_path ) ) {
 		if ( 0 !== strpos( $url, $base_url ) ) {
 			continue;
 		}
+
+		// Folders at the very same address are all tried. A wider address is
+		// not: the more specific one owns the file, and if it is not there, a
+		// copy under the wider folder is an old one, not this font.
+		if ( null !== $matched && strlen( $base_url ) !== $matched ) {
+			break;
+		}
+
+		$matched = strlen( $base_url );
 
 		$relative = substr( $url, strlen( $base_url ) );
 

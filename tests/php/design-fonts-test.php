@@ -62,6 +62,22 @@ function wp_mkdir_p( $dir ) {
 	return is_dir( $dir ) || mkdir( $dir, 0777, true ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_mkdir -- Stub.
 }
 
+function add_option( $key, $value = '', $deprecated = '', $autoload = 'yes' ) {
+	if ( array_key_exists( $key, $GLOBALS['options'] ) ) {
+		return false;
+	}
+
+	$GLOBALS['options'][ $key ] = $value;
+
+	return true;
+}
+
+function delete_option( $key ) {
+	unset( $GLOBALS['options'][ $key ] );
+
+	return true;
+}
+
 function wp_cache_delete( $key, $group = '' ) {
 	$GLOBALS['cache_deleted'][] = $group . ':' . $key;
 	return true;
@@ -401,9 +417,12 @@ check( 'tried again, it goes', blueworx_design_font_remove( 'keep-me', $keep ), 
 blueworx_design_font_add( 'Mine', 400, false, font_upload( 'wOF2' ), 'm.woff2' );
 $mine                     = blueworx_design_uploaded_fonts_list()['mine']['files'][0]['file'];
 $GLOBALS['delete_fails']  = true;
-$GLOBALS['during_delete'] = function () use ( $scratch ) {
+$GLOBALS['during_delete'] = function () {
 	unset( $GLOBALS['during_delete'] );
+	// Someone who got in while the lock was not held, as after a lock taken over as stale.
+	blueworx_design_fonts_unlock();
 	blueworx_design_font_add( 'Theirs', 400, false, font_upload( 'wOF2', 'theirs.bin' ), 't.woff2' );
+	add_option( 'blueworx_design_fonts_lock', time() );
 };
 check( 'a removal that cannot delete the file fails', blueworx_design_font_remove( 'mine', $mine ), false );
 unset( $GLOBALS['delete_fails'] );
@@ -418,7 +437,9 @@ $mine                     = blueworx_design_uploaded_fonts_list()['mine']['files
 $GLOBALS['delete_fails']  = true;
 $GLOBALS['during_delete'] = function () {
 	unset( $GLOBALS['during_delete'] );
+	blueworx_design_fonts_unlock();
 	blueworx_design_font_add( 'Mine', 400, false, font_upload( 'wOF2', 'newer.bin' ), 'newer.woff2' );
+	add_option( 'blueworx_design_fonts_lock', time() );
 };
 blueworx_design_font_remove( 'mine', $mine );
 unset( $GLOBALS['delete_fails'] );
@@ -426,6 +447,36 @@ $now = blueworx_design_uploaded_fonts_list()['mine']['files'];
 check( 'a newer file for the same weight stays the one in use', array( count( $now ), $now[0]['file'] === $mine ), array( 1, false ) );
 blueworx_design_font_remove( 'mine', $now[0]['file'] );
 blueworx_design_font_remove( 'theirs', blueworx_design_uploaded_fonts_list()['theirs']['files'][0]['file'] );
+
+// --- Changes take turns. ---
+check( 'the lock is let go after a font is added', array_key_exists( 'blueworx_design_fonts_lock', $GLOBALS['options'] ), false );
+$GLOBALS['options']['blueworx_design_fonts_lock']          = time();
+$GLOBALS['filters']['blueworx_design_fonts_lock_attempts'] = function () {
+	return 2;
+};
+$res = blueworx_design_font_add( 'Waiting', 400, false, font_upload( 'wOF2' ), 'w.woff2' );
+check( 'while someone else is changing the fonts, a change asks to try again', is_wp_error( $res ) && 'busy' === $res->get_error_code(), true );
+check( 'and a removal does not go ahead', blueworx_design_font_remove( 'aero-matics', blueworx_design_uploaded_fonts_list()['aero-matics']['files'][0]['file'] ), false );
+$GLOBALS['options']['blueworx_design_fonts_lock'] = time() - 100;
+check( 'a lock left behind by a request that died is taken over', is_wp_error( blueworx_design_font_add( 'Waiting', 400, false, font_upload( 'wOF2' ), 'w.woff2' ) ), false );
+unset( $GLOBALS['filters']['blueworx_design_fonts_lock_attempts'] );
+check( 'and let go again', array_key_exists( 'blueworx_design_fonts_lock', $GLOBALS['options'] ), false );
+blueworx_design_font_remove( 'waiting', blueworx_design_uploaded_fonts_list()['waiting']['files'][0]['file'] );
+
+// --- An old file that will not delete stays visible. ---
+blueworx_design_font_add( 'Replaced', 400, false, font_upload( 'wOF2' ), 'r.woff2' );
+$old                     = blueworx_design_uploaded_fonts_list()['replaced']['files'][0]['file'];
+$GLOBALS['delete_fails'] = true;
+$res                     = blueworx_design_font_add( 'Replaced', 400, false, font_upload( 'wOF2' ), 'r2.woff2' );
+unset( $GLOBALS['delete_fails'] );
+check( 'a replacement whose old file will not delete says so', is_wp_error( $res ) && 'cleanup' === $res->get_error_code(), true );
+$held = blueworx_design_uploaded_fonts_list()['replaced']['files'];
+check( 'the old file is still listed, as an old copy', array( count( $held ), $held[1]['file'], $held[1]['stale'] ), array( 2, $old, true ) );
+check( 'only the new file is served', count( blueworx_design_fonts()['upload-replaced']['files'] ), 1 );
+check( 'and it is not the old one', false === strpos( blueworx_design_fonts()['upload-replaced']['files'][400], $old ), true );
+check( 'the old copy can be removed when the folder allows it', blueworx_design_font_remove( 'replaced', $old ), true );
+check( 'leaving the new file', count( blueworx_design_uploaded_fonts_list()['replaced']['files'] ), 1 );
+blueworx_design_font_remove( 'replaced', blueworx_design_uploaded_fonts_list()['replaced']['files'][0]['file'] );
 
 // --- Who may upload, and the site's own upload rules. ---
 $GLOBALS['cannot'] = array( 'upload_files' );
