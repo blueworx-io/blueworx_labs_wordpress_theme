@@ -281,6 +281,33 @@ function blueworx_design_uploaded_fonts() {
 }
 
 /**
+ * What the Design screen says under an uploaded font that cannot be chosen.
+ *
+ * Only files in use count: an old copy that could not be deleted is listed but
+ * never served.
+ *
+ * @param array $entry One family from blueworx_design_uploaded_fonts_list().
+ * @return string The note, or '' when the font can be chosen.
+ */
+function blueworx_design_font_family_note( $entry ) {
+	$active  = false;
+	$upright = false;
+
+	foreach ( $entry['files'] as $file ) {
+		if ( ! $file['stale'] ) {
+			$active  = true;
+			$upright = $upright || ! $file['italic'];
+		}
+	}
+
+	if ( ! $active ) {
+		return __( 'This font only has old copies that could not be deleted, so it cannot be chosen. Remove them, or add a new file for it.', 'blueworx-labs-wordpress' );
+	}
+
+	return $upright ? '' : __( 'This font has only italic files, so it cannot be chosen yet. Add an upright file for it, or remove it.', 'blueworx-labs-wordpress' );
+}
+
+/**
  * What a file claims to be, from its first four bytes.
  *
  * @param string $path File to check.
@@ -332,9 +359,8 @@ function blueworx_design_font_structure_ok( $path, $ext ) {
 		}
 
 		// A woff2's compressed font data and its optional notes must sit inside the
-		// file. Its data is compressed with Brotli, which cannot be unpacked here,
-		// so a file damaged in the middle that keeps its length is caught by the
-		// browser and not by this check.
+		// file. Whether that data unpacks is checked on upload, by
+		// blueworx_design_font_woff2_unpacks().
 		if ( 'woff2' === $ext ) {
 			$w = unpack( 'Nsfnt/Ncompressed/nmajor/nminor/NmetaOffset/NmetaLength/NmetaOrig/NprivOffset/NprivLength', substr( $head, 16, 32 ) );
 
@@ -389,6 +415,106 @@ function blueworx_design_font_structure_ok( $path, $ext ) {
 }
 
 /**
+ * Reads one of a woff2's variable-length numbers (UIntBase128).
+ *
+ * @param string $data The file.
+ * @param int    $pos  Where the number starts; moved past it.
+ * @return int|null The number, or null when it is not a valid one.
+ */
+function blueworx_design_font_base128( $data, &$pos ) {
+	$value = 0;
+
+	for ( $i = 0; $i < 5; $i++ ) {
+		if ( $pos >= strlen( $data ) ) {
+			return null;
+		}
+
+		$byte = ord( $data[ $pos ] );
+		++$pos;
+
+		if ( ( 0 === $i && 0x80 === $byte ) || ( $value & 0xFE000000 ) ) {
+			return null;
+		}
+
+		$value = ( $value << 7 ) | ( $byte & 0x7F );
+
+		if ( ! ( $byte & 0x80 ) ) {
+			return $value;
+		}
+	}
+
+	return null;
+}
+
+/**
+ * Whether a woff2's compressed font data unpacks to the tables it lists.
+ *
+ * A woff2 keeps all its tables in one block compressed with Brotli. A file
+ * damaged in the middle keeps its length and its header, so only unpacking
+ * that block shows the damage. PHP can unpack it only with the brotli
+ * extension, which many hosts leave out.
+ *
+ * @param string $path A file that passed blueworx_design_font_structure_ok() as a woff2.
+ * @return bool|null True when it unpacks whole, false when it does not, null when this server cannot tell.
+ */
+function blueworx_design_font_woff2_unpacks( $path ) {
+	$unpack = apply_filters( 'blueworx_design_font_brotli', function_exists( 'brotli_uncompress' ) ? 'brotli_uncompress' : null );
+	$data   = is_readable( $path ) ? (string) file_get_contents( $path ) : ''; // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- A font file the visitor just uploaded, up to 5 MB.
+
+	// A collection of fonts has a second list this does not read.
+	if ( ! is_callable( $unpack ) || 'ttcf' === substr( $data, 4, 4 ) ) {
+		return null;
+	}
+
+	if ( strlen( $data ) < 48 ) {
+		return false;
+	}
+
+	$h     = unpack( 'ntables', substr( $data, 12, 2 ) ) + unpack( 'Ncompressed', substr( $data, 20, 4 ) );
+	$pos   = 48;
+	$total = 0;
+
+	// Each table's size once unpacked: its own size, or the size of the
+	// rearranged copy a woff2 may keep of it instead (glyf and loca are
+	// rearranged unless their flags say not, other tables only when they say so).
+	for ( $i = 0; $i < $h['tables']; $i++ ) {
+		if ( $pos >= strlen( $data ) ) {
+			return false;
+		}
+
+		$flags = ord( $data[ $pos ] );
+		$tag   = '';
+		++$pos;
+
+		if ( 63 === ( $flags & 0x3F ) ) {
+			$tag  = substr( $data, $pos, 4 );
+			$pos += 4;
+		}
+
+		$size = blueworx_design_font_base128( $data, $pos );
+		$glyf = in_array( $flags & 0x3F, array( 10, 11 ), true ) || in_array( $tag, array( 'glyf', 'loca' ), true );
+
+		if ( $glyf ? 0 === $flags >> 6 : 0 !== $flags >> 6 ) {
+			$size = null === $size ? null : blueworx_design_font_base128( $data, $pos );
+		}
+
+		if ( null === $size ) {
+			return false;
+		}
+
+		$total += $size;
+	}
+
+	if ( $pos + $h['compressed'] > strlen( $data ) ) {
+		return false;
+	}
+
+	$out = call_user_func( $unpack, substr( $data, $pos, $h['compressed'] ) );
+
+	return is_string( $out ) && strlen( $out ) === $total;
+}
+
+/**
  * Checks a file is a whole font of an allowed type.
  *
  * @param string $path File to check.
@@ -411,9 +537,10 @@ function blueworx_design_font_detect( $path ) {
  * @param bool   $italic  Whether this is the italic face.
  * @param string $tmp     Path of the uploaded file.
  * @param string $name    The file's original name.
+ * @param string $checked The file's CRC-32, as the browser sent it after loading the file as a font; '' when it did not.
  * @return string|WP_Error The family name that was stored, or what went wrong.
  */
-function blueworx_design_font_add( $family, $weight, $italic, $tmp, $name ) {
+function blueworx_design_font_add( $family, $weight, $italic, $tmp, $name, $checked = '' ) {
 	// WordPress's own rule for who may put files on the site; the Design
 	// capability can be widened by a filter and is not that.
 	if ( ! current_user_can( 'upload_files' ) ) {
@@ -452,6 +579,25 @@ function blueworx_design_font_add( $family, $weight, $italic, $tmp, $name ) {
 
 	if ( ! blueworx_design_font_structure_ok( $tmp, $real ) ) {
 		return new WP_Error( 'damaged', __( 'That font file looks damaged or cut short, so a browser would not load it. Export it again and try again.', 'blueworx-labs-wordpress' ) );
+	}
+
+	if ( 'woff2' === $real ) {
+		$unpacks = blueworx_design_font_woff2_unpacks( $tmp );
+
+		// A server that cannot unpack a woff2 takes the browser's word for it: the
+		// Design screen sends the file's checksum once the browser has loaded it
+		// as a font, so the check must have run on this very file.
+		if ( null === $unpacks && is_string( $checked ) && '' !== $checked && hash_equals( (string) hash_file( 'crc32b', $tmp ), strtolower( $checked ) ) ) {
+			$unpacks = true;
+		}
+
+		if ( false === $unpacks ) {
+			return new WP_Error( 'damaged', __( 'That font file looks damaged or cut short, so a browser would not load it. Export it again and try again.', 'blueworx-labs-wordpress' ) );
+		}
+
+		if ( null === $unpacks ) {
+			return new WP_Error( 'unchecked', __( 'This server cannot check a .woff2 file itself, and your browser\'s check of it did not run. Reload the Design screen and try again, or upload the .woff, .ttf or .otf version.', 'blueworx-labs-wordpress' ) );
+		}
 	}
 
 	// WordPress's upload policy: on a network, the site's storage allowance and
@@ -494,27 +640,40 @@ function blueworx_design_font_add( $family, $weight, $italic, $tmp, $name ) {
  * Takes the lock on the list of uploaded fonts.
  *
  * WordPress has no way to change an option only if it is as it was read, so
- * changes to this list take turns. The lock is an option that can only be
- * added once; one left by a request that died is taken over after 30 seconds.
+ * changes to this list take turns. The lock is a row in the options table
+ * that only one request can put there: add_option() will not do, because it
+ * writes over a row another request has just added. The row holds the time
+ * and a random part, so a request only ever lets go of its own lock. One
+ * left by a request that died is taken over after 30 seconds.
  *
  * @return bool Whether this request now holds the lock.
  */
 function blueworx_design_fonts_lock() {
+	global $wpdb;
+
 	$name     = 'blueworx_design_fonts_lock';
 	$attempts = (int) apply_filters( 'blueworx_design_fonts_lock_attempts', 30 );
+	$token    = time() . ':' . bin2hex( random_bytes( 8 ) );
 
 	for ( $i = 0; $i < $attempts; $i++ ) {
-		if ( add_option( $name, time(), '', false ) ) {
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery -- The lock must not go through the options cache, which each request keeps its own copy of.
+		$wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, %s, 'off')", $name, $token ) );
+
+		if ( 1 === (int) $wpdb->rows_affected ) {
+			blueworx_design_fonts_lock_token( $token );
+
 			return true;
 		}
 
-		wp_cache_delete( $name, 'options' );
-		$held = (int) get_option( $name );
+		$held = (string) $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", $name ) );
 
-		if ( $held && time() - $held > 30 ) {
-			delete_option( $name );
+		// Only the stale lock that was read goes: if another request took it over
+		// first, theirs is a different value and stays.
+		if ( '' !== $held && time() - (int) $held > 30 ) {
+			$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name = %s AND option_value = %s", $name, $held ) );
 			continue;
 		}
+		// phpcs:enable WordPress.DB.DirectDatabaseQuery
 
 		usleep( 100000 );
 	}
@@ -523,12 +682,55 @@ function blueworx_design_fonts_lock() {
 }
 
 /**
+ * The value of the lock this request holds.
+ *
+ * @param string|null $set A new value; '' when the lock is let go. Null only reads it.
+ * @return string The value, or '' when this request holds no lock.
+ */
+function blueworx_design_fonts_lock_token( $set = null ) {
+	static $token = '';
+
+	if ( null !== $set ) {
+		$token = (string) $set;
+	}
+
+	return $token;
+}
+
+/**
  * Lets go of the lock on the list of uploaded fonts.
+ *
+ * Only this request's own lock: if it ran so long that another request took
+ * the lock over, that request's lock stays.
  *
  * @return void
  */
 function blueworx_design_fonts_unlock() {
-	delete_option( 'blueworx_design_fonts_lock' );
+	global $wpdb;
+
+	$token = blueworx_design_fonts_lock_token();
+
+	if ( '' === $token ) {
+		return;
+	}
+
+	$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name = %s AND option_value = %s", 'blueworx_design_fonts_lock', $token ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- See blueworx_design_fonts_lock().
+	blueworx_design_fonts_lock_token( '' );
+}
+
+/**
+ * The list of uploaded fonts as it is in the database now.
+ *
+ * Called with the lock held. Within one request WordPress hands back the copy
+ * of an option it read first, which another request may have changed since.
+ *
+ * @return array As blueworx_design_uploaded_fonts_list().
+ */
+function blueworx_design_uploaded_fonts_reread() {
+	wp_cache_delete( blueworx_design_uploaded_fonts_option(), 'options' );
+	wp_cache_delete( 'notoptions', 'options' );
+
+	return blueworx_design_uploaded_fonts_list();
 }
 
 /**
@@ -544,7 +746,7 @@ function blueworx_design_fonts_unlock() {
  * @return string|WP_Error The family name, or what went wrong.
  */
 function blueworx_design_font_store( $family, $slug, $weight, $italic, $tmp, $real, $dir ) {
-	$list     = blueworx_design_uploaded_fonts_list();
+	$list     = blueworx_design_uploaded_fonts_reread();
 	$have     = 0;
 	$replaces = false;
 
@@ -646,7 +848,10 @@ function blueworx_design_font_store( $family, $slug, $weight, $italic, $tmp, $re
 			);
 		}
 
-		update_option( blueworx_design_uploaded_fonts_option(), $list, false );
+		if ( ! update_option( blueworx_design_uploaded_fonts_option(), $list, false ) ) {
+			/* translators: %s: file names. */
+			return new WP_Error( 'cleanup', sprintf( __( 'The new file is in place, but the old one (%s) could not be deleted from the uploads folder, and WordPress could not list it to try again either. Ask whoever looks after the server to delete it from the blueworx-fonts folder in uploads.', 'blueworx-labs-wordpress' ), implode( ', ', $stuck ) ) );
+		}
 
 		/* translators: %s: file names. */
 		return new WP_Error( 'cleanup', sprintf( __( 'The new file is in place, but the old one (%s) could not be deleted from the uploads folder. It is listed as an old copy: tick Remove beside it to try again.', 'blueworx-labs-wordpress' ), implode( ', ', $stuck ) ) );
@@ -698,17 +903,17 @@ function blueworx_design_font_forget_usage( $path ) {
  * Removes one uploaded font file.
  *
  * A family with no files left is removed too, and a design setting that used
- * it falls back to the default the next time the settings are read. The file
- * goes first and the list second: a file that cannot be deleted stays listed,
- * so it is never left on the site, public, without anyone seeing it.
+ * it falls back to the default the next time the settings are read. A file
+ * that cannot be deleted stays listed, so it is never left on the site,
+ * public, without anyone seeing it.
  *
  * @param string $slug A family's slug.
  * @param string $file The file's name, as stored.
- * @return bool Whether the file was removed.
+ * @return true|WP_Error True when the file is gone, or why it is not: 'missing' (not listed), 'busy', 'uploads', 'save', 'delete' (still listed) or 'lost' (still on disk, and not listed).
  */
 function blueworx_design_font_remove( $slug, $file ) {
 	if ( ! blueworx_design_fonts_lock() ) {
-		return false;
+		return new WP_Error( 'busy', __( 'Another change to the fonts was being made, so a font file was not removed. Try again in a moment.', 'blueworx-labs-wordpress' ) );
 	}
 
 	try {
@@ -723,42 +928,31 @@ function blueworx_design_font_remove( $slug, $file ) {
  *
  * @param string $slug A family's slug.
  * @param string $file The file's name, as stored.
- * @return bool Whether the file was removed.
+ * @return true|WP_Error As blueworx_design_font_remove().
  */
 function blueworx_design_font_remove_locked( $slug, $file ) {
-	$list = blueworx_design_uploaded_fonts_list();
+	// Read now the lock is held: a copy read earlier in this request may be
+	// missing a change someone else has saved since.
+	$list = blueworx_design_uploaded_fonts_reread();
+	$gone = null;
+	$kept = array();
 
-	if ( ! isset( $list[ $slug ] ) ) {
-		return false;
-	}
-
-	$kept    = array();
-	$removed = false;
-
-	foreach ( $list[ $slug ]['files'] as $existing ) {
+	foreach ( isset( $list[ $slug ] ) ? $list[ $slug ]['files'] : array() as $existing ) {
 		if ( $existing['file'] === $file ) {
-			$removed = true;
+			$gone = $existing;
 		} else {
 			$kept[] = $existing;
 		}
 	}
 
-	if ( ! $removed ) {
-		return false;
+	if ( null === $gone ) {
+		return new WP_Error( 'missing', __( 'That font file is no longer listed.', 'blueworx-labs-wordpress' ) );
 	}
 
 	$dir = blueworx_design_font_dir();
 
 	if ( is_wp_error( $dir ) ) {
-		return false;
-	}
-
-	$gone = array();
-
-	foreach ( $list[ $slug ]['files'] as $existing ) {
-		if ( $existing['file'] === $file ) {
-			$gone = $existing;
-		}
+		return $dir;
 	}
 
 	$family = $list[ $slug ]['family'];
@@ -771,45 +965,43 @@ function blueworx_design_font_remove_locked( $slug, $file ) {
 
 	// The list first: if it cannot be saved, nothing has been deleted and the
 	// font is still there and still listed. Then the file: if that cannot be
-	// deleted, the list goes back as it was, so it stays visible to try again.
+	// deleted, it goes back into the list, so it stays visible to try again.
 	if ( ! update_option( blueworx_design_uploaded_fonts_option(), $list, false ) ) {
-		return false;
+		return new WP_Error( 'save', __( 'WordPress could not save the font list, so a font file was not removed. Try again.', 'blueworx-labs-wordpress' ) );
 	}
 
-	if ( ! blueworx_design_font_delete_file( $dir['path'], $file ) ) {
-		// Put this one file back into the list as it stands now, rather than
-		// the list as it was a moment ago: someone else may have saved a font
-		// change in between, and theirs must not be lost.
-		// The list is read afresh: within one request WordPress hands back the
-		// copy it read at the start, which is exactly what may be out of date.
-		wp_cache_delete( blueworx_design_uploaded_fonts_option(), 'options' );
-
-		$now   = blueworx_design_uploaded_fonts_list();
-		$taken = false;
-
-		if ( isset( $now[ $slug ] ) ) {
-			// If someone has since uploaded a file for the same weight and style,
-			// theirs is the one the site should use: the old one is not put back
-			// over it.
-			foreach ( $now[ $slug ]['files'] as $existing ) {
-				$taken = $taken || ( ! $existing['stale'] && ! $gone['stale'] && $existing['weight'] === $gone['weight'] && $existing['italic'] === $gone['italic'] );
-			}
-		} else {
-			$now[ $slug ] = array(
-				'family' => $family,
-				'files'  => array(),
-			);
-		}
-
-		if ( ! $taken ) {
-			$now[ $slug ]['files'][] = $gone;
-			update_option( blueworx_design_uploaded_fonts_option(), $now, false );
-		}
-
-		return false;
+	if ( blueworx_design_font_delete_file( $dir['path'], $file ) ) {
+		return true;
 	}
 
-	return true;
+	// Put this one file back into the list as it stands now, not as it was a
+	// moment ago, so a change saved in between is kept.
+	$now = blueworx_design_uploaded_fonts_reread();
+
+	if ( ! isset( $now[ $slug ] ) ) {
+		$now[ $slug ] = array(
+			'family' => $family,
+			'files'  => array(),
+		);
+	}
+
+	// If a newer file for the same weight and style is in use by now, the site
+	// keeps using it, and this one goes back as an old copy: still listed, so it
+	// can be removed, but never served.
+	foreach ( $now[ $slug ]['files'] as $existing ) {
+		if ( ! $existing['stale'] && $existing['weight'] === $gone['weight'] && $existing['italic'] === $gone['italic'] ) {
+			$gone['stale'] = true;
+		}
+	}
+
+	$now[ $slug ]['files'][] = $gone;
+
+	if ( ! update_option( blueworx_design_uploaded_fonts_option(), $now, false ) ) {
+		/* translators: %s: a file name. */
+		return new WP_Error( 'lost', sprintf( __( 'A font file (%s) could not be deleted from the uploads folder, and WordPress could not list it to try again either. Ask whoever looks after the server to delete it from the blueworx-fonts folder in uploads.', 'blueworx-labs-wordpress' ), $file ) );
+	}
+
+	return new WP_Error( 'delete', __( 'A font file could not be deleted from the uploads folder, so it is still listed. Check that the folder can be written to, then remove it again.', 'blueworx-labs-wordpress' ) );
 }
 
 /**
@@ -820,7 +1012,7 @@ function blueworx_design_font_remove_locked( $slug, $file ) {
  * also passes in what the request held, so this can be tested on its own.
  *
  * @param array         $remove      Entries as "slug|file name".
- * @param array         $upload      One entry of $_FILES, or an empty array.
+ * @param array         $upload      One entry of $_FILES, or an empty array. Its 'checked' is the file's CRC-32 as the browser sent it, when it did.
  * @param string        $family      Family name as typed.
  * @param int           $weight      The weight picked.
  * @param bool          $italic      Whether the italic box was ticked.
@@ -830,36 +1022,26 @@ function blueworx_design_font_remove_locked( $slug, $file ) {
 function blueworx_design_fonts_apply( $remove, $upload, $family, $weight, $italic, $is_uploaded = null ) {
 	$notice = array();
 	$count  = 0;
-
-	$failed = 0;
+	$errors = array();
 	$gone   = array();
 
 	foreach ( (array) $remove as $pair ) {
 		$pair = is_string( $pair ) ? explode( '|', $pair, 2 ) : array();
 
-		// Asked twice, or for a file that is not listed: nothing to do, nothing to report.
+		// Asked twice: nothing more to do.
 		if ( 2 !== count( $pair ) || isset( $gone[ $pair[0] . '|' . $pair[1] ] ) ) {
 			continue;
 		}
 
 		$gone[ $pair[0] . '|' . $pair[1] ] = true;
-		$listed                            = blueworx_design_uploaded_fonts_list();
-		$exists                            = false;
+		$removed                           = blueworx_design_font_remove( $pair[0], $pair[1] );
 
-		if ( isset( $listed[ $pair[0] ] ) ) {
-			foreach ( $listed[ $pair[0] ]['files'] as $existing ) {
-				$exists = $exists || $existing['file'] === $pair[1];
-			}
-		}
-
-		if ( ! $exists ) {
-			continue;
-		}
-
-		if ( blueworx_design_font_remove( $pair[0], $pair[1] ) ) {
+		// A file that is not listed has nothing to report; anything else that
+		// stopped a removal says why, once.
+		if ( true === $removed ) {
 			++$count;
-		} else {
-			++$failed;
+		} elseif ( 'missing' !== $removed->get_error_code() ) {
+			$errors[ $removed->get_error_message() ] = true;
 		}
 	}
 
@@ -867,8 +1049,8 @@ function blueworx_design_fonts_apply( $remove, $upload, $family, $weight, $itali
 		$notice['removed'] = $count;
 	}
 
-	if ( $failed ) {
-		$notice['error'] = __( 'A font file could not be deleted from the uploads folder, so it is still listed. Check that the folder can be written to, then remove it again.', 'blueworx-labs-wordpress' );
+	if ( $errors ) {
+		$notice['error'] = implode( ' ', array_keys( $errors ) );
 	}
 
 	$code = isset( $upload['error'] ) && is_int( $upload['error'] ) ? $upload['error'] : UPLOAD_ERR_NO_FILE;
@@ -890,7 +1072,7 @@ function blueworx_design_fonts_apply( $remove, $upload, $family, $weight, $itali
 		return $notice;
 	}
 
-	$added = blueworx_design_font_add( $family, $weight, $italic, $tmp, isset( $upload['name'] ) && is_string( $upload['name'] ) ? $upload['name'] : '' );
+	$added = blueworx_design_font_add( $family, $weight, $italic, $tmp, isset( $upload['name'] ) && is_string( $upload['name'] ) ? $upload['name'] : '', isset( $upload['checked'] ) && is_string( $upload['checked'] ) ? $upload['checked'] : '' );
 
 	if ( is_wp_error( $added ) ) {
 		$notice['error'] = ( isset( $notice['error'] ) ? $notice['error'] . ' ' : '' ) . ( 'cleanup' === $added->get_error_code() ? '' : __( 'The font was not added.', 'blueworx-labs-wordpress' ) . ' ' ) . $added->get_error_message();

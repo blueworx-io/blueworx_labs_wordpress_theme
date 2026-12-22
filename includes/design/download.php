@@ -109,6 +109,29 @@ function blueworx_design_local_path( $url ) {
 }
 
 /**
+ * The file on this site behind an uploaded font's address.
+ *
+ * An uploaded font is only ever in the fonts folder, so it is looked for
+ * there by name and nowhere else. Going by its address could find an old copy
+ * in another folder that shares that address.
+ *
+ * @param string $url An uploaded font's address.
+ * @return string The absolute path, or an empty string when it is not there.
+ */
+function blueworx_design_uploaded_font_path( $url ) {
+	$dir  = blueworx_design_font_dir();
+	$file = basename( (string) strtok( (string) $url, '?#' ) );
+
+	if ( is_wp_error( $dir ) || ! preg_match( '/^[a-z0-9][a-z0-9.-]*$/', $file ) || false !== strpos( $file, '..' ) ) {
+		return '';
+	}
+
+	$path = $dir['path'] . '/' . $file;
+
+	return is_readable( $path ) && is_file( $path ) ? $path : '';
+}
+
+/**
  * Everything that goes in the zip.
  *
  * @param array|null $settings Choices; null reads the site's.
@@ -167,7 +190,7 @@ function blueworx_design_download_manifest( $settings = null ) {
 			'italic' => 'italic_files',
 		) as $style => $key ) {
 			foreach ( $font[ $key ] as $weight => $url ) {
-				$path = blueworx_design_local_path( $url );
+				$path = ! empty( $font['uploaded'] ) ? blueworx_design_uploaded_font_path( $url ) : blueworx_design_local_path( $url );
 
 				if ( '' === $path ) {
 					$missing[] = $font['label'];

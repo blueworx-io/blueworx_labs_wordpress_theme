@@ -185,9 +185,16 @@ add_action( 'admin_post_blueworx_save_design', 'blueworx_design_handle_save' );
  */
 function blueworx_design_handle_fonts() {
 	// phpcs:disable WordPress.Security.NonceVerification.Missing -- Checked in blueworx_design_check_request().
+	$upload = isset( $_FILES['blueworx_font_file'] ) && is_array( $_FILES['blueworx_font_file'] ) ? $_FILES['blueworx_font_file'] : array(); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- The name is cleaned below; the rest is checked one by one by blueworx_design_fonts_apply().
+
+	if ( $upload ) {
+		$upload['name']    = isset( $upload['name'] ) && is_string( $upload['name'] ) ? sanitize_file_name( wp_unslash( $upload['name'] ) ) : '';
+		$upload['checked'] = isset( $_POST['blueworx_font_checked'] ) && is_string( $_POST['blueworx_font_checked'] ) ? sanitize_key( wp_unslash( $_POST['blueworx_font_checked'] ) ) : '';
+	}
+
 	return blueworx_design_fonts_apply(
 		isset( $_POST['blueworx_font_remove'] ) && is_array( $_POST['blueworx_font_remove'] ) ? wp_unslash( $_POST['blueworx_font_remove'] ) : array(), // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Each is matched against the stored list, never used as sent.
-		isset( $_FILES['blueworx_font_file'] ) && is_array( $_FILES['blueworx_font_file'] ) ? array_merge( $_FILES['blueworx_font_file'], array( 'name' => isset( $_FILES['blueworx_font_file']['name'] ) && is_string( $_FILES['blueworx_font_file']['name'] ) ? sanitize_file_name( wp_unslash( $_FILES['blueworx_font_file']['name'] ) ) : '' ) ) : array(), // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- The name is cleaned here; the rest is checked one by one by blueworx_design_fonts_apply().
+		$upload,
 		isset( $_POST['blueworx_font_family'] ) ? sanitize_text_field( wp_unslash( $_POST['blueworx_font_family'] ) ) : '',
 		isset( $_POST['blueworx_font_weight'] ) ? absint( $_POST['blueworx_font_weight'] ) : 0,
 		! empty( $_POST['blueworx_font_italic'] )
@@ -487,17 +494,11 @@ function blueworx_design_fonts_card() {
 			);
 		}
 
-		$upright = false;
-
-		foreach ( $entry['files'] as $file ) {
-			$upright = $upright || ( ! $file['italic'] && ! $file['stale'] );
-		}
-
 		$held .= blueworx_ds_field(
 			array(
 				'label'   => $entry['family'],
 				'control' => '<div class="bw-fields" data-testid="blueworx-font-files">' . $checks . '</div>',
-				'help'    => $upright ? '' : __( 'This font has only italic files, so it cannot be chosen yet. Add an upright file for it, or remove it.', 'blueworx-labs-wordpress' ),
+				'help'    => blueworx_design_font_family_note( $entry ),
 				'wide'    => true,
 			)
 		);
@@ -563,7 +564,10 @@ function blueworx_design_fonts_card() {
 					'id'    => 'blueworx_font_file',
 					'attrs' => array( 'accept' => '.woff2,.woff,.ttf,.otf' ),
 				)
-			),
+			)
+			// The browser puts the file's checksum here once it has read the file as a
+			// font, for a server that cannot check a .woff2 itself.
+			. '<input type="hidden" name="blueworx_font_checked" id="blueworx_font_checked" value="" />',
 			'help'    => __( '.woff2, .woff, .ttf or .otf, up to 5 MB. Add one file at a time, then save.', 'blueworx-labs-wordpress' ),
 		)
 	);

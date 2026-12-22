@@ -163,6 +163,8 @@ require dirname( __DIR__, 2 ) . '/includes/design/settings.php';
 require dirname( __DIR__, 2 ) . '/includes/design/tokens.php';
 require dirname( __DIR__, 2 ) . '/includes/design/download.php';
 
+font_fixture_setup();
+
 check( 'folder from the site name', blueworx_design_download_folder( 'Café & Co!' ), 'cafe-co-design-system' );
 check( 'folder when the name has no letters', blueworx_design_download_folder( '!!!' ), 'site-design-system' );
 
@@ -360,6 +362,35 @@ check( 'an old copy under wp-content is not taken for a font missing from the up
 unlink( $old_dir . '/stale.woff2' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink -- Scratch file.
 rmdir( $old_dir ); // phpcs:ignore WordPress.WP.AlternativeFunctions.rmdir_rmdir -- Scratch folder.
 rmdir( dirname( $old_dir ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.rmdir_rmdir -- Scratch folder.
+
+// An uploaded font missing from the uploads folder is missing, even when the
+// uploads address is wp-content's own and wp-content holds an old copy.
+mkdir( $scratch . '/uploads3', 0777, true ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_mkdir -- Scratch folder.
+mkdir( WP_CONTENT_DIR . '/blueworx-fonts', 0777, true ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_mkdir -- Scratch folder.
+file_put_contents( WP_CONTENT_DIR . '/blueworx-fonts/ghost-400-abc.woff2', font_fixture_bytes( 'wOF2' ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- Scratch file.
+$GLOBALS['uploads'] = array(
+	'basedir' => $scratch . '/uploads3',
+	'baseurl' => 'https://site.test/wp-content',
+	'error'   => false,
+);
+$GLOBALS['options']['blueworx_design_uploaded_fonts']['ghost'] = array(
+	'family' => 'Ghost',
+	'files'  => array(
+		array(
+			'file'   => 'ghost-400-abc.woff2',
+			'weight' => 400,
+			'italic' => false,
+		),
+	),
+);
+$ghost = blueworx_design_download_manifest( array_merge( blueworx_design_defaults(), array( 'heading_font' => 'upload-ghost' ) ) );
+check( 'an old copy in wp-content is not exported for an uploaded font that is missing', preg_grep( '#^fonts/ghost-#', array_keys( $ghost ) ), array() );
+check( 'it is reported missing instead', false !== strpos( $ghost['README.md']['content'], 'Not included, because their files are not on this site: Ghost' ), true );
+unset( $GLOBALS['options']['blueworx_design_uploaded_fonts']['ghost'] );
+unlink( WP_CONTENT_DIR . '/blueworx-fonts/ghost-400-abc.woff2' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink -- Scratch file.
+rmdir( WP_CONTENT_DIR . '/blueworx-fonts' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.rmdir_rmdir -- Scratch folder.
+rmdir( WP_CONTENT_DIR ); // phpcs:ignore WordPress.WP.AlternativeFunctions.rmdir_rmdir -- Scratch folder.
+rmdir( $scratch . '/uploads3' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.rmdir_rmdir -- Scratch folder.
 
 // An uploads address that is the whole site must not hide the theme's own files.
 $GLOBALS['uploads'] = array(

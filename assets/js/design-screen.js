@@ -8,8 +8,10 @@
  *
  * A third: before a font file is sent, the browser is asked to read it as a
  * font. A file damaged in the middle can keep its length and its header, which
- * the server cannot tell from a good one (a woff2's data is compressed); the
- * browser can, because it is the one that has to draw with it.
+ * a server without PHP's brotli cannot tell from a good one (a woff2's data is
+ * compressed); the browser can, because it is the one that has to draw with
+ * it. It sends the file's checksum with it, and such a server refuses a .woff2
+ * that arrives without one.
  *
  * Without this script the hex boxes still work and the logos keep what they
  * have, so nothing here is needed to save the screen.
@@ -111,11 +113,30 @@
 
   var fontInput = document.getElementById('blueworx_font_file');
   var fontForm = fontInput ? fontInput.form : null;
+  var fontChecked = document.getElementById('blueworx_font_checked');
+
+  // The file's CRC-32, as PHP's hash('crc32b') writes it. Sent with a font the
+  // browser has read, so a server that cannot check a .woff2 itself knows the
+  // check ran on this very file.
+  function crc32(bytes) {
+    var crc = -1;
+
+    for (var i = 0; i < bytes.length; i++) {
+      crc ^= bytes[i];
+
+      for (var k = 0; k < 8; k++) {
+        crc = (crc >>> 1) ^ (0xedb88320 & -(crc & 1));
+      }
+    }
+
+    return ('0000000' + ((crc ^ -1) >>> 0).toString(16)).slice(-8);
+  }
 
   if (fontInput && fontForm && window.FontFace && window.File && File.prototype.arrayBuffer) {
     fontInput.addEventListener('change', function () {
       fontInput.setCustomValidity('');
       delete fontForm.dataset.blueworxFontChecked;
+      if (fontChecked) fontChecked.value = '';
     });
 
     fontForm.addEventListener('submit', function (event) {
@@ -128,9 +149,13 @@
 
       event.preventDefault();
 
+      var sum = '';
+
       file
         .arrayBuffer()
         .then(function (bytes) {
+          sum = crc32(new Uint8Array(bytes));
+
           return new FontFace('blueworx-upload-check', bytes).load();
         })
         .then(function () {
@@ -142,6 +167,7 @@
           }
 
           fontInput.setCustomValidity('');
+          if (fontChecked) fontChecked.value = sum;
           fontForm.dataset.blueworxFontChecked = '1';
           fontForm.submit();
         })

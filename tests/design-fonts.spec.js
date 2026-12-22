@@ -260,6 +260,19 @@ test.describe('BlueWorx > Design: the site\'s own fonts', () => {
     await expect(page.locator('label.bw-check', { hasText: `Remove ${keep.name},` })).toHaveCount(1);
   });
 
+  test('a font damaged in the middle is refused by the server when the browser check is skipped', async ({ page }) => {
+    const keep = newFamily('Served');
+    const whole = themeFont('inter-400.woff2');
+    await uploadFont(page, { family: keep.name, name: 'good.woff2', buffer: whole });
+    await expect(page.locator('.bw-notice--success')).toContainText(`${keep.name} is added`);
+
+    const damaged = Buffer.from(whole);
+    damaged.fill(0, 200, whole.length - 100);
+    await uploadFont(page, { family: keep.name, name: 'damaged.woff2', buffer: damaged, skipBrowserCheck: true });
+    await expect(page.locator('.bw-notice--danger')).toContainText('The font was not added');
+    await expect(page.locator('#blueworx_design_heading_font option', { hasText: keep.name })).toHaveCount(1);
+  });
+
   test('a request bigger than the server takes says so and saves nothing', async ({ page }) => {
     const big = newFamily('Big');
     const before = await readChoices(page);
