@@ -764,9 +764,17 @@
 	width: 100%;
 }
 
-.blueworx-404__links {
-	display: flex;
-	flex-wrap: wrap;
-	justify-content: center;
-	gap: var(--space-3);
+.blueworx-404__home {
+	margin: 0;
+	text-align: center;
+}
+
+.blueworx-404__back {
+	color: var(--color-link);
+	text-decoration: underline;
+}
+
+.blueworx-404__back:hover,
+.blueworx-404__back:focus-visible {
+	text-decoration: none;
 }

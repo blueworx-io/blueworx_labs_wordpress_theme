@@ -484,38 +484,24 @@ function blueworx_legal_updated_html( $date ) {
 /**
  * The not-found page's body. Pure.
  *
- * Says what happened, offers a search, and lists a few places to go.
+ * Says what happened, offers a search, and a plain link back home.
  *
- * @param string                                     $home_url    Home.
- * @param array<int,array{label:string,href:string}> $pages       Pages to offer.
- * @param string                                     $search_form The search form's markup, or ''.
+ * @param string $home_url    Home.
+ * @param string $search_form The search form's markup, or ''.
  * @return string
  */
-function blueworx_404_html( $home_url, $pages, $search_form ) {
+function blueworx_404_html( $home_url, $search_form ) {
 	$out = '<section class="blueworx-404">'
 		. '<header class="blueworx-page__head"><p class="blueworx-404__code" aria-hidden="true">404</p>'
 		. '<h1 class="blueworx-page__title">' . blueworx_frame_e( __( 'Page not found', 'blueworx-labs-wordpress' ) ) . '</h1>'
-		. '<p class="blueworx-404__text">' . blueworx_frame_e( __( 'That page has moved or never existed. Try a search, or pick up from one of these.', 'blueworx-labs-wordpress' ) ) . '</p>'
+		. '<p class="blueworx-404__text">' . blueworx_frame_e( __( 'That page has moved or never existed. Try a search, or head back to the home page.', 'blueworx-labs-wordpress' ) ) . '</p>'
 		. '</header>';
 
 	if ( '' !== trim( (string) $search_form ) ) {
 		$out .= '<div class="blueworx-404__search">' . $search_form . '</div>';
 	}
 
-	$links = '<a class="blueworx-btn blueworx-btn--primary" href="' . blueworx_frame_e( $home_url ) . '">' . blueworx_frame_e( __( 'Back to the home page', 'blueworx-labs-wordpress' ) ) . '</a>';
-
-	foreach ( (array) $pages as $page ) {
-		$label = trim( (string) ( $page['label'] ?? '' ) );
-		$href  = trim( (string) ( $page['href'] ?? '' ) );
-
-		if ( '' === $label || '' === $href ) {
-			continue;
-		}
-
-		$links .= '<a class="blueworx-btn blueworx-btn--secondary" href="' . blueworx_frame_e( $href ) . '">' . blueworx_frame_e( $label ) . '</a>';
-	}
-
-	return $out . '<nav class="blueworx-404__links" aria-label="' . blueworx_frame_e( __( 'Suggested pages', 'blueworx-labs-wordpress' ) ) . '">' . $links . '</nav></section>';
+	return $out . '<p class="blueworx-404__home"><a class="blueworx-404__back" href="' . blueworx_frame_e( $home_url ) . '">' . blueworx_frame_e( __( 'Back to home', 'blueworx-labs-wordpress' ) ) . '</a></p></section>';
 }
 
 /**
