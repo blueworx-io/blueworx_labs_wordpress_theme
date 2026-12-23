@@ -116,7 +116,7 @@ $old_pages = array(
 		'href'  => 'http://x/about/',
 	),
 );
-$old_call = blueworx_404_html( 'http://x/', $old_pages, '<form class="search-form">S</form>' );
+$old_call  = blueworx_404_html( 'http://x/', $old_pages, '<form class="search-form">S</form>' );
 ok( 'an old three-argument call still gets the search box', false !== strpos( $old_call, '<div class="blueworx-404__search"><form class="search-form">S</form></div>' ) );
 ok( 'an old three-argument call gets no suggested pages', false === strpos( $old_call, 'About' ) );
 
