@@ -486,11 +486,19 @@ function blueworx_legal_updated_html( $date ) {
  *
  * Says what happened, offers a search, and a plain link back home.
  *
- * @param string $home_url    Home.
- * @param string $search_form The search form's markup, or ''.
+ * A child theme may still call this the old way, with a list of suggested pages
+ * as the second argument and the search form third. The list is ignored.
+ *
+ * @param string       $home_url    Home.
+ * @param string|array $search_form The search form's markup, or ''. (Old calls: the pages list, ignored.)
+ * @param string       $legacy_form Old calls only: the search form's markup.
  * @return string
  */
-function blueworx_404_html( $home_url, $search_form ) {
+function blueworx_404_html( $home_url, $search_form, $legacy_form = '' ) {
+	if ( is_array( $search_form ) ) {
+		$search_form = $legacy_form;
+	}
+
 	$out = '<section class="blueworx-404">'
 		. '<header class="blueworx-page__head"><p class="blueworx-404__code" aria-hidden="true">404</p>'
 		. '<h1 class="blueworx-page__title">' . blueworx_frame_e( __( 'Page not found', 'blueworx-labs-wordpress' ) ) . '</h1>'
