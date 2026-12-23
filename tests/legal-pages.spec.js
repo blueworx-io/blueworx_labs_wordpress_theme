@@ -81,7 +81,14 @@ test.describe('Legal and error pages', () => {
       expect(response.status()).toBe(404);
       await expect(page.locator('h1.blueworx-page__title')).toHaveText('Page not found');
       await expect(page.locator('.blueworx-404__search input[type="search"]')).toBeVisible();
-      await expect(page.locator('.blueworx-404__links .blueworx-btn--primary')).toHaveText('Back to the home page');
+      await expect(page.locator('.blueworx-404__text')).toBeVisible();
+      // One plain, centred "Back to home" link; no buttons and no suggested pages.
+      const back = page.locator('.blueworx-404__back');
+      await expect(back).toHaveText('Back to home');
+      await expect(back).toHaveAttribute('href', /\/$/);
+      await expect(page.locator('.blueworx-404 .blueworx-btn')).toHaveCount(0);
+      await expect(page.locator('.blueworx-404__links')).toHaveCount(0);
+      expect(await back.evaluate((el) => window.getComputedStyle(el.parentElement).textAlign)).toBe('center');
       await expect(page.locator('footer.blueworx-site-footer')).toBeVisible();
     } finally {
       await restoreAll([

@@ -1,5 +1,7 @@
 {
   "_about": "Plugin features the theme deliberately leaves out, or gives a different default. Each one needs a reason. An entry that is no longer a difference fails the check, so take it out when the theme catches up. Features only in the theme need no entry: theme-only work never has to go back to the plugin. Read by scripts/check-feature-sync.mjs.",
-  "plugin_only": {},
+  "plugin_only": {
+    "security_headers": "Browser security headers shipped in the BlueWorx Labs plugin 1.113.0 (22 Dec). The theme gets its own switch on a later card (Solid Security review, 22 Dec); until then sites get the headers from the plugin."
+  },
   "different_default": {}
 }

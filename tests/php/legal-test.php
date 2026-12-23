@@ -104,24 +104,20 @@ check( 'the updated line', '<p class="blueworx-legal__updated">Last updated 8 No
 check( 'no date means no line', '', blueworx_legal_updated_html( '' ) );
 
 // Not found.
-$nf = blueworx_404_html(
-	'http://x/',
-	array(
-		array(
-			'label' => 'About & more',
-			'href'  => 'http://x/about/',
-		),
-		array(
-			'label' => '',
-			'href'  => 'http://x/none/',
-		),
-	),
-	'<form class="search-form">S</form>'
-);
+$nf = blueworx_404_html( 'http://x/', '<form class="search-form">S</form>' );
 ok( 'the not-found page says so', false !== strpos( $nf, '<h1 class="blueworx-page__title">Page not found</h1>' ) );
 ok( 'the search form is in it', false !== strpos( $nf, '<div class="blueworx-404__search"><form class="search-form">S</form></div>' ) );
-ok( 'home first, then the pages, escaped', false !== strpos( $nf, '<a class="blueworx-btn blueworx-btn--primary" href="http://x/">Back to the home page</a><a class="blueworx-btn blueworx-btn--secondary" href="http://x/about/">About &amp; more</a></nav>' ) );
-ok( 'a page with no label is skipped', false === strpos( $nf, 'none' ) );
-ok( 'no search form means no search box', false === strpos( blueworx_404_html( 'http://x/', array(), '' ), 'blueworx-404__search' ) );
+ok( 'one plain link home, centred under the text', false !== strpos( $nf, '<p class="blueworx-404__home"><a class="blueworx-404__back" href="http://x/">Back to home</a></p></section>' ) );
+ok( 'no buttons and no suggested pages', false === strpos( $nf, 'blueworx-btn' ) && false === strpos( $nf, '<nav' ) );
+ok( 'no search form means no search box', false === strpos( blueworx_404_html( 'http://x/', '' ), 'blueworx-404__search' ) );
+$old_pages = array(
+	array(
+		'label' => 'About',
+		'href'  => 'http://x/about/',
+	),
+);
+$old_call  = blueworx_404_html( 'http://x/', $old_pages, '<form class="search-form">S</form>' );
+ok( 'an old three-argument call still gets the search box', false !== strpos( $old_call, '<div class="blueworx-404__search"><form class="search-form">S</form></div>' ) );
+ok( 'an old three-argument call gets no suggested pages', false === strpos( $old_call, 'About' ) );
 
 finish();

@@ -301,10 +301,10 @@ test.describe('Theme and plugin feature lists', () => {
 
     writeFileSync(broken, withoutFeature(readFileSync(THEME, 'utf8'), 'crawl_delay'));
 
-    writeFileSync(allowed, JSON.stringify({ ...base, plugin_only: { crawl_delay: 'Left out on purpose for this test.' } }));
+    writeFileSync(allowed, JSON.stringify({ ...base, plugin_only: { ...base.plugin_only, crawl_delay: 'Left out on purpose for this test.' } }));
     expect(runCheck(['--plugin-file', PLUGIN_COPY, '--theme-file', broken, '--allowed', allowed]).status).toBe(0);
 
-    writeFileSync(allowed, JSON.stringify({ ...base, plugin_only: { crawl_delay: '' } }));
+    writeFileSync(allowed, JSON.stringify({ ...base, plugin_only: { ...base.plugin_only, crawl_delay: '' } }));
     const noReason = runCheck(['--plugin-file', PLUGIN_COPY, '--theme-file', broken, '--allowed', allowed]);
 
     expect(noReason.status, noReason.output).toBe(1);
