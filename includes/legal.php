@@ -490,7 +490,7 @@ function blueworx_legal_updated_html( $date ) {
  * as the second argument and the search form third. The list is ignored.
  *
  * @param string       $home_url    Home.
- * @param string|array $search_form The search form's markup, or ''. (Old calls: the pages list, ignored.)
+ * @param string|array $search_form The search form's markup, or ''. Old calls pass the pages list here, which is ignored.
  * @param string       $legacy_form Old calls only: the search form's markup.
  * @return string
  */
