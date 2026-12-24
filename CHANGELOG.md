@@ -8,6 +8,14 @@ Versions 1.x were the BlueWorx Labs | WordPress Enhancements plugin. Their
 history is in the plugin's own repository,
 [blueworx-io/blueworx_labs_wordpress](https://github.com/blueworx-io/blueworx_labs_wordpress/blob/main/CHANGELOG.md).
 
+## [Unreleased]
+
+### Changed
+- Blog cards now show the picture, then the post's first category as a small label, then the title and excerpt, then the author's name, how long it takes to read ("4 min read") and the date. Anything a post doesn't have is simply left out.
+
+### Added
+- A thin reading bar at the top of each post fills as the reader scrolls through it. It stays still for anyone who has asked their device for less motion.
+
 ## [2.67.0] - 2026-12-23
 
 ### Changed

@@ -16,6 +16,10 @@ require __DIR__ . '/stubs.php';
 function add_action( $hook, $callback, $priority = 10, $args = 1 ) {}
 function add_filter( $hook, $callback, $priority = 10, $args = 1 ) {}
 
+function _n( $single, $plural, $number, $domain = '' ) {
+	return 1 === $number ? $single : $plural;
+}
+
 require __DIR__ . '/../../includes/frame.php';
 require __DIR__ . '/../../includes/blog.php';
 
@@ -112,6 +116,17 @@ ok( 'a category with no label is skipped', false === strpos( $meta, 'empty' ) );
 ok( 'an author with no address is plain text', false !== strpos( blueworx_blog_meta_html( array( 'author' => 'Pat' ) ), '<span class="blueworx-post__author">Pat</span>' ) );
 check( 'nothing to say means no by-line', '', blueworx_blog_meta_html( array() ) );
 
+// Read time.
+check( 'no text, no read time', 0, blueworx_blog_read_minutes( '' ) );
+check( 'tags alone, no read time', 0, blueworx_blog_read_minutes( '<p> </p>' ) );
+check( 'a few words is one minute', 1, blueworx_blog_read_minutes( '<p>Just a few words.</p>' ) );
+check( '200 words is one minute', 1, blueworx_blog_read_minutes( str_repeat( 'word ', 200 ) ) );
+check( '201 words is two minutes', 2, blueworx_blog_read_minutes( str_repeat( 'word ', 201 ) ) );
+check( '800 words is four minutes', 4, blueworx_blog_read_minutes( '<p>' . str_repeat( 'word ', 800 ) . '</p>' ) );
+ok( 'one minute reads "1 min read"', false !== strpos( blueworx_blog_meta_html( array( 'read_minutes' => 1 ) ), '<span class="blueworx-post__read">1 min read</span>' ) );
+ok( 'four minutes reads "4 min read"', false !== strpos( blueworx_blog_meta_html( array( 'read_minutes' => 4 ) ), '>4 min read<' ) );
+check( 'zero minutes draws nothing', '', blueworx_blog_meta_html( array( 'read_minutes' => 0 ) ) );
+
 // A card.
 $card = blueworx_blog_card_html(
 	array(
@@ -120,13 +135,20 @@ $card = blueworx_blog_card_html(
 		'excerpt' => 'All about <them>',
 		'image'   => '<img src="http://x/a.jpg">',
 		'meta'    => '<p class="blueworx-post__meta">META</p>',
+		'category' => array(
+			'label' => 'Tips & tricks',
+			'href'  => 'http://x/category/tips/',
+		),
 	)
 );
 ok( 'the image links to the post and is skipped by readers', false !== strpos( $card, '<a class="blueworx-card__image" href="http://x/strings/" tabindex="-1" aria-hidden="true"><img src="http://x/a.jpg"></a>' ) );
-ok( 'the by-line comes before the title', false !== strpos( $card, '<div class="blueworx-card__body"><p class="blueworx-post__meta">META</p><h2 class="blueworx-card__title"><a href="http://x/strings/">Strings &amp; grips</a></h2>' ) );
+ok( 'the category label comes first, then the title', false !== strpos( $card, '<div class="blueworx-card__body"><a class="blueworx-card__category" href="http://x/category/tips/">Tips &amp; tricks</a><h2 class="blueworx-card__title"><a href="http://x/strings/">Strings &amp; grips</a></h2>' ) );
+ok( 'the by-line comes last, after the excerpt', false !== strpos( $card, '</p><p class="blueworx-post__meta">META</p></div></article>' ) );
 ok( 'the excerpt is escaped', false !== strpos( $card, '<p class="blueworx-card__excerpt">All about &lt;them&gt;</p>' ) );
 $bare = blueworx_blog_card_html( array( 'href' => 'http://x/' ) );
 ok( 'no image means no image link', false === strpos( $bare, 'blueworx-card__image' ) );
+ok( 'no category means no label', false === strpos( $bare, 'blueworx-card__category' ) );
+ok( 'a category with no address is not drawn', false === strpos( blueworx_blog_card_html( array( 'category' => array( 'label' => 'News' ) ) ), 'blueworx-card__category' ) );
 ok( 'no excerpt means no excerpt', false === strpos( $bare, 'blueworx-card__excerpt' ) );
 ok( 'an untitled post is still a link', false !== strpos( $bare, '>(Untitled)</a>' ) );
 

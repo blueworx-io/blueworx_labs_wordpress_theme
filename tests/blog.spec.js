@@ -73,6 +73,9 @@ test.describe('Blog and posts', () => {
       await expect(card.locator('.blueworx-post__date')).not.toBeEmpty();
       await expect(card.locator('.blueworx-card__excerpt')).toHaveText('A short excerpt about rackets.');
       await expect(card.locator('.blueworx-card__title a')).toHaveAttribute('href', post.link);
+      await expect(card.locator('.blueworx-card__category')).toHaveCount(1);
+      await expect(card.locator('.blueworx-post__author')).not.toBeEmpty();
+      await expect(card.locator('.blueworx-post__read')).toContainText('min read');
       await expect(page.locator('footer.blueworx-site-footer')).toBeVisible();
 
       // The post: by-line, title, content, and the category it is in.
