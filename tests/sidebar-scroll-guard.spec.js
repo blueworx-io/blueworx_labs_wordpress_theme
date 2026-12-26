@@ -9,7 +9,22 @@
 //
 // The page below stands in for that script: the same listener on the same
 // element, doing the same two things.
-import { test, expect, isPlaceholder, ADMIN_USER, ADMIN_PASS, DASH_PATH, login } from './helpers.js';
+import {
+  test,
+  expect,
+  isPlaceholder,
+  ADMIN_USER,
+  ADMIN_PASS,
+  DASH_PATH,
+  login,
+  setFeature,
+  featureIsOn,
+  saveEnhancements,
+  restoreAll,
+  openSectionFor,
+} from './helpers.js';
+
+const ENHANCEMENTS = '/wp-admin/admin.php?page=blueworx-labs-wordpress';
 
 // Short enough that the expanded menu always has more to scroll to.
 const VIEWPORT = { width: 1280, height: 520 };
@@ -60,6 +75,24 @@ async function readSidebar(page) {
   });
 }
 
+/**
+ * Scrolls the sidebar to its end and measures the space between the last menu
+ * item and the first of the rows pinned to the foot of the window.
+ */
+async function gapAtTheEnd(page) {
+  return page.evaluate(() => {
+    const wrap = document.getElementById('adminmenuwrap');
+    wrap.scrollTop = wrap.scrollHeight;
+
+    const items = Array.from(document.querySelectorAll('#adminmenu > li.menu-top')).filter((li) => li.offsetHeight);
+    const last = items[items.length - 1].getBoundingClientRect();
+    const pinned = Array.from(document.querySelectorAll('#adminmenu li.bw-logout, #adminmenu li.bw-viewasrow'));
+    const top = Math.min(...pinned.map((row) => row.getBoundingClientRect().top));
+
+    return top - last.bottom;
+  });
+}
+
 test.describe('Sidebar scrolling on screens that fight it', () => {
   test.skip(
     isPlaceholder || !ADMIN_USER || !ADMIN_PASS,
@@ -93,5 +126,43 @@ test.describe('Sidebar scrolling on screens that fight it', () => {
 
     // The other script never got the wheel, so it had nothing to cancel.
     expect(await page.evaluate(() => window.bwHostileWheelRan)).toBe(0);
+  });
+
+  test('scrolled to the end, the last item sits just above the pinned rows, with no empty band', async ({ page }) => {
+    // Three saves of the Enhancements screen, on a slow local server.
+    test.slow();
+    await page.setViewportSize(VIEWPORT);
+    await login(page);
+    await page.goto(ENHANCEMENTS);
+    await openSectionFor(page, 'view_as_role');
+    const viewAsWasOn = await featureIsOn(page, 'view_as_role');
+
+    await restoreAll([
+      [
+        'measure both ways',
+        async () => {
+          for (const on of [false, true]) {
+            await page.goto(ENHANCEMENTS);
+            await setFeature(page, 'view_as_role', on);
+            await saveEnhancements(page);
+            await page.goto(DASH_PATH);
+            await expect(page.locator('#adminmenu li.bw-viewasrow')).toHaveCount(on ? 1 : 0);
+
+            const gap = await gapAtTheEnd(page);
+            // Clear of the pinned rows, never under them, and no band above them.
+            expect(gap, `role switcher ${on ? 'on' : 'off'}`).toBeGreaterThanOrEqual(0);
+            expect(gap, `role switcher ${on ? 'on' : 'off'}`).toBeLessThanOrEqual(8);
+          }
+        },
+      ],
+      [
+        'restore',
+        async () => {
+          await page.goto(ENHANCEMENTS);
+          await setFeature(page, 'view_as_role', viewAsWasOn);
+          await saveEnhancements(page);
+        },
+      ],
+    ]);
   });
 });

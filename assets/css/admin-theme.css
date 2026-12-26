@@ -31,6 +31,9 @@
 	/* How tall the pinned Log Out row is. The role switcher pins itself
 	   directly above it, and the menu reserves room for both. */
 	--bwt-logout-h: 55px;
+
+	/* How tall the role switcher row is, when it is there, pinned above Log Out. */
+	--bwt-viewas-h: 46px;
 }
 
 /* ─── Box model ───
@@ -1706,7 +1709,7 @@ body.latepoint-admin #wpcontent {
 	}
 
 	#adminmenu:has(li.bw-viewasrow) {
-		padding-bottom: calc(84px + var(--bwt-logout-h));
+		padding-bottom: calc(var(--bwt-viewas-h) + var(--bwt-logout-h));
 	}
 }
 
@@ -1825,11 +1828,13 @@ body.latepoint-admin #wpcontent {
    items above it scroll. Scoped to the BlueWorx top-bar breakpoint; below 783px
    WordPress's own responsive menu overlay owns the sidebar and is left alone. */
 @media only screen and (min-width: 783px) {
-	/* Reserve height at the foot of the scrolling menu so the last real item
-	   clears the pinned Log Out row when scrolled fully down — generous enough to
-	   cover the row plus a gap on short viewports. */
+	/* Reserve exactly the pinned row's height at the foot of the scrolling
+	   menu, so scrolled fully down the last item sits just above Log Out. More
+	   than that left an empty band between them. Core's 12px bottom margin on
+	   the list goes for the same reason. */
 	#adminmenu {
-		padding-bottom: 84px;
+		margin-bottom: 0;
+		padding-bottom: var(--bwt-logout-h);
 	}
 
 	#adminmenu li.bw-logout {
