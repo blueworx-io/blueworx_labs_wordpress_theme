@@ -129,6 +129,15 @@
 	// item it belongs to.
 	if ( wrap ) {
 		wrap.addEventListener( 'scroll', placeOpen, { passive: true } );
+
+		// The wheel over the menu belongs to the menu. SureCart's newer screens
+		// listen for it on #adminmenumain, cancel it and move the menu
+		// themselves, which froze the sidebar's own scroll. Stopping it here,
+		// on the way up, keeps it from them; it is never cancelled, so the
+		// browser still scrolls the menu (or the phone drawer) as normal.
+		wrap.addEventListener( 'wheel', function ( event ) {
+			event.stopPropagation();
+		}, { passive: true } );
 	}
 
 	window.addEventListener( 'resize', placeOpen, { passive: true } );

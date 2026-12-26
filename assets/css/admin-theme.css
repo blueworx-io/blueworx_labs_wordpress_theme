@@ -434,6 +434,16 @@ a.bw-brand:focus-visible {
 	background: transparent;
 }
 
+/* Never moved by a transform. SureCart's newer screens scroll the menu
+   themselves by writing translateY() onto #adminmenuwrap, which drags the pinned
+   Log Out and role rows (position: fixed, so a transformed parent becomes what
+   they are pinned to) up over the menu. The menu scrolls natively instead; the
+   wheel half of the fix is in assets/js/admin-menu-flyout.js. !important is the
+   only way past an inline style. */
+#adminmenuwrap {
+	transform: none !important;
+}
+
 #adminmenu .wp-submenu,
 #adminmenu li.wp-has-current-submenu .wp-submenu,
 #adminmenu a.wp-has-current-submenu:focus + .wp-submenu {

@@ -1,0 +1,97 @@
+// The sidebar keeps scrolling, and Log Out stays at the foot of the window, on
+// screens whose own script tries to scroll the menu for itself.
+//
+// SureCart's newer screens (Products and the rest, SureCart 5.x) listen for the
+// wheel on #adminmenumain. Whenever the menu's foot is even a fraction of a
+// pixel below the window, they cancel the wheel and move the menu with a
+// transform instead. Cancelling the wheel froze our own scrolling sidebar, and
+// the transform dragged the pinned Log Out row up over the menu with it.
+//
+// The page below stands in for that script: the same listener on the same
+// element, doing the same two things.
+import { test, expect, isPlaceholder, ADMIN_USER, ADMIN_PASS, DASH_PATH, login } from './helpers.js';
+
+// Short enough that the expanded menu always has more to scroll to.
+const VIEWPORT = { width: 1280, height: 520 };
+
+/**
+ * Adds a wheel listener to #adminmenumain that behaves like SureCart's: it
+ * cancels the wheel and writes a translate onto #adminmenuwrap instead.
+ */
+async function addHostileWheel(page) {
+  await page.evaluate(() => {
+    const main = document.getElementById('adminmenumain');
+    const wrap = document.getElementById('adminmenuwrap');
+    let offset = 0;
+
+    window.bwHostileWheelRan = 0;
+
+    main.addEventListener(
+      'wheel',
+      (event) => {
+        window.bwHostileWheelRan += 1;
+        event.preventDefault();
+        offset -= event.deltaY;
+        wrap.style.transform = `translateY(${offset}px)`;
+      },
+      { passive: false }
+    );
+
+    // Its resize and focus handlers put a translate back on their own too.
+    wrap.style.transform = 'translateY(-120px)';
+  });
+}
+
+/**
+ * Where the pinned rows and the menu's scroll stand now.
+ */
+async function readSidebar(page) {
+  return page.evaluate(() => {
+    const wrap = document.getElementById('adminmenuwrap');
+    const logout = document.querySelector('#adminmenu li.bw-logout');
+
+    return {
+      scrollTop: wrap.scrollTop,
+      canScroll: wrap.scrollHeight > wrap.clientHeight,
+      transform: getComputedStyle(wrap).transform,
+      logoutBottom: logout.getBoundingClientRect().bottom,
+      windowHeight: window.innerHeight,
+    };
+  });
+}
+
+test.describe('Sidebar scrolling on screens that fight it', () => {
+  test.skip(
+    isPlaceholder || !ADMIN_USER || !ADMIN_PASS,
+    'No real staging/preview URL and/or WP_ADMIN_USER / WP_ADMIN_PASS configured yet.'
+  );
+
+  test('the wheel still scrolls the sidebar and Log Out stays at the foot of the window', async ({ page }) => {
+    await page.setViewportSize(VIEWPORT);
+    await login(page);
+    await page.goto(DASH_PATH);
+
+    const before = await readSidebar(page);
+    expect(before.canScroll, 'the menu must be taller than the window for this test to mean anything').toBe(true);
+
+    await addHostileWheel(page);
+
+    // A translate written straight onto the menu is ignored.
+    const moved = await readSidebar(page);
+    expect(moved.transform).toBe('none');
+    expect(Math.abs(moved.logoutBottom - moved.windowHeight)).toBeLessThan(1);
+
+    const box = await page.locator('#adminmenuwrap').boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + 150);
+    await page.mouse.wheel(0, 200);
+
+    await expect.poll(async () => (await readSidebar(page)).scrollTop).toBeGreaterThan(0);
+
+    const after = await readSidebar(page);
+    expect(after.transform).toBe('none');
+    expect(Math.abs(after.logoutBottom - after.windowHeight)).toBeLessThan(1);
+
+    // The other script never got the wheel, so it had nothing to cancel.
+    expect(await page.evaluate(() => window.bwHostileWheelRan)).toBe(0);
+  });
+});
