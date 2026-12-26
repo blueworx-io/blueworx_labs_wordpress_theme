@@ -1,6 +1,6 @@
 <?php
 /**
- * The renaming rules for roles and plugins.
+ * The renaming rules for roles, and that plugins are never renamed.
  *
  * All of this is text in, text out, so it is checked here rather than by driving
  * a browser. What only a running site can show is that the new names reach the
@@ -44,35 +44,25 @@ function blueworx_role_shown_as( $name ) {
 	return blueworx_rename_role_name( $name, $name, 'User role' );
 }
 
-/**
- * What one plugin name comes out as on the Plugins screen.
- *
- * @param string $name Plugin name as registered.
- * @return string Name to display.
- */
-function blueworx_plugin_shown_as( $name ) {
-	$plugins = blueworx_rename_plugins_list( array( 'acme/acme.php' => array( 'Name' => $name ) ) );
-
-	return $plugins['acme/acme.php']['Name'];
-}
-
 echo "Roles say where they belong, then what they do\n";
 
 check( 'Editor becomes Site: Editor', blueworx_role_shown_as( 'Editor' ), 'Site: Editor' );
 check( 'Author becomes Site: Author', blueworx_role_shown_as( 'Author' ), 'Site: Author' );
 check( 'Contributor becomes Site: Contributor', blueworx_role_shown_as( 'Contributor' ), 'Site: Contributor' );
 check( 'Subscriber becomes Site: Basic User', blueworx_role_shown_as( 'Subscriber' ), 'Site: Basic User' );
-check( 'SureCart Shop Manager becomes Commerce: Manager', blueworx_role_shown_as( 'SureCart Shop Manager' ), 'Commerce: Manager' );
-check( 'LatePoint Agent becomes Bookings: Agent', blueworx_role_shown_as( 'LatePoint Agent' ), 'Bookings: Agent' );
+check( 'SureCart Shop Manager becomes SureCart: Manager', blueworx_role_shown_as( 'SureCart Shop Manager' ), 'SureCart: Manager' );
+check( 'SureCart Accountant becomes SureCart: Accountant', blueworx_role_shown_as( 'SureCart Accountant' ), 'SureCart: Accountant' );
+check( 'LatePoint Agent becomes LatePoint: Agent', blueworx_role_shown_as( 'LatePoint Agent' ), 'LatePoint: Agent' );
 
 // The two editors are the whole reason the names carry where they belong, so
 // they must not come out the same.
-check( 'and the shop editor is not the site editor', blueworx_role_shown_as( 'SureCart Shop Worker' ), 'Commerce: Editor' );
+check( 'and the shop editor is not the site editor', blueworx_role_shown_as( 'SureCart Shop Worker' ), 'SureCart: Editor' );
+check( 'SureCart Customer becomes SureCart: Customer', blueworx_role_shown_as( 'SureCart Customer' ), 'SureCart: Customer' );
 
-// The role map names this one outright and the plugin map would have made it
-// "Commerce Customer" as well, but by a different route. The exact name has to
-// win, or a role gets whatever the first prefix rule happens to say.
-check( 'SureCart Customer becomes Commerce: Customer', blueworx_role_shown_as( 'SureCart Customer' ), 'Commerce: Customer' );
+echo "\nNo role uses a dropped plugin rename\n";
+foreach ( blueworx_role_display_names() as $old => $new ) {
+	check( "$old does not read Commerce, Bookings, Forms Builder or Dashboards", (bool) preg_match( '/^(Commerce|Bookings|Forms Builder|Dashboards)\b/', $new ), false );
+}
 
 echo "\nAnd the one that runs everything is left alone\n";
 
@@ -80,37 +70,13 @@ check( 'Administrator is unchanged', blueworx_role_shown_as( 'Administrator' ), 
 
 check( 'and so is text that only looks like a role', blueworx_rename_role_name( 'Subscriber', 'Subscriber', 'Post status' ), 'Subscriber' );
 
-echo "\nPlugins read as what they are for\n";
+echo "\nPlugins keep their own names\n";
 
-check( 'SureCart becomes Commerce', blueworx_plugin_shown_as( 'SureCart' ), 'Commerce' );
-check( 'SureDash becomes Dashboards', blueworx_plugin_shown_as( 'SureDash' ), 'Dashboards' );
-check( 'SureForms becomes Forms Builder', blueworx_plugin_shown_as( 'SureForms' ), 'Forms Builder' );
-check( 'LatePoint becomes Bookings', blueworx_plugin_shown_as( 'LatePoint' ), 'Bookings' );
-check( 'and an add-on keeps its own half', blueworx_plugin_shown_as( 'SureCart Subscriptions' ), 'Commerce Subscriptions' );
-check( 'the linked title is renamed too', blueworx_rename_plugins_list( array( 'a/a.php' => array( 'Title' => 'LatePoint' ) ) )['a/a.php']['Title'], 'Bookings' );
-check( 'and anything else is untouched', blueworx_plugin_shown_as( 'Akismet Anti-spam' ), 'Akismet Anti-spam' );
-
-echo "\nA name is only replaced where it stands as a name\n";
-
-// Rewriting the middle of a sentence would be putting words in the plugin
-// author's mouth, so a description saying who it works with is left as written.
-check(
-	'a description mentioning the product is left alone',
-	blueworx_rename_display_text( 'Adds checkout blocks for SureCart', blueworx_plugin_display_names() ),
-	null
-);
-
-echo "\nAnd a menu row keeps whatever core hung off it\n";
-
-$menu_map = blueworx_plugin_display_names();
-
-check(
-	'the update bubble survives the rename',
-	blueworx_rename_menu_label( 'SureCart <span class="update-plugins count-2">2</span>', $menu_map ),
-	'Commerce <span class="update-plugins count-2">2</span>'
-);
-
-check( 'a plain row renames', blueworx_rename_menu_label( 'LatePoint', $menu_map ), 'Bookings' );
-check( 'and a row we do not know is left for its owner', blueworx_rename_menu_label( 'Tools', $menu_map ), null );
+// Renaming plugins was dropped: nothing here may touch a plugin's name.
+check( 'there is no plugin name map', function_exists( 'blueworx_plugin_display_names' ), false );
+check( 'nor a Plugins screen rename', function_exists( 'blueworx_rename_plugins_list' ), false );
+check( 'nor a sidebar rename', function_exists( 'blueworx_rename_admin_menu' ), false );
+check( 'nor a heading rename', function_exists( 'blueworx_rename_screen_headings' ), false );
+check( 'and a plugin name is not a role name', blueworx_rename_role_name( 'SureCart', 'SureCart', 'User role' ), 'SureCart' );
 
 finish();

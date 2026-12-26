@@ -1101,12 +1101,9 @@ function blueworx_get_all_guide_tabs() {
 }
 
 /**
- * A product's name as the sidebar currently shows it.
- *
- * With Display names on, SureCart is "Commerce" and LatePoint is "Bookings"
- * across the admin. A guide telling somebody to open "LatePoint" when the menu
- * says "Bookings" is a guide that sends them looking for a word that is not
- * there, so the product tabs and every Where line come through here.
+ * A product's name, as the sidebar shows it. Plugins keep their own names, so
+ * this is the product's real name; the product tabs and every Where line still
+ * come through here so they all agree.
  *
  * @param string $product Product key.
  * @return string Label, or '' for an unknown product.
@@ -1124,16 +1121,7 @@ function blueworx_guide_product_label( $product ) {
 		return '';
 	}
 
-	$name = $names[ $product ];
-
-	if ( function_exists( 'blueworx_plugin_display_names' ) && blueworx_feature_enabled( 'display_names' ) ) {
-		$renamed = blueworx_rename_display_text( $name, blueworx_plugin_display_names() );
-		if ( null !== $renamed ) {
-			return $renamed;
-		}
-	}
-
-	return $name;
+	return $names[ $product ];
 }
 
 /**
