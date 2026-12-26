@@ -67,11 +67,27 @@ function blueworx_blog_archive_title_prefix() {
 add_filter( 'get_the_archive_title_prefix', 'blueworx_blog_archive_title_prefix' );
 
 /**
- * A post's by-line: when, by whom, and in which categories.
+ * How many minutes a text takes to read: its words over 200, rounded up.
+ *
+ * Pure. Nothing to read gives 0, so nothing is drawn; any text at all gives
+ * at least 1.
+ *
+ * @param string $text Post content, with or without tags.
+ * @return int
+ */
+function blueworx_blog_read_minutes( $text ) {
+	$words = preg_split( '/\s+/u', trim( html_entity_decode( wp_strip_all_tags( (string) $text ), ENT_QUOTES, 'UTF-8' ) ), -1, PREG_SPLIT_NO_EMPTY );
+	$count = is_array( $words ) ? count( $words ) : 0;
+
+	return 0 === $count ? 0 : max( 1, (int) ceil( $count / 200 ) );
+}
+
+/**
+ * A post's by-line: when, by whom, how long to read, and in which categories.
  *
  * Pure. Every part is drawn only when it has a value.
  *
- * @param array<string,mixed> $meta date_iso, date_text, author, author_url, categories (each a label and an href).
+ * @param array<string,mixed> $meta date_iso, date_text, author, author_url, read_minutes, categories (each a label and an href).
  * @return string
  */
 function blueworx_blog_meta_html( $meta ) {
@@ -79,6 +95,7 @@ function blueworx_blog_meta_html( $meta ) {
 	$date_text  = trim( (string) ( $meta['date_text'] ?? '' ) );
 	$author     = trim( (string) ( $meta['author'] ?? '' ) );
 	$author_url = trim( (string) ( $meta['author_url'] ?? '' ) );
+	$minutes    = (int) ( $meta['read_minutes'] ?? 0 );
 	$categories = is_array( $meta['categories'] ?? null ) ? $meta['categories'] : array();
 
 	$parts = array();
@@ -92,6 +109,16 @@ function blueworx_blog_meta_html( $meta ) {
 			? '<a href="' . blueworx_frame_e( $author_url ) . '">' . blueworx_frame_e( $author ) . '</a>'
 			: blueworx_frame_e( $author );
 		$parts[] = '<span class="blueworx-post__author">' . $name . '</span>';
+	}
+
+	if ( $minutes > 0 ) {
+		$parts[] = '<span class="blueworx-post__read">' . blueworx_frame_e(
+			sprintf(
+				/* translators: %d: minutes to read. */
+				_n( '%d min read', '%d min read', $minutes, 'blueworx-labs-wordpress' ),
+				$minutes
+			)
+		) . '</span>';
 	}
 
 	$cats = '';
@@ -121,11 +148,12 @@ function blueworx_blog_meta_html( $meta ) {
 /**
  * One post in a list. Pure.
  *
- * The image, when there is one, links to the post like the title does, so a
+ * In order: the picture, the first category as a label, the title, the
+ * excerpt, then the by-line. The image, when there is one, links to the post like the title does, so a
  * reader can tap either. Its alt text is empty on purpose: the title beside
  * it says what the post is, and a reader would otherwise hear it twice.
  *
- * @param array<string,mixed> $card title, href, excerpt, image (HTML, or ''), meta (HTML from blueworx_blog_meta_html()).
+ * @param array<string,mixed> $card title, href, excerpt, image (HTML, or ''), category (a label and an href, or empty), meta (HTML from blueworx_blog_meta_html()).
  * @return string
  */
 function blueworx_blog_card_html( $card ) {
@@ -134,6 +162,9 @@ function blueworx_blog_card_html( $card ) {
 	$excerpt = trim( (string) ( $card['excerpt'] ?? '' ) );
 	$image   = trim( (string) ( $card['image'] ?? '' ) );
 	$meta    = (string) ( $card['meta'] ?? '' );
+	$cat     = is_array( $card['category'] ?? null ) ? $card['category'] : array();
+	$cat_lbl = trim( (string) ( $cat['label'] ?? '' ) );
+	$cat_url = trim( (string) ( $cat['href'] ?? '' ) );
 
 	if ( '' === $title ) {
 		$title = __( '(Untitled)', 'blueworx-labs-wordpress' );
@@ -145,14 +176,19 @@ function blueworx_blog_card_html( $card ) {
 		$out .= '<a class="blueworx-card__image" href="' . blueworx_frame_e( $href ) . '" tabindex="-1" aria-hidden="true">' . $image . '</a>';
 	}
 
-	$out .= '<div class="blueworx-card__body">' . $meta
-		. '<h2 class="blueworx-card__title"><a href="' . blueworx_frame_e( $href ) . '">' . blueworx_frame_e( $title ) . '</a></h2>';
+	$out .= '<div class="blueworx-card__body">';
+
+	if ( '' !== $cat_lbl && '' !== $cat_url ) {
+		$out .= '<a class="blueworx-card__category" href="' . blueworx_frame_e( $cat_url ) . '">' . blueworx_frame_e( $cat_lbl ) . '</a>';
+	}
+
+	$out .= '<h2 class="blueworx-card__title"><a href="' . blueworx_frame_e( $href ) . '">' . blueworx_frame_e( $title ) . '</a></h2>';
 
 	if ( '' !== $excerpt ) {
 		$out .= '<p class="blueworx-card__excerpt">' . blueworx_frame_e( $excerpt ) . '</p>';
 	}
 
-	return $out . '</div></article>';
+	return $out . $meta . '</div></article>';
 }
 
 /**
@@ -170,6 +206,45 @@ function blueworx_blog_list_head_html( $title, $description = '' ) {
 	}
 
 	return $out . '</header>';
+}
+
+/**
+ * A post's standfirst: the short summary written for it, shown under its title.
+ *
+ * Pure. Only a summary someone wrote counts; the caller passes '' when the
+ * post has none, so nothing is drawn rather than the post's first words twice.
+ *
+ * @param string $excerpt Plain text summary, or ''.
+ * @return string
+ */
+function blueworx_blog_standfirst_html( $excerpt ) {
+	$excerpt = trim( (string) $excerpt );
+
+	return '' === $excerpt ? '' : '<p class="blueworx-post__standfirst">' . blueworx_frame_e( $excerpt ) . '</p>';
+}
+
+/**
+ * The current post's standfirst, built from WordPress: its hand-written
+ * excerpt, or nothing.
+ *
+ * @return string
+ */
+function blueworx_blog_current_standfirst() {
+	return blueworx_blog_standfirst_html( has_excerpt() ? wp_strip_all_tags( get_the_excerpt() ) : '' );
+}
+
+/**
+ * Minutes to read the current post, as shown on its card.
+ *
+ * A site can count differently with the blueworx_blog_read_minutes filter,
+ * which gets the theme's count and the post's content.
+ *
+ * @return int
+ */
+function blueworx_blog_current_read_minutes() {
+	$content = get_the_content();
+
+	return max( 0, (int) apply_filters( 'blueworx_blog_read_minutes', blueworx_blog_read_minutes( $content ), $content ) );
 }
 
 /**
@@ -223,16 +298,25 @@ function blueworx_blog_current_meta() {
  * @return string
  */
 function blueworx_blog_current_card() {
+	$categories = (array) get_the_category();
+	$first      = reset( $categories );
+
 	return blueworx_blog_card_html(
 		array(
-			'title'   => get_the_title(),
-			'href'    => get_permalink(),
-			'excerpt' => has_excerpt() ? get_the_excerpt() : wp_trim_words( wp_strip_all_tags( strip_shortcodes( get_the_content() ) ), 32 ),
-			'image'   => has_post_thumbnail() ? get_the_post_thumbnail( null, 'large', array( 'alt' => '' ) ) : '',
-			'meta'    => blueworx_blog_meta_html(
+			'title'    => get_the_title(),
+			'href'     => get_permalink(),
+			'excerpt'  => has_excerpt() ? get_the_excerpt() : wp_trim_words( wp_strip_all_tags( strip_shortcodes( get_the_content() ) ), 32 ),
+			'image'    => has_post_thumbnail() ? get_the_post_thumbnail( null, 'large', array( 'alt' => '' ) ) : '',
+			'category' => $first ? array(
+				'label' => (string) $first->name,
+				'href'  => (string) get_category_link( $first ),
+			) : array(),
+			'meta'     => blueworx_blog_meta_html(
 				array(
-					'date_iso'  => (string) get_the_date( DATE_W3C ),
-					'date_text' => (string) get_the_date(),
+					'date_iso'     => (string) get_the_date( DATE_W3C ),
+					'date_text'    => (string) get_the_date(),
+					'author'       => (string) get_the_author(),
+					'read_minutes' => blueworx_blog_current_read_minutes(),
 				)
 			),
 		)
@@ -276,3 +360,31 @@ function blueworx_blog_pagination() {
 		)
 	);
 }
+
+/**
+ * Loads the reading progress bar on a single post.
+ *
+ * Only on posts, and only while the frame is drawn, so no other page carries
+ * the script. The bar is added by the script itself and hidden from assistive
+ * technology (aria-hidden): it repeats what the scroll position already tells
+ * a reader, so announcing it would only be noise.
+ *
+ * @return void
+ */
+function blueworx_blog_enqueue_progress() {
+	if ( ! is_singular( 'post' ) || ! blueworx_frame_enabled() ) {
+		return;
+	}
+
+	wp_enqueue_script(
+		'blueworx-reading-progress',
+		BLUEWORX_LABS_URL . 'assets/js/reading-progress.js',
+		array(),
+		blueworx_get_admin_asset_version( 'assets/js/reading-progress.js' ),
+		array(
+			'in_footer' => true,
+			'strategy'  => 'defer',
+		)
+	);
+}
+add_action( 'wp_enqueue_scripts', 'blueworx_blog_enqueue_progress', 20 );

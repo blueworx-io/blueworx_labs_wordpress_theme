@@ -21,6 +21,7 @@ while ( have_posts() ) {
 		<header class="blueworx-page__head blueworx-post__head">
 			<?php echo blueworx_blog_current_meta(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built from escaped parts. ?>
 			<h1 class="blueworx-page__title"><?php the_title(); ?></h1>
+			<?php echo blueworx_blog_current_standfirst(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped where built. ?>
 		</header>
 		<?php if ( has_post_thumbnail() ) : ?>
 			<figure class="blueworx-post__image"><?php the_post_thumbnail( 'large' ); ?></figure>
