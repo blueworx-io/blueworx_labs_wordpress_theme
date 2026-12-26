@@ -165,4 +165,39 @@ test.describe('Sidebar scrolling on screens that fight it', () => {
       ],
     ]);
   });
+
+  test('on a phone the menu drawer and the page show no scroll bars, and still scroll', async ({ page }) => {
+    await page.setViewportSize({ width: 372, height: 640 });
+    await login(page);
+    await page.goto(ENHANCEMENTS);
+    await expect(page.locator('html.bw-drawer-ready')).toHaveCount(1);
+
+    await page.locator('[data-blueworx-drawer-toggle]').click();
+    await expect(page.locator('#adminmenumain')).toBeVisible();
+
+    const drawer = await page.locator('#adminmenumain').evaluate((el) => ({
+      overflows: el.scrollHeight > el.clientHeight,
+      // A drawn scroll bar takes its width out of the box's inside.
+      bar: el.offsetWidth - el.clientWidth,
+      style: getComputedStyle(el).scrollbarWidth,
+    }));
+    expect(drawer.overflows, 'the drawer must be taller than the window for this to mean anything').toBe(true);
+    expect(drawer.style).toBe('none');
+    expect(drawer.bar).toBe(0);
+
+    // Still scrolls by touch, wheel or keys.
+    const box = await page.locator('#adminmenumain').boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.wheel(0, 300);
+    await expect.poll(() => page.locator('#adminmenumain').evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+
+    // And none anywhere else in the admin either: the page itself, and any box
+    // that scrolls inside it.
+    const page_ = await page.evaluate(() => ({
+      root: getComputedStyle(document.documentElement).scrollbarWidth,
+      inner: getComputedStyle(document.querySelector('#wpbody-content')).scrollbarWidth,
+    }));
+    expect(page_.root).toBe('none');
+    expect(page_.inner).toBe('none');
+  });
 });

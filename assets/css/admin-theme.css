@@ -2233,6 +2233,9 @@ body.latepoint-admin #wpcontent {
 	html.bw-drawer-ready #adminmenumain {
 		bottom: 0;
 		overflow-y: auto;
+		/* No scroll bar, the same as the desktop sidebar; it still scrolls by
+		   touch, wheel and keys. */
+		scrollbar-width: none;
 		/* Room for the brand block, which is a fixed sibling sitting at the head
 		   of the panel rather than a child scrolling with the menu. */
 		padding-top: 58px;
@@ -2378,6 +2381,31 @@ body.latepoint-admin #wpcontent {
 	html.bw-drawer-ready #adminmenumain,
 	html.bw-drawer-ready .bw-brand {
 		transition: none;
+	}
+}
+
+@media only screen and (max-width: 900px) {
+	html.bw-drawer-ready #adminmenumain::-webkit-scrollbar {
+		display: none;
+		height: 0;
+		width: 0;
+	}
+}
+
+/* No scroll bars anywhere in the admin on a phone. A drawn bar there is a grey
+   strip down a screen that is already narrow, and a phone scrolls by touch
+   anyway. Everything still scrolls; only the bar goes. */
+@media only screen and (max-width: 782px) {
+	html,
+	html * {
+		scrollbar-width: none;
+	}
+
+	html::-webkit-scrollbar,
+	html *::-webkit-scrollbar {
+		display: none;
+		height: 0;
+		width: 0;
 	}
 }
 
