@@ -52,65 +52,47 @@ test.describe('the admin shell as designed', () => {
     expect(flush.top, 'the screen is pushed down from the top of the column').toBeLessThanOrEqual(1);
   });
 
-  test('notices land under the page header, not inside it', async ({ page }) => {
+  test('notices land under the page controls, not inside them', async ({ page }) => {
     await login(page);
     await page.goto(ENHANCEMENTS);
 
     // The marker is the whole mechanism: without it WordPress falls back to the
-    // first h1 and inserts notices between the title and the lede.
+    // first h1 and inserts notices next to the hidden title.
     await expect(page.locator('.bw-page > hr.wp-header-end')).toBeAttached();
-    await expect(page.locator('.bw-pagehead .notice')).toHaveCount(0);
+    await expect(page.locator('.bw-pagebar .notice')).toHaveCount(0);
   });
 
-  test('header buttons take a row of their own, hard right', async ({ page }) => {
+  // The header band, and its buttons and page-access row, moved into the top
+  // bar in the Pastel review: tests/topbar-page-controls.spec.js covers them.
+  test('the header buttons sit in the top bar, hard right of the title', async ({ page }) => {
     await page.setViewportSize(DESKTOP);
     await login(page);
     await page.goto(ENHANCEMENTS);
 
     const placed = await page.evaluate(() => {
-      const head = document.querySelector('.bw-pagehead');
-      const actions = document.querySelector('.bw-pagehead__actions');
-      const lede = document.querySelector('.bw-pagehead__lede');
+      const actions = document.querySelector('.bw-topbar .bw-topbar-group__actions');
+      const title = document.querySelector('.bw-topbar-title');
 
-      if (!head || !actions || !lede) {
+      if (!actions || !title) {
         return null;
       }
 
-      const a = actions.getBoundingClientRect();
-      const h = head.getBoundingClientRect();
-      const l = lede.getBoundingClientRect();
-      const pad = parseFloat(getComputedStyle(head).paddingRight) || 0;
-
-      return { below: a.top >= l.bottom - 1, fromRight: h.right - pad - a.right };
+      return actions.getBoundingClientRect().left >= title.getBoundingClientRect().right;
     });
 
-    expect(placed, 'no page header with actions on Enhancements').not.toBeNull();
-    expect(placed.below, 'the header buttons sit beside the lede, not under it').toBe(true);
-    expect(placed.fromRight, 'the header buttons do not reach the right edge').toBeLessThanOrEqual(2);
+    expect(placed, 'no header buttons in the top bar on Enhancements').not.toBeNull();
+    expect(placed, 'the header buttons overlap the title').toBe(true);
   });
 
-  test('"Page access:" stays on the same line as its pills', async ({ page }) => {
+  test('the page access label stays on one line', async ({ page }) => {
     await page.setViewportSize(DESKTOP);
     await login(page);
     await page.goto(GUIDES);
 
-    const inline = await page.evaluate(() => {
-      const label = document.querySelector('.bw-pageaccess__label');
-      const pill = document.querySelector('.bw-pageaccess .bw-rolepill');
-
-      if (!label || !pill) {
-        return null;
-      }
-
-      const a = label.getBoundingClientRect();
-      const b = pill.getBoundingClientRect();
-
-      // Same line means their centres agree, not that their boxes match.
-      return Math.abs(a.top + a.height / 2 - (b.top + b.height / 2)) < 4;
-    });
-
-    expect(inline, 'no page-access row on Guides').not.toBeNull();
-    expect(inline, 'the label has broken onto its own line above the pills').toBe(true);
+    const toggle = page.locator('.bw-topbar .bw-access__toggle');
+    await expect(toggle).toBeVisible();
+    const height = await toggle.evaluate((el) => el.getBoundingClientRect().height);
+    expect(height, 'the access label has wrapped').toBeLessThanOrEqual(34);
   });
 
   test('the save bar spans the screen and sits on the bottom', async ({ page }) => {
@@ -291,16 +273,16 @@ test.describe('Guides as designed', () => {
     'No real staging/preview URL and/or WP_ADMIN_USER / WP_ADMIN_PASS configured yet.'
   );
 
-  test('section and topic sit in a band the width of the screen', async ({ page }) => {
+  test('the topics sit in the sub header, the width of the screen', async ({ page }) => {
     await page.setViewportSize(DESKTOP);
     await login(page);
     await page.goto(GUIDES);
 
     const band = await page.evaluate(() => {
-      const found = document.querySelector('.bw-guidebar');
+      const found = document.querySelector('.bw-subhead');
       const page_ = document.querySelector('.bw-page');
 
-      if (!found || !page_) {
+      if (!found || !page_ || !found.querySelector('[data-blueworx-guide-tabs]')) {
         return null;
       }
 
@@ -310,7 +292,7 @@ test.describe('Guides as designed', () => {
       return { left: a.left - b.left, right: b.right - a.right };
     });
 
-    expect(band, 'no section band on Guides').not.toBeNull();
+    expect(band, 'no topic tabs in the sub header on Guides').not.toBeNull();
     expect(band.left, 'the band is inset from the left').toBeLessThanOrEqual(1);
     expect(band.right, 'the band is inset from the right').toBeLessThanOrEqual(1);
   });

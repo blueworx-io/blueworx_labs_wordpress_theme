@@ -43,18 +43,19 @@ test.describe('core screens carry no BlueWorx header', () => {
       await expect(page.locator('link#blueworx-admin-theme-css')).toHaveCount(1);
 
       await expect(page.locator('.bw-pagehead__eyebrow')).toHaveCount(0);
-      await expect(page.locator('.bw-pageaccess')).toHaveCount(0);
+      await expect(page.locator('[data-bw-access]')).toHaveCount(0);
 
       // The screen's own heading is untouched.
       await expect(page.locator('.wrap > h1, .wrap > h2').first()).toBeVisible();
     });
   }
 
-  test('a BlueWorx screen still has both', async ({ page }) => {
+  // The eyebrow went with the header band in the Pastel review; page access
+  // moved up into the top bar. See tests/topbar-page-controls.spec.js.
+  test('a BlueWorx screen still has page access', async ({ page }) => {
     await login(page);
     await page.goto('/wp-admin/admin.php?page=blueworx-labs-wordpress');
 
-    await expect(page.locator('.bw-pagehead__eyebrow')).toHaveCount(1);
-    await expect(page.locator('.bw-pageaccess')).toHaveCount(1);
+    await expect(page.locator('[data-bw-access]')).toHaveCount(1);
   });
 });

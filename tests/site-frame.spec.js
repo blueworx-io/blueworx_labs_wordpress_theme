@@ -258,7 +258,7 @@ test.describe('The page frame', () => {
 
     for (const slug of ['blueworx-header', 'blueworx-footer']) {
       await page.goto(`/wp-admin/admin.php?page=${slug}`);
-      await expect(page.locator('.bw-pagehead__h1')).toHaveCount(0);
+      await expect(page.locator('.bw-page__title')).toHaveCount(0);
       await expect(page.locator('body')).toContainText(/does not exist|not allowed to access this page/i);
     }
   });

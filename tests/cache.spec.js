@@ -16,7 +16,7 @@ test.describe('BlueWorx cache screen', () => {
     await login(page);
     await page.goto(CACHE_PATH);
 
-    await expect(page.locator('.bw-pagehead__h1')).toHaveText('Cache');
+    await expect(page.locator('h1.bw-page__title')).toHaveText('Cache');
 
     // Status is read-only information, so it reads as a description list now
     // rather than a form table pretending to be editable.

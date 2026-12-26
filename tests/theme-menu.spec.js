@@ -60,7 +60,7 @@ test.describe('Theme menu', () => {
     for (const [path, title] of screens) {
       await page.goto(path);
 
-      await expect(page.locator('.bw-pagehead__h1')).toHaveText(title);
+      await expect(page.locator('h1.bw-page__title')).toHaveText(title);
       await expect(page.locator(THEME_ROW)).toHaveClass(/wp-has-current-submenu/);
       await expect(page.locator(`${THEME_ROW} .wp-submenu li.current > a`)).toHaveText(title);
     }

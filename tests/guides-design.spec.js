@@ -94,7 +94,7 @@ test.describe('the Guides screen as designed', () => {
 
     await more.click();
     await expect(drop).toBeVisible();
-    await page.locator('.bw-pagehead__h1').click();
+    await page.locator('.bw-topbar-crumb').first().click();
     await expect(drop).toBeHidden();
 
     // Administrator is the answer most people came for, so it is picked out.
@@ -131,12 +131,14 @@ test.describe('the Guides screen as designed', () => {
     ).toBeLessThan(openRoles.split(',').length);
   });
 
-  test('the tab bar is the drag-scrollable one and every tab is a real link', async ({ page }) => {
+  test('the topics are the sub header tabs and every tab is a real link', async ({ page }) => {
     await login(page);
     await page.goto(GUIDES);
 
+    // The sub header's own strip, which scrolls sideways when the topics do not
+    // fit; assets/js/guides.js adds dragging to it.
     const bar = page.locator('[data-blueworx-guide-tabs]');
-    await expect(bar).toHaveClass(/bw-tabs--drag/);
+    await expect(bar).toHaveClass(/bw-subhead__tabs/);
 
     // Drag-scrolling is an addition, not a replacement: a tab has to stay a URL
     // somebody can be sent, and keep working with the script absent.

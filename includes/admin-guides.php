@@ -172,51 +172,6 @@ function blueworx_render_guides_page() {
 	$tabs     = blueworx_get_populated_guide_tabs( $guides, $product );
 	$active   = blueworx_current_guide_tab( $tabs );
 
-	$header = blueworx_ds_page_header(
-		array(
-			'title'      => __( 'Guides', 'blueworx-labs-wordpress' ),
-			'lede'       => __( 'Pick a section along the top, then a topic below it. You only see topics for the parts of the site your role can reach, and BlueWorx topics follow what you have switched on.', 'blueworx-labs-wordpress' ),
-			'capability' => 'edit_posts',
-		)
-	);
-
-	echo wp_kses( blueworx_ds_screen_open( $header ), blueworx_ds_allowed_html() );
-
-	if ( empty( $tabs ) ) {
-		// Two different empty screens, because there are two different reasons
-		// to land on one. An administrator has switched everything off and can
-		// go and switch something back on; anybody else is simply not meant to
-		// see what is left, and sending them to a screen they cannot open would
-		// be a dead end.
-		$empty = current_user_can( 'manage_options' )
-			? array(
-				'icon'    => 'lightbulb',
-				'title'   => __( 'Nothing is switched on yet', 'blueworx-labs-wordpress' ),
-				'text'    => __( 'Guides appear here for whatever you have switched on. Turn something on and its guide comes with it.', 'blueworx-labs-wordpress' ),
-				'actions' => blueworx_ds_button(
-					array(
-						'label'   => __( 'Go to Enhancements', 'blueworx-labs-wordpress' ),
-						'variant' => 'primary',
-						'href'    => admin_url( 'admin.php?page=blueworx-labs-wordpress' ),
-					)
-				),
-			)
-			: array(
-				'icon'  => 'lightbulb',
-				'title' => __( 'No guides for your role yet', 'blueworx-labs-wordpress' ),
-				'text'  => __( 'Guides only appear for the parts of the site you can work on. Ask whoever looks after this site if you think something is missing.', 'blueworx-labs-wordpress' ),
-			);
-
-		echo wp_kses(
-			'<div class="bw-page__body">' . blueworx_ds_empty_state( $empty ) . '</div>',
-			blueworx_ds_allowed_html()
-		);
-
-		echo wp_kses( blueworx_ds_screen_close(), blueworx_ds_allowed_html() );
-
-		return;
-	}
-
 	// How many guides sit behind each tab, so a tab can say so before you open it.
 	$counts = array();
 
@@ -261,46 +216,89 @@ function blueworx_render_guides_page() {
 		);
 	}
 
-	// Anchors, not the design system's buttons. Each tab is a real URL somebody
-	// can be sent, and the screen has to work with JavaScript off — which a
-	// button that swaps panels client-side would take away.
-	$tab_html = '';
+	// The topics are the sub header's tabs: this screen is already Guides, so a
+	// tab saying so was a row spent on nothing. Each is a real address, so the
+	// screen works with JavaScript off and a topic can be sent to somebody;
+	// assets/js/guides.js swaps the cards in place when it can.
+	$topic_tabs = array();
 
 	foreach ( $tabs as $id => $label ) {
-		$url = add_query_arg(
-			array(
-				'page'    => 'blueworx-guides',
-				'product' => $product,
-				'tab'     => $id,
+		$topic_tabs[] = array(
+			'label'  => $label,
+			'url'    => add_query_arg(
+				array(
+					'page'    => 'blueworx-guides',
+					'product' => $product,
+					'tab'     => $id,
+				),
+				admin_url( 'admin.php' )
 			),
-			admin_url( 'admin.php' )
-		);
-
-		$count = isset( $counts[ $id ] ) ? '<span class="bw-tab__count">' . esc_html( (string) $counts[ $id ] ) . '</span>' : '';
-
-		$tab_html .= sprintf(
-			'<a class="bw-tab%1$s" href="%2$s" data-blueworx-guide-tab="%3$s"%4$s>%5$s%6$s</a>',
-			$id === $active ? ' is-active' : '',
-			esc_url( $url ),
-			esc_attr( $id ),
-			$id === $active ? ' aria-current="page"' : '',
-			esc_html( $label ),
-			$count
+			'active' => $id === $active,
+			'count'  => isset( $counts[ $id ] ) ? $counts[ $id ] : null,
+			'attrs'  => array( 'data-blueworx-guide-tab' => $id ),
 		);
 	}
 
-	// The two rows sit in a band of their own between the header and the body,
-	// full width with a hairline under it, which is where the design puts them.
-	// Inside .bw-page__body they were a pair of controls floating on the canvas,
-	// stopping at the content width rather than running the width of the screen.
-	printf(
-		'<div class="bw-guidebar"><nav class="bw-prodtabs" aria-label="%1$s" data-blueworx-guide-products><span class="bw-prodtabs__label">%2$s</span>%3$s</nav><nav class="bw-tabs bw-tabs--drag" aria-label="%4$s" data-blueworx-guide-tabs>%5$s</nav></div><div class="bw-page__body"><div class="bw-panels">',
+	$subheader = empty( $topic_tabs ) ? array() : array(
+		'tabs'       => $topic_tabs,
+		'tabs_label' => __( 'Guide topics', 'blueworx-labs-wordpress' ),
+		'tabs_attrs' => array( 'data-blueworx-guide-tabs' => true ),
+	);
+
+	// The sections go up into the top bar, beside the screen's name.
+	$bar = '' === $product_html ? '' : sprintf(
+		'<nav class="bw-prodtabs" aria-label="%1$s" data-blueworx-guide-products><span class="bw-prodtabs__label">%2$s</span>%3$s</nav>',
 		esc_attr__( 'Guide sections', 'blueworx-labs-wordpress' ),
 		esc_html__( 'Section:', 'blueworx-labs-wordpress' ),
-		wp_kses( $product_html, blueworx_ds_allowed_html() ),
-		esc_attr__( 'Guide topics', 'blueworx-labs-wordpress' ),
-		wp_kses( $tab_html, blueworx_ds_allowed_html() )
+		$product_html
 	);
+
+	$header = blueworx_ds_page_header(
+		array(
+			'title'      => __( 'Guides', 'blueworx-labs-wordpress' ),
+			'capability' => 'edit_posts',
+			'bar'        => $bar,
+		)
+	);
+
+	echo wp_kses( blueworx_ds_screen_open( $header, '', $subheader ), blueworx_ds_allowed_html() );
+
+	if ( empty( $tabs ) ) {
+		// Two different empty screens, because there are two different reasons
+		// to land on one. An administrator has switched everything off and can
+		// go and switch something back on; anybody else is simply not meant to
+		// see what is left, and sending them to a screen they cannot open would
+		// be a dead end.
+		$empty = current_user_can( 'manage_options' )
+			? array(
+				'icon'    => 'lightbulb',
+				'title'   => __( 'Nothing is switched on yet', 'blueworx-labs-wordpress' ),
+				'text'    => __( 'Guides appear here for whatever you have switched on. Turn something on and its guide comes with it.', 'blueworx-labs-wordpress' ),
+				'actions' => blueworx_ds_button(
+					array(
+						'label'   => __( 'Go to Enhancements', 'blueworx-labs-wordpress' ),
+						'variant' => 'primary',
+						'href'    => admin_url( 'admin.php?page=blueworx-labs-wordpress' ),
+					)
+				),
+			)
+			: array(
+				'icon'  => 'lightbulb',
+				'title' => __( 'No guides for your role yet', 'blueworx-labs-wordpress' ),
+				'text'  => __( 'Guides only appear for the parts of the site you can work on. Ask whoever looks after this site if you think something is missing.', 'blueworx-labs-wordpress' ),
+			);
+
+		echo wp_kses(
+			'<div class="bw-page__body">' . blueworx_ds_empty_state( $empty ) . '</div>',
+			blueworx_ds_allowed_html()
+		);
+
+		echo wp_kses( blueworx_ds_screen_close(), blueworx_ds_allowed_html() );
+
+		return;
+	}
+
+	echo '<div class="bw-page__body"><div class="bw-panels">';
 
 	$sections = blueworx_get_feature_sections();
 

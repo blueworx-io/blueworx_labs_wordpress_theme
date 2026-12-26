@@ -54,7 +54,8 @@ test.describe('the screens fit on a phone', () => {
     await login(page);
     await page.goto('/wp-admin/admin.php?page=blueworx-guides');
 
-    const tabs = page.locator('.bw-tabs').first();
+    // The Guides topics, which are the sub header's tabs since the Pastel review.
+    const tabs = page.locator('[data-blueworx-guide-tabs]');
     await expect(tabs).toBeVisible();
 
     // The strip is allowed to be wider than the screen — that is what its own

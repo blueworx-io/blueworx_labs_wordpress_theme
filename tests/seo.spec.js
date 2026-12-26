@@ -144,7 +144,7 @@ test.describe('SEO', () => {
     });
     await expect(page.locator('.bw-notice--success')).toContainText('Settings saved.');
     await expect(page.locator('#blueworx_seo_site_name')).toHaveValue('Share Name');
-    await expect(page.locator('.bw-pagehead')).toContainText('Live');
+    await expect(page.locator('[data-bw-topbar-slot="end"]')).toContainText('Live');
 
     const home = await headOf(page, '/');
 
@@ -193,7 +193,7 @@ test.describe('SEO', () => {
     await login(page);
     await page.goto(SEO_PATH);
 
-    await expect(page.locator('.bw-pagehead__h1')).toHaveText('SEO');
+    await expect(page.locator('h1.bw-page__title')).toHaveText('SEO');
     await expect(page.locator('.bw-notice').filter({ hasText: 'SEO is switched off' })).toBeVisible();
     await expect(page.locator('#blueworx_seo_site_name')).toHaveCount(0);
   });
