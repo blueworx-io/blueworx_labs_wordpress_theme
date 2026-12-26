@@ -148,6 +148,20 @@
 	height: 14px;
 }
 
+.bw-pagebar form {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: var(--bw-space-3);
+	margin: 0;
+}
+
+.bw-pagebar .bw-select__el {
+	height: var(--bw-control-h-sm);
+	min-height: 0;
+	font-size: var(--bw-size-sm);
+}
+
 /* ─── Page access ───
    Who can open the screen: a small button with a short label, and the full list
    in a panel under it. The design system's dropdown panel, opened by a native
@@ -179,6 +193,30 @@
 
 .bw-access__panel {
 	min-width: 220px;
+}
+
+/* Said outright rather than left to the disclosure: a shut panel still has a
+   box in some browsers, and one hanging off the side of a phone is measured as
+   content past the edge. */
+.bw-access:not([open]) .bw-access__panel {
+	display: none;
+}
+
+/* In the page row the button can sit anywhere along a line that wraps, so the
+   panel hangs from the row instead, the width of the row, and can never open
+   off either side of a phone. */
+.bw-pagebar {
+	position: relative;
+}
+
+.bw-pagebar .bw-access {
+	position: static;
+}
+
+.bw-pagebar .bw-access__panel {
+	left: var(--bw-pad);
+	right: var(--bw-pad);
+	z-index: 50;
 }
 
 .bw-access__roles {
