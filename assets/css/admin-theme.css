@@ -31,6 +31,9 @@
 	/* How tall the pinned Log Out row is. The role switcher pins itself
 	   directly above it, and the menu reserves room for both. */
 	--bwt-logout-h: 55px;
+
+	/* How tall the role switcher row is, when it is there, pinned above Log Out. */
+	--bwt-viewas-h: 46px;
 }
 
 /* ─── Box model ───
@@ -432,6 +435,16 @@ a.bw-brand:focus-visible {
 #adminmenuwrap,
 #adminmenu {
 	background: transparent;
+}
+
+/* Never moved by a transform. SureCart's newer screens scroll the menu
+   themselves by writing translateY() onto #adminmenuwrap, which drags the pinned
+   Log Out and role rows (position: fixed, so a transformed parent becomes what
+   they are pinned to) up over the menu. The menu scrolls natively instead; the
+   wheel half of the fix is in assets/js/admin-menu-flyout.js. !important is the
+   only way past an inline style. */
+#adminmenuwrap {
+	transform: none !important;
 }
 
 #adminmenu .wp-submenu,
@@ -1696,7 +1709,7 @@ body.latepoint-admin #wpcontent {
 	}
 
 	#adminmenu:has(li.bw-viewasrow) {
-		padding-bottom: calc(84px + var(--bwt-logout-h));
+		padding-bottom: calc(var(--bwt-viewas-h) + var(--bwt-logout-h));
 	}
 }
 
@@ -1815,11 +1828,13 @@ body.latepoint-admin #wpcontent {
    items above it scroll. Scoped to the BlueWorx top-bar breakpoint; below 783px
    WordPress's own responsive menu overlay owns the sidebar and is left alone. */
 @media only screen and (min-width: 783px) {
-	/* Reserve height at the foot of the scrolling menu so the last real item
-	   clears the pinned Log Out row when scrolled fully down — generous enough to
-	   cover the row plus a gap on short viewports. */
+	/* Reserve exactly the pinned row's height at the foot of the scrolling
+	   menu, so scrolled fully down the last item sits just above Log Out. More
+	   than that left an empty band between them. Core's 12px bottom margin on
+	   the list goes for the same reason. */
 	#adminmenu {
-		padding-bottom: 84px;
+		margin-bottom: 0;
+		padding-bottom: var(--bwt-logout-h);
 	}
 
 	#adminmenu li.bw-logout {
@@ -2218,6 +2233,9 @@ body.latepoint-admin #wpcontent {
 	html.bw-drawer-ready #adminmenumain {
 		bottom: 0;
 		overflow-y: auto;
+		/* No scroll bar, the same as the desktop sidebar; it still scrolls by
+		   touch, wheel and keys. */
+		scrollbar-width: none;
 		/* Room for the brand block, which is a fixed sibling sitting at the head
 		   of the panel rather than a child scrolling with the menu. */
 		padding-top: 58px;
@@ -2363,6 +2381,31 @@ body.latepoint-admin #wpcontent {
 	html.bw-drawer-ready #adminmenumain,
 	html.bw-drawer-ready .bw-brand {
 		transition: none;
+	}
+}
+
+@media only screen and (max-width: 900px) {
+	html.bw-drawer-ready #adminmenumain::-webkit-scrollbar {
+		display: none;
+		height: 0;
+		width: 0;
+	}
+}
+
+/* No scroll bars anywhere in the admin on a phone. A drawn bar there is a grey
+   strip down a screen that is already narrow, and a phone scrolls by touch
+   anyway. Everything still scrolls; only the bar goes. */
+@media only screen and (max-width: 782px) {
+	html,
+	html * {
+		scrollbar-width: none;
+	}
+
+	html::-webkit-scrollbar,
+	html *::-webkit-scrollbar {
+		display: none;
+		height: 0;
+		width: 0;
 	}
 }
 

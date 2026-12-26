@@ -70,8 +70,9 @@ function blueworx_get_admin_menu_group_rules() {
 		'blueworx-guides'         => 'overview',
 		// The functions with a row of their own (see includes/feature-pages.php).
 		// They are BlueWorx's own screens, so they stay in Overview and leave
-		// Features to the plugins it is for.
-		'blueworx-support'        => 'overview',
+		// Features to the plugins it is for. Support access is the exception, in
+		// Site below. The speed check is listed under BlueWorx for staff; this
+		// places the row a Client Admin gets instead.
 		'blueworx-mcp'            => 'overview',
 		'blueworx-tracking'       => 'overview',
 		'blueworx-translation'    => 'overview',
@@ -93,6 +94,8 @@ function blueworx_get_admin_menu_group_rules() {
 		'nav-menus.php'           => 'site',
 		'plugins.php'             => 'site',
 		'users.php'               => 'site',
+		// Who else can get into the site, so beside Users.
+		'blueworx-support'        => 'site',
 		'tools.php'               => 'site',
 		'options-general.php'     => 'site',
 		// Only users who cannot list users see Profile as a top-level row. It
@@ -228,4 +231,50 @@ function blueworx_admin_menu_groups_move_plugins_to_features( $saved ) {
 	}
 
 	return $moved;
+}
+
+/**
+ * Moves Support access into Site on a site that saved it in Overview.
+ *
+ * Saving Edit Menu stores every row's section, and saved sections win over the
+ * defaults, so Support access sat in Overview, its old default, on every site
+ * that ever saved. Only that old default moves; anywhere else was a choice.
+ *
+ * @param array $saved Group keys by slug, as saved.
+ * @return array Group keys by slug.
+ */
+function blueworx_admin_menu_groups_move_support_to_site( $saved ) {
+	$saved = (array) $saved;
+
+	if ( isset( $saved['blueworx-support'] ) && 'overview' === $saved['blueworx-support'] ) {
+		$saved['blueworx-support'] = 'site';
+	}
+
+	return $saved;
+}
+
+/**
+ * Puts Support access directly after Users in a saved menu order.
+ *
+ * Within a section a saved order wins, and Support access was saved near the
+ * top, among Overview's rows. Moved into Site as it is, it would lead the
+ * section; this puts it where the default puts it. Left alone unless both rows
+ * are in the order.
+ *
+ * @param array $order Slugs, as saved.
+ * @return array Slugs.
+ */
+function blueworx_admin_menu_order_place_support( $order ) {
+	$order = array_values( (array) $order );
+
+	if ( ! in_array( 'blueworx-support', $order, true ) || ! in_array( 'users.php', $order, true ) ) {
+		return $order;
+	}
+
+	$order = array_values( array_diff( $order, array( 'blueworx-support' ) ) );
+	$at    = array_search( 'users.php', $order, true );
+
+	array_splice( $order, $at + 1, 0, array( 'blueworx-support' ) );
+
+	return $order;
 }

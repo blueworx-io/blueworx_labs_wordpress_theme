@@ -486,7 +486,8 @@ test.describe('BlueWorx admin theme', () => {
       // nav-menus.php belongs here: 1.15.0 promoted Menus to its own Site row.
       // The allowlist was never updated to match, and this line could not fail
       // because the assertion above always threw first.
-      expect(href).toMatch(/^(nav-menus|themes|plugins|users|tools|options-general)\.php/);
+      // Support access is BlueWorx's own, moved into Site beside Users.
+      expect(href).toMatch(/^((nav-menus|themes|plugins|users|tools|options-general)\.php|admin\.php\?page=blueworx-support$)/);
     }
   });
 

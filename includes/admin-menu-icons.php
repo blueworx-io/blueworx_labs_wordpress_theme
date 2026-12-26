@@ -81,6 +81,21 @@ function blueworx_get_admin_menu_icon_paths() {
 		'blueworx-theme'          => '<path d="M12 22a10 10 0 110-20c5.5 0 10 4 10 9a5 5 0 01-5 5h-2.2a1.8 1.8 0 00-1.4 2.8l.3.4A1.8 1.8 0 0112 22z"></path><circle cx="13.5" cy="6.5" r="1"></circle><circle cx="17.5" cy="10.5" r="1"></circle><circle cx="8.5" cy="7.5" r="1"></circle><circle cx="6.5" cy="12.5" r="1"></circle>',
 		// Guides — book-open.
 		'blueworx-guides'         => '<path d="M12 7.5v12"></path><path d="M3 5.5h5a4 4 0 014 2 4 4 0 014-2h5v12h-5a4 4 0 00-4 2 4 4 0 00-4-2H3z"></path>',
+		// The functions with a row of their own (includes/feature-pages.php).
+		// Without an entry here they kept their dashicon, a filled glyph drawn
+		// bigger than the line icons round it. Lucide geometry, verbatim.
+		// Support access — bot-minus.
+		'blueworx-support'        => '<path d="M12 8V4H8"></path><path d="M15 13v2"></path><path d="M2 14h2"></path><path d="M20 15v-5a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h6"></path><path d="M22 19h-6"></path><path d="M9 13v2"></path>',
+		// Google speed check — circle-gauge.
+		'blueworx-speed-check'    => '<path d="M15.6 2.7a10 10 0 1 0 5.7 5.7"></path><circle cx="12" cy="12" r="2"></circle><path d="M13.4 10.6 19 5"></path>',
+		// Connect Claude — plug.
+		'blueworx-mcp'            => '<path d="M12 22v-5"></path><path d="M15 8V2"></path><path d="M17 8a1 1 0 0 1 1 1v4a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1z"></path><path d="M9 8V2"></path>',
+		// Tracking codes — chart-line.
+		'blueworx-tracking'       => '<path d="M3 3v16a2 2 0 0 0 2 2h16"></path><path d="m19 9-5 5-4-4-3 3"></path>',
+		// Translation — languages.
+		'blueworx-translation'    => '<path d="m5 8 6 6"></path><path d="m4 14 6-6 2-3"></path><path d="M2 5h12"></path><path d="M7 2h1"></path><path d="m22 22-5-10-5 10"></path><path d="M14 18h6"></path>',
+		// Email logs — mail.
+		'blueworx-email-log'      => '<path d="m22 7-8.991 5.727a2 2 0 0 1-2.009 0L2 7"></path><rect x="2" y="4" width="20" height="16" rx="2"></rect>',
 		// Posts — document.
 		'edit.php'                => '<path d="M6 3h9l4 4v14H6z"></path><path d="M9 12h7M9 16h7M9 8h3"></path>',
 		// Media — image.

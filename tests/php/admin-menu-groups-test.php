@@ -36,9 +36,11 @@ check( 'an unknown plugin', blueworx_get_default_admin_menu_group( 'some-plugin'
 check( 'a custom post type stays in Custom Content', blueworx_get_default_admin_menu_group( 'edit.php?post_type=event' ), 'custom' );
 check( 'Dashboard stays in Overview', blueworx_get_default_admin_menu_group( 'index.php' ), 'overview' );
 check( 'BlueWorx stays in Overview', blueworx_get_default_admin_menu_group( 'blueworx-labs-wordpress' ), 'overview' );
-foreach ( array( 'blueworx-support', 'blueworx-mcp', 'blueworx-tracking', 'blueworx-translation', 'blueworx-email-log', 'blueworx-speed-check' ) as $own_page ) {
+foreach ( array( 'blueworx-mcp', 'blueworx-tracking', 'blueworx-translation', 'blueworx-email-log', 'blueworx-speed-check' ) as $own_page ) {
 	check( $own_page . ' has a row of its own, in Overview, not Features', blueworx_get_default_admin_menu_group( $own_page ), 'overview' );
 }
+check( 'Support access is in Site, not Overview', blueworx_get_default_admin_menu_group( 'blueworx-support' ), 'site' );
+check( 'Support access comes directly after Users in Site', array_slice( array_keys( blueworx_get_admin_menu_group_rules() ), array_search( 'users.php', array_keys( blueworx_get_admin_menu_group_rules() ), true ) + 1, 1 ), array( 'blueworx-support' ) );
 check( 'Pages stay in Content', blueworx_get_default_admin_menu_group( 'edit.php?post_type=page' ), 'content' );
 check( 'Settings stay in Site', blueworx_get_default_admin_menu_group( 'options-general.php' ), 'site' );
 check( "core's hidden Links menu is Content, so it never takes the Features heading", blueworx_get_default_admin_menu_group( 'edit-tags.php?taxonomy=link_category' ), 'content' );
@@ -60,5 +62,16 @@ check( 'a plugin someone put in Site stays there', $moved['surerank'], 'site' );
 check( 'a custom post type stays put', $moved['edit.php?post_type=event'], 'custom' );
 check( 'core menus stay put', $moved['index.php'] . ',' . $moved['edit.php'], 'overview,content' );
 check( 'nothing saved, nothing to move', blueworx_admin_menu_groups_move_plugins_to_features( array() ), array() );
+
+echo "\nMoving Support access into Site on a site that saved its menu\n";
+check( 'saved in Overview, its old default, it moves to Site', blueworx_admin_menu_groups_move_support_to_site( array( 'blueworx-support' => 'overview', 'index.php' => 'overview' ) ), array( 'blueworx-support' => 'site', 'index.php' => 'overview' ) );
+check( 'put somewhere else on purpose, it stays', blueworx_admin_menu_groups_move_support_to_site( array( 'blueworx-support' => 'content' ) ), array( 'blueworx-support' => 'content' ) );
+check( 'not saved at all, nothing changes', blueworx_admin_menu_groups_move_support_to_site( array( 'index.php' => 'overview' ) ), array( 'index.php' => 'overview' ) );
+check(
+	'in a saved order it goes directly after Users',
+	blueworx_admin_menu_order_place_support( array( 'index.php', 'blueworx-support', 'themes.php', 'users.php', 'tools.php' ) ),
+	array( 'index.php', 'themes.php', 'users.php', 'blueworx-support', 'tools.php' )
+);
+check( 'an order without Users is left alone', blueworx_admin_menu_order_place_support( array( 'blueworx-support', 'tools.php' ) ), array( 'blueworx-support', 'tools.php' ) );
 
 finish();
