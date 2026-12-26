@@ -16,6 +16,10 @@ require __DIR__ . '/stubs.php';
 function add_action( $hook, $callback, $priority = 10, $args = 1 ) {}
 function add_filter( $hook, $callback, $priority = 10, $args = 1 ) {}
 
+function wp_strip_all_tags( $text ) {
+	return strip_tags( (string) $text ); // phpcs:ignore WordPress.WP.AlternativeFunctions.strip_tags_strip_tags -- Stands in for the core function.
+}
+
 function _n( $single, $plural, $number, $domain = '' ) {
 	return 1 === $number ? $single : $plural;
 }
@@ -130,11 +134,11 @@ check( 'zero minutes draws nothing', '', blueworx_blog_meta_html( array( 'read_m
 // A card.
 $card = blueworx_blog_card_html(
 	array(
-		'title'   => 'Strings & grips',
-		'href'    => 'http://x/strings/',
-		'excerpt' => 'All about <them>',
-		'image'   => '<img src="http://x/a.jpg">',
-		'meta'    => '<p class="blueworx-post__meta">META</p>',
+		'title'    => 'Strings & grips',
+		'href'     => 'http://x/strings/',
+		'excerpt'  => 'All about <them>',
+		'image'    => '<img src="http://x/a.jpg">',
+		'meta'     => '<p class="blueworx-post__meta">META</p>',
 		'category' => array(
 			'label' => 'Tips & tricks',
 			'href'  => 'http://x/category/tips/',

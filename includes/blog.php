@@ -76,7 +76,7 @@ add_filter( 'get_the_archive_title_prefix', 'blueworx_blog_archive_title_prefix'
  * @return int
  */
 function blueworx_blog_read_minutes( $text ) {
-	$words = preg_split( '/\s+/u', trim( html_entity_decode( strip_tags( (string) $text ), ENT_QUOTES, 'UTF-8' ) ), -1, PREG_SPLIT_NO_EMPTY );
+	$words = preg_split( '/\s+/u', trim( html_entity_decode( wp_strip_all_tags( (string) $text ), ENT_QUOTES, 'UTF-8' ) ), -1, PREG_SPLIT_NO_EMPTY );
 	$count = is_array( $words ) ? count( $words ) : 0;
 
 	return 0 === $count ? 0 : max( 1, (int) ceil( $count / 200 ) );
@@ -303,15 +303,15 @@ function blueworx_blog_current_card() {
 
 	return blueworx_blog_card_html(
 		array(
-			'title'   => get_the_title(),
-			'href'    => get_permalink(),
-			'excerpt' => has_excerpt() ? get_the_excerpt() : wp_trim_words( wp_strip_all_tags( strip_shortcodes( get_the_content() ) ), 32 ),
-			'image'   => has_post_thumbnail() ? get_the_post_thumbnail( null, 'large', array( 'alt' => '' ) ) : '',
+			'title'    => get_the_title(),
+			'href'     => get_permalink(),
+			'excerpt'  => has_excerpt() ? get_the_excerpt() : wp_trim_words( wp_strip_all_tags( strip_shortcodes( get_the_content() ) ), 32 ),
+			'image'    => has_post_thumbnail() ? get_the_post_thumbnail( null, 'large', array( 'alt' => '' ) ) : '',
 			'category' => $first ? array(
 				'label' => (string) $first->name,
 				'href'  => (string) get_category_link( $first ),
 			) : array(),
-			'meta'    => blueworx_blog_meta_html(
+			'meta'     => blueworx_blog_meta_html(
 				array(
 					'date_iso'     => (string) get_the_date( DATE_W3C ),
 					'date_text'    => (string) get_the_date(),
