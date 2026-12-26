@@ -309,7 +309,7 @@ function blueworx_plugin_check_list( $force = false ) {
 		}
 	}
 
-	// SureRank and SureForms Pro are always on it. Added here, before the filter,
+	// SureRank, SureForms Pro and Forge are always on it. Added here, before the filter,
 	// so a list supplied through the filter is taken exactly as given.
 	$cached['plugins'] = blueworx_plugin_check_with_baseline( $cached['plugins'] );
 	// Lets a test, or a site with a reason, supply its own list. Null in means
@@ -327,21 +327,31 @@ function blueworx_plugin_check_list( $force = false ) {
  * SureRank is the SEO standard for every page and is free on wordpress.org, so
  * it can be installed from the screen. SureForms Pro is paid: it is approved
  * and listed, but a site installs it by hand, its licence being handled
- * elsewhere. The fetched list wins on name and note; this only fills in what
- * it leaves out, such as how to install.
+ * elsewhere. Forge, our project tracker, and its client plugin are ours and
+ * installed by hand too; naming them means they are offered here rather than
+ * only passed by the blueworx- prefix. The fetched list wins on name and note;
+ * this only fills in what it leaves out, such as how to install.
  *
  * @return array Slug => entry.
  */
 function blueworx_plugin_check_baseline() {
 	return array(
-		'surerank'      => array(
+		'surerank'              => array(
 			'name'    => 'SureRank',
 			'note'    => 'SEO. The standard for every page.',
 			'install' => 'wordpress.org',
 		),
-		'sureforms-pro' => array(
+		'sureforms-pro'         => array(
 			'name' => 'SureForms Pro',
 			'note' => 'Forms Builder. Paid: install it by hand and add its licence.',
+		),
+		'blueworx-forge'        => array(
+			'name' => 'Forge',
+			'note' => 'Our project tracker. Install it by hand.',
+		),
+		'blueworx-forge-client' => array(
+			'name' => 'Forge Client',
+			'note' => 'Connects a client site to Forge. Install it by hand.',
 		),
 	);
 }
