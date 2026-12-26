@@ -2,9 +2,9 @@
 /**
  * Functions with a screen of their own, outside the BlueWorx menu.
  *
- * Support access, Connect Claude, Tracking codes, Translation, Email logs and
- * the Google speed check each get their own row in the sidebar and their own
- * page. They are still switched on and off from BlueWorx > Enhancements, which
+ * Support access, Connect Claude, Tracking codes, Translation and Email logs
+ * each get their own row in the sidebar and their own page. The Google speed
+ * check is listed under BlueWorx instead, for anyone who can open BlueWorx. They are still switched on and off from BlueWorx > Enhancements, which
  * keeps the switch and points at the page; nothing about a function's saved
  * settings changes when its screen moves.
  *
@@ -23,9 +23,10 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * The functions that have a screen of their own.
  *
- * @return array[] Each keyed by feature key, with slug, capability, title, callback, icon
- *                 and always (listed even while the function is off). Support
- *                 access is staff's; the rest are for a Client Admin too.
+ * @return array[] Each keyed by feature key, with slug, capability, title, callback, icon,
+ *                 always (listed even while the function is off) and, for a
+ *                 page listed under another menu, parent. Support access is
+ *                 staff's; the rest are for a Client Admin too.
  */
 function blueworx_feature_pages() {
 	return array(
@@ -76,6 +77,7 @@ function blueworx_feature_pages() {
 			'callback'   => 'blueworx_render_speed_check_page',
 			'icon'       => 'dashicons-performance',
 			'always'     => false,
+			'parent'     => 'blueworx-labs-wordpress',
 		),
 	);
 }
@@ -92,6 +94,22 @@ function blueworx_register_feature_pages() {
 		$position += 0.01;
 
 		if ( $page['always'] || blueworx_feature_enabled( $key ) ) {
+			// Under its parent menu for whoever can open that menu. A Client
+			// Admin cannot open BlueWorx, so for them it keeps a row of its own
+			// rather than turning up as a BlueWorx row that leads somewhere else.
+			if ( ! empty( $page['parent'] ) && current_user_can( blueworx_staff_capability() ) ) {
+				add_submenu_page(
+					$page['parent'],
+					esc_html( $page['title'] ),
+					esc_html( $page['title'] ),
+					$page['capability'],
+					$page['slug'],
+					$page['callback']
+				);
+
+				continue;
+			}
+
 			add_menu_page(
 				esc_html( $page['title'] ),
 				esc_html( $page['title'] ),
@@ -129,7 +147,8 @@ add_action( 'admin_menu', 'blueworx_register_feature_pages' );
 
 /**
  * The hook suffixes these screens can have: a row of their own while the
- * function is on, no parent while it is off.
+ * function is on, no parent while it is off, and under BlueWorx for a page
+ * listed there.
  *
  * @return string[]
  */
@@ -139,6 +158,10 @@ function blueworx_feature_page_hooks() {
 	foreach ( blueworx_feature_pages() as $page ) {
 		$hooks[] = 'toplevel_page_' . $page['slug'];
 		$hooks[] = 'admin_page_' . $page['slug'];
+
+		if ( ! empty( $page['parent'] ) ) {
+			$hooks[] = 'blueworx_page_' . $page['slug'];
+		}
 	}
 
 	return $hooks;

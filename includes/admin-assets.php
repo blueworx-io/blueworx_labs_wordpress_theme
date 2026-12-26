@@ -64,7 +64,9 @@ function blueworx_admin_design_screens() {
 		'admin_page_blueworx-seo',
 		// Support access, Connect Claude, Translation and the Google speed check
 		// have rows of their own while their function is on, and no parent while
-		// it is off, so each is named both ways. See includes/feature-pages.php.
+		// it is off, so each is named both ways. The speed check is listed under
+		// BlueWorx for staff, so it is named a third way. See
+		// includes/feature-pages.php.
 		'toplevel_page_blueworx-support',
 		'admin_page_blueworx-support',
 		'toplevel_page_blueworx-mcp',
@@ -74,6 +76,7 @@ function blueworx_admin_design_screens() {
 		'admin_page_blueworx-translation',
 		'toplevel_page_blueworx-speed-check',
 		'admin_page_blueworx-speed-check',
+		'blueworx_page_blueworx-speed-check',
 		// Single sign-on and its log are each named twice on purpose: they hang
 		// off the BlueWorx menu while sign-on is on, and off no parent at all
 		// while it is off, and the hook suffix is different in each case. Named
@@ -285,6 +288,7 @@ function blueworx_enqueue_admin_assets( $hook_suffix ) {
 		'admin_page_blueworx-translation',
 		'toplevel_page_blueworx-speed-check',
 		'admin_page_blueworx-speed-check',
+		'blueworx_page_blueworx-speed-check',
 		'blueworx_page_blueworx-external',
 		'profile.php',
 		'user-edit.php',
