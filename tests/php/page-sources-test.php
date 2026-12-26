@@ -24,6 +24,18 @@ function add_filter( $hook, $callback, $priority = 10, $args = 1 ) {
 function add_action( $hook, $callback, $priority = 10, $args = 1 ) {
 	$GLOBALS['hooks'][] = $hook;
 }
+function esc_attr( $text ) {
+	return htmlspecialchars( (string) $text, ENT_QUOTES );
+}
+function esc_attr__( $text, $domain = '' ) {
+	return esc_attr( $text );
+}
+function esc_html__( $text, $domain = '' ) {
+	return esc_html( $text );
+}
+function get_post_meta( $post_id, $key = '', $single = false ) {
+	return isset( $GLOBALS['meta'][ $post_id ][ $key ] ) ? $GLOBALS['meta'][ $post_id ][ $key ] : '';
+}
 function wp_die( $message, $title = '', $args = array() ) {
 	throw new RuntimeException( $message . '|' . $title . '|' . $args['response'] );
 }
@@ -57,6 +69,33 @@ $GLOBALS['filters']['blueworx_page_source'] = static function () {
 };
 check( 'a non-string answer counts as no answer', blueworx_page_source( 7 ), '' );
 unset( $GLOBALS['filters']['blueworx_page_source'] );
+
+echo "\nEvery page has a source\n";
+$choices = blueworx_page_source_choices();
+check( 'an ordinary page can be a Site page', $choices, array( 'site' => 'Site page' ) );
+check( 'and that is the default', isset( $choices[ blueworx_page_source_default() ] ), true );
+check( 'a known choice is kept', blueworx_page_source_clean( ' site ' ), 'site' );
+check( 'an unknown one is dropped', blueworx_page_source_clean( 'shop' ), '' );
+check( 'and so is junk', blueworx_page_source_clean( array( 'site' ) ), '' );
+check( 'a plugin claim wins over a chosen source', blueworx_page_source_label_for( 'Legal page', 'site', $choices ), 'Legal page' );
+check( 'a chosen source reads as its label', blueworx_page_source_label_for( '', 'site', $choices ), 'Site page' );
+check( 'a choice no longer offered counts as none', blueworx_page_source_label_for( '', 'gone', $choices ), '' );
+check( 'nothing at all is no source', blueworx_page_source_label_for( '', '', $choices ), '' );
+$GLOBALS['meta'][9][ BLUEWORX_PAGE_SOURCE_META ] = 'site';
+check( 'a page with a chosen source reads it', blueworx_page_source_label( 9 ), 'Site page' );
+check( 'but a chosen source does not protect the page', blueworx_page_source( 9 ), '' );
+check( 'a page with none reads empty', blueworx_page_source_label( 10 ), '' );
+check( 'the column names the source', blueworx_page_sources_cell( 'Site page' ), 'Site page' );
+check( 'and warns when there is none', false !== strpos( blueworx_page_sources_cell( '' ), 'bw-badge--warning' ) && false !== strpos( blueworx_page_sources_cell( '' ), 'No source' ), true );
+
+echo "\nA page published with no source gets the default\n";
+check( 'a new page going live', blueworx_page_source_needs_default( 'page', 'publish', '', false ), true );
+check( 'a draft going live', blueworx_page_source_needs_default( 'page', 'publish', 'draft', false ), true );
+check( 'a page scheduled', blueworx_page_source_needs_default( 'page', 'future', 'draft', false ), true );
+check( 'not a draft', blueworx_page_source_needs_default( 'page', 'draft', '', false ), false );
+check( 'not a page that has one', blueworx_page_source_needs_default( 'page', 'publish', 'draft', true ), false );
+check( 'not a page that was live already', blueworx_page_source_needs_default( 'page', 'publish', 'publish', false ), false );
+check( 'not a post', blueworx_page_source_needs_default( 'post', 'publish', '', false ), false );
 
 echo "\nRow actions\n";
 $offered = array(
@@ -110,7 +149,7 @@ check( 'any other page is not', blueworx_store_page_source( '', 25 ), '' );
 check( 'a label another plugin gave first is kept', blueworx_store_page_source( 'Club page', 21 ), 'Club page' );
 
 echo "\nHooked\n";
-foreach ( array( 'manage_pages_columns', 'manage_pages_custom_column', 'page_row_actions', 'wp_trash_post', 'before_delete_post', 'blueworx_page_source' ) as $hook ) {
+foreach ( array( 'manage_pages_columns', 'manage_pages_custom_column', 'page_row_actions', 'wp_trash_post', 'before_delete_post', 'blueworx_page_source', 'wp_after_insert_post', 'enqueue_block_editor_assets' ) as $hook ) {
 	check( $hook, in_array( $hook, $GLOBALS['hooks'], true ), true );
 }
 
