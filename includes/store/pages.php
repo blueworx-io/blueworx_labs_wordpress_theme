@@ -486,7 +486,7 @@ function blueworx_store_page_source( $label, $post_id ) {
 	}
 	foreach ( array_keys( blueworx_store_pages() ) as $key ) {
 		if ( blueworx_store_page_id( $key ) === $post_id ) {
-			return 'Commerce page';
+			return 'SureCart page';
 		}
 	}
 	return '';

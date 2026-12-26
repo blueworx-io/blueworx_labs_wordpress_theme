@@ -85,15 +85,16 @@ function blueworx_check_guide_format() {
 	check( 'asterisks become emphasis', 'press <em>Save</em> now', blueworx_guide_text( 'press *Save* now' ) );
 	check( 'a lone asterisk is left alone', '2 * 3', blueworx_guide_text( '2 * 3' ) );
 
-	echo "\nProduct names follow Display names\n";
+	echo "\nProducts keep their own names\n";
 
 	$GLOBALS['options'] = array( 'blueworx_feature_display_names' => '0' );
 	check( 'SureCart is SureCart with the feature off', 'SureCart', blueworx_guide_product_label( 'surecart' ) );
 	check( 'LatePoint too', 'LatePoint', blueworx_guide_product_label( 'latepoint' ) );
 
 	$GLOBALS['options'] = array( 'blueworx_feature_display_names' => '1' );
-	check( 'SureCart becomes Commerce with it on', 'Commerce', blueworx_guide_product_label( 'surecart' ) );
-	check( 'LatePoint becomes Bookings', 'Bookings', blueworx_guide_product_label( 'latepoint' ) );
+	check( 'SureCart is still SureCart with it on', 'SureCart', blueworx_guide_product_label( 'surecart' ) );
+	check( 'LatePoint is still LatePoint', 'LatePoint', blueworx_guide_product_label( 'latepoint' ) );
+	check( 'SureForms is still SureForms', 'SureForms', blueworx_guide_product_label( 'sureforms' ) );
 	check( 'WordPress is never renamed', 'WordPress', blueworx_guide_product_label( 'wordpress' ) ); // phpcs:ignore WordPress.WP.CapitalPDangit.MisspelledInText -- The product's key, not its name.
 	check( 'an unknown product is empty', '', blueworx_guide_product_label( 'nope' ) );
 
@@ -179,11 +180,12 @@ function blueworx_check_guide_format() {
 	check( 'LatePoint tabs belong to LatePoint', 'latepoint', blueworx_guide_product_for_tab( 'lp-calendar' ) );
 	check( 'LatePoint topics are administrator-only', 'manage_options', blueworx_guide_tab_capability( 'lp-services' ) );
 
-	// A Where line is composed from the product's Display name, not hard-coded.
+	// A Where line names the product as the sidebar does: by its own name.
 	$GLOBALS['options'] = array( 'blueworx_feature_display_names' => '1' );
 	$renamed            = blueworx_get_other_product_guides();
 	$plans              = $renamed[ array_search( 'sc-products-plans', array_column( $renamed, 'id' ), true ) ];
-	check( 'a SureCart Where line reads Commerce with Display names on', true, false !== strpos( $plans['body'], 'Commerce &gt; Products' ) );
+	check( 'a SureCart Where line reads SureCart with Display names on', true, false !== strpos( $plans['body'], 'SureCart &gt; Products' ) );
+	check( 'and never Commerce', false, strpos( $plans['body'], 'Commerce' ) );
 	$GLOBALS['options'] = array();
 
 	unset( $GLOBALS['filters']['blueworx_guide_products'] );

@@ -244,6 +244,25 @@ function blueworx_page_sources_filter_row_actions( $actions, $post = null ) {
 }
 
 /**
+ * A source label as it reads mid-sentence. Pure.
+ *
+ * Ordinary words drop their capital ("Legal page" reads "legal page"), but a
+ * product's name keeps its own spelling: "SureCart page" stays as it is.
+ *
+ * @param string $label What the Source column calls the page.
+ * @return string
+ */
+function blueworx_page_source_in_sentence( $label ) {
+	return (string) preg_replace_callback(
+		'/\b[A-Z][a-z]+\b/',
+		static function ( $word ) {
+			return strtolower( $word[0] );
+		},
+		(string) $label
+	);
+}
+
+/**
  * Refuses to trash or delete a page a plugin built, whoever asked.
  *
  * Both hooks fire before WordPress does the deed, so stopping the request
@@ -262,9 +281,9 @@ function blueworx_page_sources_refuse_deletion( $post_id ) {
 	wp_die(
 		esc_html(
 			sprintf(
-				/* translators: %s: what the Source column calls the page, e.g. "Commerce page". */
+				/* translators: %s: what the Source column calls the page, e.g. "legal page". */
 				__( 'This is a %s. The site is served from it, so it cannot be deleted. Open it to edit it instead.', 'blueworx-labs-wordpress' ),
-				strtolower( $source )
+				blueworx_page_source_in_sentence( $source )
 			)
 		),
 		esc_html( $source ),

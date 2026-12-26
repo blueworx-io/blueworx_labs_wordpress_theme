@@ -343,7 +343,7 @@ function blueworx_plugin_check_baseline() {
 		),
 		'sureforms-pro'         => array(
 			'name' => 'SureForms Pro',
-			'note' => 'Forms Builder. Paid: install it by hand and add its licence.',
+			'note' => 'Forms. Paid: install it by hand and add its licence.',
 		),
 		'blueworx-forge'        => array(
 			'name' => 'Forge',

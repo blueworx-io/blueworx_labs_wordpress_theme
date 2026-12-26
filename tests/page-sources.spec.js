@@ -51,12 +51,12 @@ test('the column is there, headed Source, next to Title', async ({ page }) => {
   expect(headings[title + 1].trim()).toBe('Source');
 });
 
-test("the store's pages read Commerce page and keep only view and edit", async ({ page }) => {
+test("the store's pages read SureCart page and keep only view and edit", async ({ page }) => {
   await login(page);
   await page.goto(PAGES);
   for (const title of ['Checkout fixture', 'Thank you fixture', 'Dashboard fixture']) {
     const r = row(page, title);
-    await expect(r.locator('.column-blueworx_page_source')).toHaveText('Commerce page');
+    await expect(r.locator('.column-blueworx_page_source')).toHaveText('SureCart page');
     await expect(r.locator('.row-actions .edit')).toHaveCount(1);
     await expect(r.locator('.row-actions .view')).toHaveCount(1);
     await expect(r.locator('.row-actions .inline')).toHaveCount(0);
@@ -159,7 +159,7 @@ test('a bulk trash of a page with a source is refused', async ({ page }) => {
   await row(page, 'Checkout fixture').locator('input[type="checkbox"]').check();
   await page.selectOption('#bulk-action-selector-top', 'trash');
   await page.click('#doaction');
-  await expect(page.locator('body')).toContainText('This is a commerce page. The site is served from it, so it cannot be deleted.');
+  await expect(page.locator('body')).toContainText('This is a SureCart page. The site is served from it, so it cannot be deleted.');
   // And it is still there.
   await page.goto(PAGES);
   await expect(row(page, 'Checkout fixture')).toHaveCount(1);

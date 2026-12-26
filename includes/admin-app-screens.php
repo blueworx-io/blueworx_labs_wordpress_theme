@@ -25,8 +25,8 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Whether an admin page slug belongs to a plugin app that owns its whole screen.
  *
  * Matched on the page slug rather than the screen id, because the screen id
- * carries the menu's title — which this plugin renames ("SureCart" to
- * "Commerce") — and would stop matching the moment a name changed.
+ * carries the menu's title, which would stop matching the moment a name
+ * changed.
  *
  * Only the app's own screens qualify. The Products and Custom Forms lists are
  * ordinary WordPress list tables at edit.php, and they keep the BlueWorx chrome

@@ -63,7 +63,7 @@ function blueworx_external_role_slug() {
  *
  * "BlueWorx: External" follows the convention in includes/display-names.php,
  * where every role says where it belongs before it says what it is — Site:
- * Editor, Commerce: Manager. Registering it under that name means it needs no
+ * Editor, SureCart: Manager. Registering it under that name means it needs no
  * entry in the relabelling map.
  *
  * @return string Role name.

@@ -922,8 +922,7 @@ function blueworx_get_feature_detail_html( $key ) {
 		// say plainly what the switch will do before it is thrown. Anything not
 		// named here keeps the name it already has.
 		$lists = array(
-			__( 'Plugins', 'blueworx-labs-wordpress' ) => blueworx_plugin_display_names(),
-			__( 'Roles', 'blueworx-labs-wordpress' )   => blueworx_role_display_names(),
+			__( 'Roles', 'blueworx-labs-wordpress' ) => blueworx_role_display_names(),
 		);
 
 		$fields = '';
