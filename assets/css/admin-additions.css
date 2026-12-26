@@ -97,62 +97,101 @@
 	display: none;
 }
 
-/* ─── Page header rows ───
-   The design lays the header out as a wrapping row: the title block and the
-   page-access pills share the first line, and any buttons take a full line of
-   their own underneath, hard right. Without the wrap the buttons fall in beside
-   the lede and stop wherever its text happens to end, which is the middle of
-   the header rather than either edge. */
-.bw-pagehead {
-	flex-wrap: wrap;
-	row-gap: var(--bw-space-6);
-}
-
-.bw-pagehead__titles {
-	flex: 1 1 380px;
-	min-width: 0;
-}
-
-.bw-pagehead__actions {
-	order: 2;
-	flex: 0 0 100%;
-	flex-wrap: wrap;
-	row-gap: var(--bw-space-5);
-	justify-content: flex-end;
-}
-
-/* ─── Page access row ───
-   The role list for the screen itself, hard right of the title and top-aligned
-   with it. It wraps its pills rather than pushing the header wider. */
-.bw-pageaccess {
-	order: 1;
-	margin-left: auto;
-	align-self: flex-start;
+/* ─── Page bar ───
+   A BlueWorx screen has no header band: the top bar names the screen. What the
+   header carried — who can open the screen, its buttons, its status badges —
+   is printed in this row and moved up into the top bar by
+   assets/js/admin-topbar.js. The row is what is left on a phone, where the bar
+   has no room, and with the script or the admin re-skin off: one compact line
+   at the top of the page, wrapping rather than running off the edge. */
+.bw-pagebar {
 	display: flex;
 	align-items: center;
+	flex-wrap: wrap;
+	gap: var(--bw-space-4);
+	padding: var(--bw-space-5) var(--bw-pad);
+	background: var(--bw-surface-card);
+	border-bottom: 1px solid var(--bw-border);
+}
+
+.bw-pagebar.is-empty {
+	display: none;
+}
+
+.bw-pagebar .bw-topbar-group,
+.bw-pagebar .bw-topbar-group__actions {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: var(--bw-space-4);
+	min-width: 0;
+}
+
+.bw-pagebar .bw-topbar-group--end {
+	margin-left: auto;
+}
+
+.bw-pagebar .bw-prodtabs {
+	padding: 0;
+}
+
+/* Compact, as they are in the top bar: this row is a line of controls, not a
+   header. */
+.bw-pagebar .bw-btn {
+	height: var(--bw-control-h-sm);
+	padding: 0 10px;
+	font-size: var(--bw-size-sm);
+}
+
+.bw-pagebar .bw-btn .bw-icon {
+	width: 14px;
+	height: 14px;
+}
+
+/* ─── Page access ───
+   Who can open the screen: a small button with a short label, and the full list
+   in a panel under it. The design system's dropdown panel, opened by a native
+   disclosure so it needs no script. */
+.bw-access {
+	position: relative;
+	display: inline-flex;
+}
+
+.bw-access__toggle {
+	list-style: none;
+	user-select: none;
+}
+
+.bw-access__toggle::-webkit-details-marker {
+	display: none;
+}
+
+.bw-access__label {
+	max-width: 160px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.bw-access[open] > .bw-access__toggle {
+	background: var(--bw-control-bg-hover);
+	border-color: var(--bw-border-strong);
+}
+
+.bw-access__panel {
+	min-width: 220px;
+}
+
+.bw-access__roles {
+	display: flex;
+	flex-wrap: wrap;
 	gap: var(--bw-space-3);
-	flex-wrap: nowrap;
-	flex: 0 1 auto;
-	min-width: 0;
-	justify-content: flex-end;
+	margin: 0;
+	padding: var(--bw-space-2) var(--bw-space-5) var(--bw-space-4);
+	list-style: none;
 }
 
-/* The label and its pills are one line. The pills carry a wrapper of their own
-   for the expander's script hooks, and as a flex item that could not shrink it
-   took the whole group to a second line and stranded the label above it. */
-.bw-pageaccess .bw-rolepills {
-	flex: 0 1 auto;
-	min-width: 0;
-	justify-content: flex-end;
-}
-
-.bw-pageaccess__label {
-	font-size: var(--bw-size-xs);
-	font-weight: 600;
-	text-transform: uppercase;
-	letter-spacing: .04em;
-	color: var(--bw-text-faint);
-	white-space: nowrap;
+.bw-access__roles li {
+	margin: 0;
 }
 
 /* ─── Guide grid ───
@@ -236,22 +275,6 @@
 
 .bw-guide__body .bw-guide__then {
 	color: var(--bw-text-muted);
-}
-
-/* ─── Guides section band ───
-   Section and topic are a white band under the page header, full width with a
-   hairline along the bottom — the header's own continuation, not two rows of
-   controls floating on the canvas. Section sits above topic because it is the
-   coarser of the two choices. */
-.bw-guidebar {
-	flex: none;
-	background: var(--bw-surface-card);
-	border-bottom: 1px solid var(--bw-border);
-}
-
-.bw-guidebar .bw-tabs {
-	background: none;
-	border-bottom: 0;
 }
 
 /* Only the panel for the chosen topic is on screen. Every panel is rendered, so

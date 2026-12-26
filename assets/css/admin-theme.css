@@ -192,10 +192,12 @@ a.bw-brand:focus-visible {
 	min-width: 0;
 }
 
+/* The same size as the site's name beside it: the two read as one line, and
+   weight and colour are what say which part is the screen you are on. */
 .bw-topbar-here {
-	font-family: var(--bw-font-display);
-	font-weight: 700;
-	font-size: var(--bw-size-h3);
+	font-family: var(--bw-font-body);
+	font-weight: 600;
+	font-size: var(--bw-size-body);
 	color: var(--bw-ink);
 	white-space: nowrap;
 	overflow: hidden;
@@ -206,6 +208,50 @@ a.bw-brand:focus-visible {
 @media only screen and (max-width: 960px) {
 	.bw-topbar-crumb {
 		display: none;
+	}
+}
+
+/* ─── The bar on a phone ───
+   Below 901px the bar is the drawer's (see the drawer block further down), and
+   on a 372px screen the hamburger, the screen's name, View Site and the user
+   menu all share one line. */
+@media only screen and (max-width: 900px) {
+	html.bw-drawer-ready .bw-topbar {
+		gap: var(--bw-space-4);
+	}
+
+	/* The name takes the room between the hamburger and the buttons, from the
+	   left, rather than floating in the middle of it. */
+	html.bw-drawer-ready .bw-topbar-title {
+		flex: 1 1 auto;
+	}
+
+	/* View Site is its icon alone. The word stays for a screen reader, which
+	   would otherwise hear only "opens in a new tab". */
+	html.bw-drawer-ready a.bw-topbar-site span.bw-topbar-site__label {
+		display: inline;
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip: rect(0 0 0 0);
+		white-space: nowrap;
+	}
+
+	html.bw-drawer-ready .bw-topbar-site {
+		justify-content: center;
+		width: 34px;
+		height: 34px;
+		padding: 0;
+	}
+}
+
+/* Screen Options hangs from the foot of the bar, as it does on a desktop.
+   Below 783px WordPress pads #wpbody by the height of its own admin bar, which
+   the drawer has taken away, so the tab floated a bar's height below ours. */
+@media only screen and (max-width: 782px) {
+	html.bw-drawer-ready #wpbody {
+		padding-top: 0;
 	}
 }
 
@@ -236,6 +282,95 @@ a.bw-brand:focus-visible {
 	background: var(--bw-brand-deep);
 	color: var(--bw-white) !important;
 	text-decoration: none;
+}
+
+/* ─── A screen's own controls, moved up into the bar ───
+   Two docks, filled by assets/js/admin-topbar.js from the row a BlueWorx screen
+   prints at the top of its page (blueworx_ds_topbar_carry()): beside the
+   screen's name, anything about the screen itself — the Guides sections — and
+   beside View Site, who can open it and its own buttons. Compact and secondary,
+   so View Site stays the one solid button in the bar. */
+.bw-topbar-dock {
+	display: flex;
+	align-items: center;
+	gap: var(--bw-space-4);
+	min-width: 0;
+}
+
+.bw-topbar-dock:empty {
+	display: none;
+}
+
+.bw-topbar-dock--start {
+	flex: 1 1 auto;
+	overflow-x: auto;
+	scrollbar-width: none;
+}
+
+.bw-topbar-dock--start::-webkit-scrollbar {
+	width: 0;
+	height: 0;
+}
+
+.bw-topbar-dock .bw-topbar-group,
+.bw-topbar-dock .bw-topbar-group__actions {
+	display: flex;
+	align-items: center;
+	gap: var(--bw-space-4);
+	flex-wrap: nowrap;
+}
+
+.bw-topbar-dock .bw-btn {
+	height: var(--bw-control-h-sm);
+	padding: 0 10px;
+	font-size: var(--bw-size-sm);
+	background: var(--bw-control-bg);
+	color: var(--bw-control-text);
+	border-color: var(--bw-border-field);
+}
+
+.bw-topbar-dock .bw-btn:hover,
+.bw-topbar-dock .bw-btn:focus-visible {
+	background: var(--bw-control-bg-hover);
+	border-color: var(--bw-border-strong);
+	color: var(--bw-control-text);
+}
+
+.bw-topbar-dock .bw-btn .bw-icon {
+	width: 14px;
+	height: 14px;
+}
+
+/* The Guides sections, beside the screen's name: the chips without the band
+   padding they carry in the page, and the "Section:" label left to the nav's
+   own name, because the chips already read as a choice. */
+.bw-topbar-dock .bw-prodtabs {
+	flex-wrap: nowrap;
+	padding: 0;
+	gap: var(--bw-space-3);
+}
+
+.bw-topbar-dock .bw-prodtabs__label {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip: rect(0 0 0 0);
+	white-space: nowrap;
+}
+
+.bw-topbar-dock .bw-prodtab {
+	padding: var(--bw-space-2) var(--bw-space-6);
+}
+
+/* From the width the bar is drawn at, the row the controls were printed in is
+   only their way up into it. Hidden before the script runs, so the screen does
+   not jump when they move; body.js is WordPress's own sign, set as the body
+   opens, that scripts run. */
+@media only screen and (min-width: 901px) {
+	body.js .bw-pagebar {
+		display: none;
+	}
 }
 
 /* User menu — a native <details> disclosure, so no JavaScript is needed. */
@@ -1131,7 +1266,13 @@ div.notice a.bw-btn--primary:focus {
 		display: none;
 	}
 
-	#wpcontent {
+	/* The room for the top bar. Weighted above a plain class-and-id rule, because
+	   plugins that want their screen flush to the menu zero #wpcontent's padding
+	   that way — SureForms does, with '.sureforms_page_… #wpcontent { padding: 0 }'.
+	   In plain WordPress that padding is only the left gutter; here it is also
+	   the bar's room, so their own header slid up under our bar. The app-screen
+	   and LatePoint rules below weigh the same and come later, so they still win. */
+	html.wp-toolbar #wpcontent {
 		padding-top: var(--bwt-topbar-h);
 	}
 
