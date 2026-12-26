@@ -15,6 +15,8 @@ history is in the plugin's own repository,
 
 ### Added
 - A thin reading bar at the top of each post fills as the reader scrolls through it. It stays still for anyone who has asked their device for less motion.
+- A post with a written summary (its excerpt) shows it under the title. Posts without one look the same as before.
+- A site's own plugin can count read time its own way, with the `blueworx_blog_read_minutes` filter.
 
 ## [2.67.0] - 2026-12-23
 

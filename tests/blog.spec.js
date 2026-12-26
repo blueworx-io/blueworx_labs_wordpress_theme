@@ -81,6 +81,8 @@ test.describe('Blog and posts', () => {
       // The post: by-line, title, content, and the category it is in.
       await page.goto(cacheBust(post.link));
       await expect(page.locator('h1.blueworx-page__title')).toHaveText(TITLE);
+      // Its written summary sits under the title.
+      await expect(page.locator('.blueworx-post__head .blueworx-post__standfirst')).toHaveText('A short excerpt about rackets.');
       await expect(page.locator('.blueworx-post__meta .blueworx-post__date')).not.toBeEmpty();
       await expect(page.locator('.blueworx-post__meta .blueworx-post__author')).not.toBeEmpty();
       const category = page.locator('.blueworx-post__meta .blueworx-post__category').first();

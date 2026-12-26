@@ -209,6 +209,45 @@ function blueworx_blog_list_head_html( $title, $description = '' ) {
 }
 
 /**
+ * A post's standfirst: the short summary written for it, shown under its title.
+ *
+ * Pure. Only a summary someone wrote counts; the caller passes '' when the
+ * post has none, so nothing is drawn rather than the post's first words twice.
+ *
+ * @param string $excerpt Plain text summary, or ''.
+ * @return string
+ */
+function blueworx_blog_standfirst_html( $excerpt ) {
+	$excerpt = trim( (string) $excerpt );
+
+	return '' === $excerpt ? '' : '<p class="blueworx-post__standfirst">' . blueworx_frame_e( $excerpt ) . '</p>';
+}
+
+/**
+ * The current post's standfirst, built from WordPress: its hand-written
+ * excerpt, or nothing.
+ *
+ * @return string
+ */
+function blueworx_blog_current_standfirst() {
+	return blueworx_blog_standfirst_html( has_excerpt() ? wp_strip_all_tags( get_the_excerpt() ) : '' );
+}
+
+/**
+ * Minutes to read the current post, as shown on its card.
+ *
+ * A site can count differently with the blueworx_blog_read_minutes filter,
+ * which gets the theme's count and the post's content.
+ *
+ * @return int
+ */
+function blueworx_blog_current_read_minutes() {
+	$content = get_the_content();
+
+	return max( 0, (int) apply_filters( 'blueworx_blog_read_minutes', blueworx_blog_read_minutes( $content ), $content ) );
+}
+
+/**
  * What a list page says when it has nothing to list.
  *
  * @param bool $is_search Whether this was a search.
@@ -277,7 +316,7 @@ function blueworx_blog_current_card() {
 					'date_iso'     => (string) get_the_date( DATE_W3C ),
 					'date_text'    => (string) get_the_date(),
 					'author'       => (string) get_the_author(),
-					'read_minutes' => blueworx_blog_read_minutes( get_the_content() ),
+					'read_minutes' => blueworx_blog_current_read_minutes(),
 				)
 			),
 		)

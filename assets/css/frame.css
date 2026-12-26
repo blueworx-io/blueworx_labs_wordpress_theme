@@ -596,6 +596,14 @@
 	text-transform: uppercase;
 }
 
+/* A post's standfirst: its written summary, in lead text under the title. */
+.blueworx-post__standfirst {
+	margin: var(--space-3) 0 0;
+	color: var(--color-text-muted);
+	font-family: var(--font-intro-chosen, inherit);
+	font-size: var(--text-lead);
+}
+
 /* The reading progress bar: added by assets/js/reading-progress.js. */
 .blueworx-progress {
 	position: fixed;

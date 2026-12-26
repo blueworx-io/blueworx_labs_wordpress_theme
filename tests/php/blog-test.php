@@ -152,6 +152,11 @@ ok( 'a category with no address is not drawn', false === strpos( blueworx_blog_c
 ok( 'no excerpt means no excerpt', false === strpos( $bare, 'blueworx-card__excerpt' ) );
 ok( 'an untitled post is still a link', false !== strpos( $bare, '>(Untitled)</a>' ) );
 
+// The standfirst under a post's title.
+check( 'a written summary is shown, escaped', '<p class="blueworx-post__standfirst">Sand &amp; &lt;sea&gt;</p>', blueworx_blog_standfirst_html( 'Sand & <sea>' ) );
+check( 'no summary, no standfirst', '', blueworx_blog_standfirst_html( '' ) );
+check( 'a blank summary draws nothing', '', blueworx_blog_standfirst_html( "  \n " ) );
+
 // The list head and the empty state.
 check( 'a list head with no description', '<header class="blueworx-page__head blueworx-list__head"><h1 class="blueworx-page__title">Blog</h1></header>', blueworx_blog_list_head_html( 'Blog' ) );
 ok( 'a description is passed through as HTML', false !== strpos( blueworx_blog_list_head_html( 'News', '<p>All the news.</p>' ), '<div class="blueworx-list__description"><p>All the news.</p></div>' ) );
