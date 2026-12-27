@@ -70,7 +70,7 @@ $blueworx_update_checker->getVcsApi()->enableReleaseAssets();
 // Kept under the plugin's name: client plugins such as Clubhouse check it to
 // know the BlueWorx base is present and new enough.
 if ( ! defined( 'BLUEWORX_LABS_VERSION' ) ) {
-	define( 'BLUEWORX_LABS_VERSION', '2.68.0' );
+	define( 'BLUEWORX_LABS_VERSION', '2.69.0' );
 }
 
 // The template directory, never the stylesheet one, so a child theme still
@@ -125,6 +125,8 @@ require_once BLUEWORX_LABS_PATH . 'includes/admin-menu-groups.php';
 require_once BLUEWORX_LABS_PATH . 'includes/admin-menu-icons.php';
 require_once BLUEWORX_LABS_PATH . 'includes/admin-menu-badges.php';
 require_once BLUEWORX_LABS_PATH . 'includes/admin-menu-order.php';
+require_once BLUEWORX_LABS_PATH . 'includes/admin-loading.php';
+require_once BLUEWORX_LABS_PATH . 'includes/admin-mobile-bar.php';
 require_once BLUEWORX_LABS_PATH . 'includes/login-security.php';
 require_once BLUEWORX_LABS_PATH . 'includes/sso/sso.php';
 require_once BLUEWORX_LABS_PATH . 'includes/sso/discovery.php';

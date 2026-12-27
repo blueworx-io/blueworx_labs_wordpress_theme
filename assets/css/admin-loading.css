@@ -1,0 +1,93 @@
+/* The BlueWorx screens' loading placeholder: where it sits, and what is hidden
+   while it is there. Printed inline in the head by includes/admin-loading.php,
+   ahead of every enqueued stylesheet.
+
+   The shapes themselves are the design system's skeleton (.bw-skel) inside its
+   card (.bw-card). The few lines for them here are a fallback only, for a site
+   whose optimiser holds the system's stylesheet back: that is the very moment
+   this is for, so the placeholder cannot rely on it. Every value is the
+   system's token, with its literal value behind it. */
+#blueworx-admin-loading {
+	display: none;
+}
+
+html.bw-is-loading #wpbody-content {
+	position: relative;
+}
+
+/* Hidden, not removed: the content keeps its size, so nothing jumps when it is
+   shown. The top bar and the sidebar are outside #wpbody-content and stay. */
+html.bw-is-loading #wpbody-content > :not(#blueworx-admin-loading) {
+	visibility: hidden;
+}
+
+html.bw-is-loading #blueworx-admin-loading {
+	display: block;
+	position: absolute;
+	inset: 0;
+	z-index: 5;
+	overflow: hidden;
+	background: var(--bw-surface-page, #F9FAFB);
+	pointer-events: none;
+	/* A screen that is ready at once never shows the placeholder at all. */
+	opacity: 0;
+	animation: blueworx-admin-loading-in 160ms ease 180ms forwards;
+}
+
+#blueworx-admin-loading-shapes {
+	box-sizing: border-box;
+	display: flex;
+	flex-direction: column;
+	gap: var(--bw-space-8, 20px);
+	max-width: 1100px;
+	padding: var(--bw-space-9, 24px);
+}
+
+#blueworx-admin-loading .bw-skel {
+	display: block;
+	height: 10px;
+	border-radius: var(--bw-radius-xs, 4px);
+	background: var(--bw-line, #E5E7EB);
+}
+
+#blueworx-admin-loading .bw-skel--title {
+	height: 16px;
+	width: 32%;
+	min-width: 140px;
+}
+
+#blueworx-admin-loading .bw-skel--text {
+	width: 64%;
+}
+
+#blueworx-admin-loading .bw-skel--text:last-child {
+	width: 40%;
+}
+
+#blueworx-admin-loading .bw-skel-stack {
+	display: flex;
+	flex-direction: column;
+	gap: var(--bw-space-4, 8px);
+}
+
+#blueworx-admin-loading .bw-card {
+	background: var(--bw-surface-card, #FFFFFF);
+	border: 1px solid var(--bw-border, #E5E7EB);
+	border-radius: var(--bw-radius-lg, 12px);
+}
+
+#blueworx-admin-loading .bw-card__body {
+	padding: var(--bw-space-9, 24px);
+}
+
+@keyframes blueworx-admin-loading-in {
+	to {
+		opacity: 1;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	#blueworx-admin-loading .bw-skel {
+		animation: none;
+	}
+}

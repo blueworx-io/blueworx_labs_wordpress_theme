@@ -8,6 +8,26 @@ Versions 1.x were the BlueWorx Labs | WordPress Enhancements plugin. Their
 history is in the plugin's own repository,
 [blueworx-io/blueworx_labs_wordpress](https://github.com/blueworx-io/blueworx_labs_wordpress/blob/main/CHANGELOG.md).
 
+## [2.69.0] - 2026-12-27
+
+### Fixed
+- On SureCart screens the sidebar no longer freezes, and Log Out no longer jumps up over the menu.
+- SureForms' own menu no longer slides under the top bar.
+
+### Changed
+- The page header band is gone from BlueWorx screens. The screen name, its buttons, status badges and Guides sections now sit in the top bar, with "Enhance" under the site name.
+- A shield button in the top bar shows which roles can open the screen.
+- The Guides tab bar shows the topics in one row.
+- The speed check now sits under BlueWorx, and Support access under Site. Several sidebar rows have new line icons at one size.
+- Plugin names are no longer changed: roles read "SureCart: Accountant" and the like, and pages show "SureCart page" as their source.
+- Forge and Forge Client are on the approved plugin list, marked to install by hand.
+- On phones, the sidebar scrollbars are hidden, View Site is an icon, the screen title is smaller and Screen Options sits on the bar.
+
+### Added
+- A page needs a source before it can be published. "Site page" is chosen by default, and the Pages list flags any page with no source.
+- BlueWorx screens show a loading state while they open.
+- Phones and small tablets get a bottom menu with Forms, SEO, Dashboard, Guides and Support access.
+
 ## [2.68.0] - 2026-12-26
 
 ### Changed

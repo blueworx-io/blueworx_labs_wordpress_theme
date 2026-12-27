@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * @return int Current migration version.
  */
 function blueworx_get_labs_db_version() {
-	return 18;
+	return 19;
 }
 
 /**
@@ -392,6 +392,41 @@ function blueworx_migrate_admin_menu_features_group() {
 
 	if ( $moved !== $saved ) {
 		update_option( 'blueworx_admin_menu_groups', $moved );
+	}
+}
+
+/**
+ * Moves Support access into the Site section on sites that saved their menu.
+ *
+ * Only touches a site that has saved sections. See
+ * blueworx_admin_menu_groups_move_support_to_site() and
+ * blueworx_admin_menu_order_place_support().
+ *
+ * @return void
+ */
+function blueworx_migrate_support_access_to_site() {
+	$saved = get_option( 'blueworx_admin_menu_groups', null );
+
+	if ( ! is_array( $saved ) || ! function_exists( 'blueworx_admin_menu_groups_move_support_to_site' ) ) {
+		return;
+	}
+
+	$moved = blueworx_admin_menu_groups_move_support_to_site( $saved );
+
+	if ( $moved === $saved ) {
+		return;
+	}
+
+	update_option( 'blueworx_admin_menu_groups', $moved );
+
+	$order = get_option( 'blueworx_admin_menu_order', null );
+
+	if ( is_array( $order ) ) {
+		$placed = blueworx_admin_menu_order_place_support( $order );
+
+		if ( $placed !== $order ) {
+			update_option( 'blueworx_admin_menu_order', $placed );
+		}
 	}
 }
 
@@ -828,6 +863,10 @@ function blueworx_run_pending_labs_migrations() {
 	// anything reads it, so the new header and footer start from the same choices.
 	if ( $stored_version < 18 ) {
 		blueworx_frame_legacy_snapshot();
+	}
+
+	if ( $stored_version < 19 ) {
+		blueworx_migrate_support_access_to_site();
 	}
 
 	update_option( 'blueworx_labs_db_version', $current_version );

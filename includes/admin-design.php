@@ -65,6 +65,10 @@ function blueworx_ds_allowed_html() {
 		'data-blueworx-range-format'   => true,
 		'data-blueworx-chips'          => true,
 		'data-blueworx-chip-for'       => true,
+		'data-bw-topbar-carry'         => true,
+		'data-bw-topbar-title'         => true,
+		'data-bw-topbar-slot'          => true,
+		'data-bw-access'               => true,
 
 		// Edit Menu rows. The reorder script reads both, and a row whose
 		// data-slug was dropped saves as though it were never in the list.
@@ -499,14 +503,18 @@ function blueworx_ds_notice( $args ) {
 }
 
 /**
- * The row saying which roles can reach a screen.
+ * The control in the top bar saying which roles can reach a screen.
  *
  * Worked out from the capability the screen is registered with rather than
  * written down, so it stays true when a role's capabilities change and it works
- * for a screen nobody here has seen.
+ * for a screen nobody here has seen. A short label in the bar, and the full
+ * list in a small panel under it: the bar has no room for a row of pills.
+ *
+ * A native disclosure, so it opens with no script; assets/js/admin-topbar.js
+ * only adds closing it from outside and with Escape.
  *
  * @param string $capability Capability the screen requires.
- * @param string $scope      Unique key, so two rows on one page do not collide.
+ * @param string $scope      Unique key, so two controls on one page do not collide.
  * @return string HTML, or an empty string when there is nothing to say.
  */
 function blueworx_ds_page_access( $capability, $scope ) {
@@ -520,23 +528,101 @@ function blueworx_ds_page_access( $capability, $scope ) {
 		return '';
 	}
 
+	$label = 1 === count( $roles )
+		? (string) reset( $roles )
+		: sprintf(
+			/* translators: %d: how many roles can open the screen. */
+			_n( '%d role', '%d roles', count( $roles ), 'blueworx-labs-wordpress' ),
+			count( $roles )
+		);
+
+	$items = '';
+
+	foreach ( $roles as $slug => $name ) {
+		$items .= sprintf(
+			'<li><span class="bw-rolepill%1$s">%2$s</span></li>',
+			'administrator' === $slug ? ' bw-rolepill--admin' : '',
+			esc_html( $name )
+		);
+	}
+
+	$panel_id = 'bw-access-' . substr( md5( $scope ), 0, 8 );
+
 	return sprintf(
-		'<div class="bw-pageaccess"><span class="bw-pageaccess__label">%1$s</span>%2$s</div>',
+		'<details class="bw-access" data-bw-access data-testid="bw-page-access">'
+			. '<summary class="bw-btn bw-btn--secondary bw-btn--sm bw-access__toggle" aria-controls="%1$s" title="%2$s">%3$s<span class="screen-reader-text">%4$s </span><span class="bw-access__label">%5$s</span></summary>'
+			. '<div class="bw-menu__panel bw-menu__panel--right bw-access__panel" id="%1$s"><p class="bw-menu__label">%6$s</p><ul class="bw-access__roles">%7$s</ul></div>'
+		. '</details>',
+		esc_attr( $panel_id ),
+		esc_attr( implode( ', ', $roles ) ),
+		blueworx_ds_icon( 'shield', 14 ),
 		esc_html__( 'Page access:', 'blueworx-labs-wordpress' ),
-		blueworx_ds_role_pills( $roles, $scope )
+		esc_html( $label ),
+		esc_html__( 'Who can open this screen', 'blueworx-labs-wordpress' ),
+		$items
 	);
 }
 
 /**
- * Renders the page header every BlueWorx screen opens with.
+ * Wraps controls that belong in the top bar.
+ *
+ * The bar is printed before the screen runs, so a screen cannot put anything in
+ * it directly. Its controls are printed here instead, in a row at the top of the
+ * page, and assets/js/admin-topbar.js moves each group up into the bar on a
+ * wide window. On a phone the bar has no room, so they stay in this row; with
+ * the script absent, or the admin re-skin off, they stay here too and still work.
+ *
+ * @param array  $groups Slot => HTML. "start" sits beside the screen's name,
+ *                       "end" beside View Site.
+ * @param string $title  The screen's name, for a bar that has none: WordPress
+ *                       leaves its own title empty for a screen with no menu entry.
+ * @return string HTML, or an empty string when there is nothing to carry.
+ */
+function blueworx_ds_topbar_carry( $groups, $title = '' ) {
+	$html = '';
+
+	foreach ( array( 'start', 'end' ) as $slot ) {
+		if ( empty( $groups[ $slot ] ) ) {
+			continue;
+		}
+
+		$html .= sprintf(
+			'<div class="bw-topbar-group bw-topbar-group--%1$s" data-bw-topbar-slot="%1$s">%2$s</div>',
+			esc_attr( $slot ),
+			$groups[ $slot ]
+		);
+	}
+
+	if ( '' === $html && '' === $title ) {
+		return '';
+	}
+
+	return sprintf(
+		'<div class="bw-pagebar%1$s" data-bw-topbar-carry data-bw-topbar-title="%2$s">%3$s</div>',
+		'' === $html ? ' is-empty' : '',
+		esc_attr( $title ),
+		$html
+	);
+}
+
+/**
+ * Opens what every BlueWorx screen starts with.
+ *
+ * There is no header band any more: the top bar already names the screen, so a
+ * second, bigger title under it said the same thing twice. What the header used
+ * to carry moves up into the bar — who can open the screen, and the screen's
+ * own buttons and status badges — and the title stays in the page as a hidden
+ * heading, so a screen reader still lands on one.
  *
  * @param array $args {
  *     Settings.
  *
- *     @type string $eyebrow Small brand line above the title.
- *     @type string $title   Screen title.
- *     @type string $lede    One-line explanation.
- *     @type string $actions Action HTML, bottom right.
+ *     @type string $title      Screen title.
+ *     @type string $actions    Action HTML: buttons and status badges.
+ *     @type string $capability Capability the screen requires, for the access control.
+ *     @type string $bar        HTML for the bar beside the screen's name.
+ *     @type string $eyebrow    No longer shown. Accepted so older callers still work.
+ *     @type string $lede       No longer shown. Accepted so older callers still work.
  * }
  * @return string HTML.
  */
@@ -549,32 +635,24 @@ function blueworx_ds_page_header( $args ) {
 			'lede'       => '',
 			'actions'    => '',
 			'capability' => '',
+			'bar'        => '',
 		)
 	);
 
-	$titles = '';
+	$end = blueworx_ds_page_access( $args['capability'], 'page:' . sanitize_key( $args['title'] ) );
 
-	if ( '' !== $args['eyebrow'] ) {
-		$titles .= '<p class="bw-pagehead__eyebrow">' . esc_html( $args['eyebrow'] ) . '</p>';
+	if ( '' !== $args['actions'] ) {
+		$end .= '<div class="bw-topbar-group__actions">' . $args['actions'] . '</div>';
 	}
 
-	$titles .= '<h1 class="bw-pagehead__h1">' . esc_html( $args['title'] ) . '</h1>';
-
-	if ( '' !== $args['lede'] ) {
-		$titles .= '<p class="bw-pagehead__lede">' . esc_html( $args['lede'] ) . '</p>';
-	}
-
-	// Who can reach this screen, worked out from the capability it is registered
-	// with rather than written down. "Only administrators can see this" is a
-	// question people ask about every settings screen, and answering it in the
-	// header is cheaper than answering it in support.
-	$access = blueworx_ds_page_access( $args['capability'], 'page:' . sanitize_key( $args['title'] ) );
-
-	$actions = '' !== $args['actions']
-		? '<div class="bw-pagehead__actions">' . $args['actions'] . '</div>'
-		: '';
-
-	return '<header class="bw-pagehead"><div class="bw-pagehead__titles">' . $titles . '</div>' . $access . $actions . '</header>';
+	return '<h1 class="screen-reader-text bw-page__title">' . esc_html( $args['title'] ) . '</h1>'
+		. blueworx_ds_topbar_carry(
+			array(
+				'start' => $args['bar'],
+				'end'   => $end,
+			),
+			$args['title']
+		);
 }
 
 /**
@@ -1284,8 +1362,11 @@ function blueworx_ds_attrs( $attrs ) {
  *     Settings.
  *
  *     @type string $icon       Lucide icon name for the screen.
- *     @type array  $tabs       List of arrays with label, url and active.
+ *     @type array  $tabs       List of arrays with label, url and active, and
+ *                              optionally count (a number shown after the
+ *                              label) and attrs (extra attributes, name => value).
  *     @type string $tabs_label Accessible name for the tab list.
+ *     @type array  $tabs_attrs Extra attributes on the tab list, name => value.
  *     @type string $badge      Short text for the badge, e.g. "v2.48.0".
  *     @type string $help_url   Where the help icon goes. Empty for no help icon.
  *     @type string $help_label Accessible name for the help icon.
@@ -1299,6 +1380,7 @@ function blueworx_ds_subheader( $args ) {
 			'icon'       => 'layout-dashboard',
 			'tabs'       => array(),
 			'tabs_label' => __( 'BlueWorx screens', 'blueworx-labs-wordpress' ),
+			'tabs_attrs' => array(),
 			'badge'      => '',
 			'help_url'   => '',
 			'help_label' => __( 'Help', 'blueworx-labs-wordpress' ),
@@ -1313,18 +1395,21 @@ function blueworx_ds_subheader( $args ) {
 
 	foreach ( (array) $args['tabs'] as $tab ) {
 		$tabs .= sprintf(
-			'<a class="bw-tab%1$s" href="%2$s"%3$s>%4$s</a>',
+			'<a class="bw-tab%1$s" href="%2$s"%3$s%4$s>%5$s%6$s</a>',
 			! empty( $tab['active'] ) ? ' is-active' : '',
 			esc_url( $tab['url'] ),
 			! empty( $tab['active'] ) ? ' aria-current="page"' : '',
-			esc_html( $tab['label'] )
+			isset( $tab['attrs'] ) ? blueworx_ds_attrs( (array) $tab['attrs'] ) : '',
+			esc_html( $tab['label'] ),
+			isset( $tab['count'] ) ? '<span class="bw-tab__count">' . esc_html( (string) $tab['count'] ) . '</span>' : ''
 		);
 	}
 
 	if ( '' !== $tabs ) {
 		$html .= sprintf(
-			'<nav class="bw-subhead__tabs" aria-label="%1$s">%2$s</nav>',
+			'<nav class="bw-subhead__tabs" aria-label="%1$s"%2$s>%3$s</nav>',
 			esc_attr( $args['tabs_label'] ),
+			blueworx_ds_attrs( (array) $args['tabs_attrs'] ),
 			$tabs
 		);
 	}
@@ -1417,9 +1502,11 @@ function blueworx_ds_screen_tabs( $page_slug, $screen_title = '' ) {
  * Builds the sub header for the screen being shown.
  *
  * @param string $screen_title The screen's own title, for a screen the menu does not list.
+ * @param array  $overrides    Arguments for blueworx_ds_subheader() that replace the
+ *                             defaults: a screen with tabs of its own, such as Guides.
  * @return string HTML, or an empty string when no screen is being shown.
  */
-function blueworx_ds_screen_subheader( $screen_title = '' ) {
+function blueworx_ds_screen_subheader( $screen_title = '', $overrides = array() ) {
 	$page = isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Reads which screen this is, changes nothing.
 
 	if ( '' === $page ) {
@@ -1439,11 +1526,14 @@ function blueworx_ds_screen_subheader( $screen_title = '' ) {
 	 */
 	$args = apply_filters(
 		'blueworx_ds_subheader_args',
-		array(
-			'icon'     => isset( $icons[ $page ] ) ? $icons[ $page ] : 'layout-dashboard',
-			'tabs'     => blueworx_ds_screen_tabs( $page, $screen_title ),
-			'badge'    => defined( 'BLUEWORX_LABS_VERSION' ) ? 'v' . BLUEWORX_LABS_VERSION : '',
-			'help_url' => current_user_can( 'edit_posts' ) ? admin_url( 'admin.php?page=blueworx-guides' ) : '',
+		array_merge(
+			array(
+				'icon'     => isset( $icons[ $page ] ) ? $icons[ $page ] : 'layout-dashboard',
+				'tabs'     => empty( $overrides['tabs'] ) ? blueworx_ds_screen_tabs( $page, $screen_title ) : array(),
+				'badge'    => defined( 'BLUEWORX_LABS_VERSION' ) ? 'v' . BLUEWORX_LABS_VERSION : '',
+				'help_url' => current_user_can( 'edit_posts' ) ? admin_url( 'admin.php?page=blueworx-guides' ) : '',
+			),
+			(array) $overrides
 		),
 		$page
 	);
@@ -1469,10 +1559,11 @@ function blueworx_ds_screen_subheader( $screen_title = '' ) {
  *
  * @param string $header_html  Page header HTML.
  * @param string $screen_title The screen's title, for the sub header's tab on a screen the menu does not list.
+ * @param array  $subheader    Sub header arguments that replace the defaults.
  * @return string HTML.
  */
-function blueworx_ds_screen_open( $header_html, $screen_title = '' ) {
-	return '<div class="wrap bw-admin bw-page">' . blueworx_ds_screen_subheader( $screen_title ) . $header_html . '<hr class="wp-header-end" />';
+function blueworx_ds_screen_open( $header_html, $screen_title = '', $subheader = array() ) {
+	return '<div class="wrap bw-admin bw-page">' . blueworx_ds_screen_subheader( $screen_title, $subheader ) . $header_html . '<hr class="wp-header-end" />';
 }
 
 /**

@@ -31,6 +31,9 @@
 	/* How tall the pinned Log Out row is. The role switcher pins itself
 	   directly above it, and the menu reserves room for both. */
 	--bwt-logout-h: 55px;
+
+	/* How tall the role switcher row is, when it is there, pinned above Log Out. */
+	--bwt-viewas-h: 46px;
 }
 
 /* ─── Box model ───
@@ -192,10 +195,12 @@ a.bw-brand:focus-visible {
 	min-width: 0;
 }
 
+/* The same size as the site's name beside it: the two read as one line, and
+   weight and colour are what say which part is the screen you are on. */
 .bw-topbar-here {
-	font-family: var(--bw-font-display);
-	font-weight: 700;
-	font-size: var(--bw-size-h3);
+	font-family: var(--bw-font-body);
+	font-weight: 600;
+	font-size: var(--bw-size-body);
 	color: var(--bw-ink);
 	white-space: nowrap;
 	overflow: hidden;
@@ -206,6 +211,50 @@ a.bw-brand:focus-visible {
 @media only screen and (max-width: 960px) {
 	.bw-topbar-crumb {
 		display: none;
+	}
+}
+
+/* ─── The bar on a phone ───
+   Below 901px the bar is the drawer's (see the drawer block further down), and
+   on a 372px screen the hamburger, the screen's name, View Site and the user
+   menu all share one line. */
+@media only screen and (max-width: 900px) {
+	html.bw-drawer-ready .bw-topbar {
+		gap: var(--bw-space-4);
+	}
+
+	/* The name takes the room between the hamburger and the buttons, from the
+	   left, rather than floating in the middle of it. */
+	html.bw-drawer-ready .bw-topbar-title {
+		flex: 1 1 auto;
+	}
+
+	/* View Site is its icon alone. The word stays for a screen reader, which
+	   would otherwise hear only "opens in a new tab". */
+	html.bw-drawer-ready a.bw-topbar-site span.bw-topbar-site__label {
+		display: inline;
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip: rect(0 0 0 0);
+		white-space: nowrap;
+	}
+
+	html.bw-drawer-ready .bw-topbar-site {
+		justify-content: center;
+		width: 34px;
+		height: 34px;
+		padding: 0;
+	}
+}
+
+/* Screen Options hangs from the foot of the bar, as it does on a desktop.
+   Below 783px WordPress pads #wpbody by the height of its own admin bar, which
+   the drawer has taken away, so the tab floated a bar's height below ours. */
+@media only screen and (max-width: 782px) {
+	html.bw-drawer-ready #wpbody {
+		padding-top: 0;
 	}
 }
 
@@ -236,6 +285,110 @@ a.bw-brand:focus-visible {
 	background: var(--bw-brand-deep);
 	color: var(--bw-white) !important;
 	text-decoration: none;
+}
+
+/* ─── A screen's own controls, moved up into the bar ───
+   Two docks, filled by assets/js/admin-topbar.js from the row a BlueWorx screen
+   prints at the top of its page (blueworx_ds_topbar_carry()): beside the
+   screen's name, anything about the screen itself — the Guides sections — and
+   beside View Site, who can open it and its own buttons. Compact and secondary,
+   so View Site stays the one solid button in the bar. */
+.bw-topbar-dock {
+	display: flex;
+	align-items: center;
+	gap: var(--bw-space-4);
+	min-width: 0;
+}
+
+.bw-topbar-dock:empty {
+	display: none;
+}
+
+.bw-topbar-dock--start {
+	flex: 1 1 auto;
+	overflow-x: auto;
+	scrollbar-width: none;
+}
+
+.bw-topbar-dock--start::-webkit-scrollbar {
+	width: 0;
+	height: 0;
+}
+
+.bw-topbar-dock .bw-topbar-group,
+.bw-topbar-dock .bw-topbar-group__actions {
+	display: flex;
+	align-items: center;
+	gap: var(--bw-space-4);
+	flex-wrap: nowrap;
+}
+
+.bw-topbar-dock .bw-btn {
+	height: var(--bw-control-h-sm);
+	padding: 0 10px;
+	font-size: var(--bw-size-sm);
+	background: var(--bw-control-bg);
+	color: var(--bw-control-text);
+	border-color: var(--bw-border-field);
+}
+
+.bw-topbar-dock .bw-btn:hover,
+.bw-topbar-dock .bw-btn:focus-visible {
+	background: var(--bw-control-bg-hover);
+	border-color: var(--bw-border-strong);
+	color: var(--bw-control-text);
+}
+
+.bw-topbar-dock .bw-btn .bw-icon {
+	width: 14px;
+	height: 14px;
+}
+
+/* A screen whose header held a small form of its own (the Design screen's
+   preset picker) keeps it on the same line, at the same compact height. */
+.bw-topbar-dock form {
+	display: flex;
+	align-items: center;
+	gap: var(--bw-space-3);
+	margin: 0;
+}
+
+.bw-topbar-dock .bw-select__el {
+	height: var(--bw-control-h-sm);
+	min-height: 0;
+	font-size: var(--bw-size-sm);
+}
+
+/* The Guides sections, beside the screen's name: the chips without the band
+   padding they carry in the page, and the "Section:" label left to the nav's
+   own name, because the chips already read as a choice. */
+.bw-topbar-dock .bw-prodtabs {
+	flex-wrap: nowrap;
+	padding: 0;
+	gap: var(--bw-space-3);
+}
+
+.bw-topbar-dock .bw-prodtabs__label {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip: rect(0 0 0 0);
+	white-space: nowrap;
+}
+
+.bw-topbar-dock .bw-prodtab {
+	padding: var(--bw-space-2) var(--bw-space-6);
+}
+
+/* From the width the bar is drawn at, the row the controls were printed in is
+   only their way up into it. Hidden before the script runs, so the screen does
+   not jump when they move; body.js is WordPress's own sign, set as the body
+   opens, that scripts run. */
+@media only screen and (min-width: 901px) {
+	body.js .bw-pagebar {
+		display: none;
+	}
 }
 
 /* User menu — a native <details> disclosure, so no JavaScript is needed. */
@@ -432,6 +585,16 @@ a.bw-brand:focus-visible {
 #adminmenuwrap,
 #adminmenu {
 	background: transparent;
+}
+
+/* Never moved by a transform. SureCart's newer screens scroll the menu
+   themselves by writing translateY() onto #adminmenuwrap, which drags the pinned
+   Log Out and role rows (position: fixed, so a transformed parent becomes what
+   they are pinned to) up over the menu. The menu scrolls natively instead; the
+   wheel half of the fix is in assets/js/admin-menu-flyout.js. !important is the
+   only way past an inline style. */
+#adminmenuwrap {
+	transform: none !important;
 }
 
 #adminmenu .wp-submenu,
@@ -1131,7 +1294,13 @@ div.notice a.bw-btn--primary:focus {
 		display: none;
 	}
 
-	#wpcontent {
+	/* The room for the top bar. Weighted above a plain class-and-id rule, because
+	   plugins that want their screen flush to the menu zero #wpcontent's padding
+	   that way — SureForms does, with '.sureforms_page_… #wpcontent { padding: 0 }'.
+	   In plain WordPress that padding is only the left gutter; here it is also
+	   the bar's room, so their own header slid up under our bar. The app-screen
+	   and LatePoint rules below weigh the same and come later, so they still win. */
+	html.wp-toolbar #wpcontent {
 		padding-top: var(--bwt-topbar-h);
 	}
 
@@ -1696,7 +1865,7 @@ body.latepoint-admin #wpcontent {
 	}
 
 	#adminmenu:has(li.bw-viewasrow) {
-		padding-bottom: calc(84px + var(--bwt-logout-h));
+		padding-bottom: calc(var(--bwt-viewas-h) + var(--bwt-logout-h));
 	}
 }
 
@@ -1815,11 +1984,13 @@ body.latepoint-admin #wpcontent {
    items above it scroll. Scoped to the BlueWorx top-bar breakpoint; below 783px
    WordPress's own responsive menu overlay owns the sidebar and is left alone. */
 @media only screen and (min-width: 783px) {
-	/* Reserve height at the foot of the scrolling menu so the last real item
-	   clears the pinned Log Out row when scrolled fully down — generous enough to
-	   cover the row plus a gap on short viewports. */
+	/* Reserve exactly the pinned row's height at the foot of the scrolling
+	   menu, so scrolled fully down the last item sits just above Log Out. More
+	   than that left an empty band between them. Core's 12px bottom margin on
+	   the list goes for the same reason. */
 	#adminmenu {
-		padding-bottom: 84px;
+		margin-bottom: 0;
+		padding-bottom: var(--bwt-logout-h);
 	}
 
 	#adminmenu li.bw-logout {
@@ -2218,6 +2389,9 @@ body.latepoint-admin #wpcontent {
 	html.bw-drawer-ready #adminmenumain {
 		bottom: 0;
 		overflow-y: auto;
+		/* No scroll bar, the same as the desktop sidebar; it still scrolls by
+		   touch, wheel and keys. */
+		scrollbar-width: none;
 		/* Room for the brand block, which is a fixed sibling sitting at the head
 		   of the panel rather than a child scrolling with the menu. */
 		padding-top: 58px;
@@ -2363,6 +2537,31 @@ body.latepoint-admin #wpcontent {
 	html.bw-drawer-ready #adminmenumain,
 	html.bw-drawer-ready .bw-brand {
 		transition: none;
+	}
+}
+
+@media only screen and (max-width: 900px) {
+	html.bw-drawer-ready #adminmenumain::-webkit-scrollbar {
+		display: none;
+		height: 0;
+		width: 0;
+	}
+}
+
+/* No scroll bars anywhere in the admin on a phone. A drawn bar there is a grey
+   strip down a screen that is already narrow, and a phone scrolls by touch
+   anyway. Everything still scrolls; only the bar goes. */
+@media only screen and (max-width: 782px) {
+	html,
+	html * {
+		scrollbar-width: none;
+	}
+
+	html::-webkit-scrollbar,
+	html *::-webkit-scrollbar {
+		display: none;
+		height: 0;
+		width: 0;
 	}
 }
 

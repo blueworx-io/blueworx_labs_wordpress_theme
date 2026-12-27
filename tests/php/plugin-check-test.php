@@ -110,7 +110,7 @@ $GLOBALS['http'][ $url ] = array(
 	'plugins'           => array( 'surecart' => array( 'name' => 'SureCart' ) ),
 );
 $list                    = blueworx_plugin_check_list();
-check( 'a fetch gives the list, with SureRank and SureForms Pro always on it', array_keys( $list['plugins'] ), array( 'surecart', 'surerank', 'sureforms-pro' ) );
+check( 'a fetch gives the list, with SureRank, SureForms Pro and Forge always on it', array_keys( $list['plugins'] ), array( 'surecart', 'surerank', 'sureforms-pro', 'blueworx-forge', 'blueworx-forge-client' ) );
 check( 'a fetch gives the rules', $list['rules']['prefixes'], array( 'blueworx-' ) );
 check( 'a fetch is stamped', $list['fetched'] > 0, true );
 
@@ -125,7 +125,7 @@ check( 'a second look in the same day does not fetch again', $GLOBALS['calls'], 
 $stamp = $list['fetched'];
 unset( $GLOBALS['http'][ $url ] );
 $kept = blueworx_plugin_check_list( true );
-check( 'a failed fetch keeps the last good list', array_keys( $kept['plugins'] ), array( 'surecart', 'surerank', 'sureforms-pro' ) );
+check( 'a failed fetch keeps the last good list', array_keys( $kept['plugins'] ), array( 'surecart', 'surerank', 'sureforms-pro', 'blueworx-forge', 'blueworx-forge-client' ) );
 check( 'a failed fetch keeps the old date', $kept['fetched'], $stamp );
 check( 'a failed fetch keeps the rules', $kept['rules']['prefixes'], array( 'blueworx-' ) );
 
@@ -186,17 +186,32 @@ check( 'the wordpress.org copy of Hello Dolly is removed too', blueworx_plugin_c
 check( 'Hello Dolly is kept while it is switched on', blueworx_plugin_check_hello_files( array( 'hello.php' => array() ), array( 'hello.php' ) ), array() );
 check( 'nothing to remove when it is gone', blueworx_plugin_check_hello_files( array( 'surecart/surecart.php' => array() ), array() ), array() );
 
-// SureRank and SureForms Pro are always on the list.
+// SureRank, SureForms Pro and Forge are always on the list.
 $merged = blueworx_plugin_check_with_baseline( array( 'surecart' => array( 'name' => 'SureCart' ) ) );
-check( 'SureRank and SureForms Pro join a fetched list', array_keys( $merged ), array( 'surecart', 'surerank', 'sureforms-pro' ) );
+check( 'SureRank, SureForms Pro and Forge join a fetched list', array_keys( $merged ), array( 'surecart', 'surerank', 'sureforms-pro', 'blueworx-forge', 'blueworx-forge-client' ) );
 check( 'SureRank installs from wordpress.org', blueworx_plugin_check_installable( $merged['surerank'] ), true );
 check( 'SureForms Pro is paid, so it is installed by hand', blueworx_plugin_check_installable( $merged['sureforms-pro'] ), false );
 $have_both = array(
 	'surerank/surerank.php'           => array(),
 	'sureforms-pro/sureforms-pro.php' => array(),
 );
+check( 'Forge is ours, so it is installed by hand', blueworx_plugin_check_installable( $merged['blueworx-forge'] ), false );
+check( 'and so is the Forge client', blueworx_plugin_check_installable( $merged['blueworx-forge-client'] ), false );
+check(
+	'Forge and its client are approved by name, even with no prefix rule',
+	array_keys(
+		blueworx_plugin_check_flagged(
+			array(
+				'blueworx-forge/blueworx-forge.php' => array(),
+				'blueworx-forge-client/blueworx-forge-client.php' => array(),
+			),
+			$merged
+		)
+	),
+	array()
+);
 check( 'both are approved, not flagged', array_keys( blueworx_plugin_check_flagged( $have_both, $merged ) ), array() );
-check( 'both show as missing when not installed', array_keys( blueworx_plugin_check_missing( array(), $merged ) ), array( 'surecart', 'surerank', 'sureforms-pro' ) );
+check( 'all show as missing when not installed', array_keys( blueworx_plugin_check_missing( array(), $merged ) ), array( 'surecart', 'surerank', 'sureforms-pro', 'blueworx-forge', 'blueworx-forge-client' ) );
 $named = blueworx_plugin_check_with_baseline( array( 'surerank' => array( 'name' => 'SureRank SEO' ) ) );
 check( 'the fetched list wins on the name', $named['surerank']['name'], 'SureRank SEO' );
 check( 'and the baseline fills in how to install', $named['surerank']['install'], 'wordpress.org' );

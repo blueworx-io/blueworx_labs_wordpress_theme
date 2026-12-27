@@ -107,7 +107,7 @@ test.describe('Plugin check', () => {
     await expect(card.locator('[data-slug="bw-test-installable"]')).toHaveCount(0);
   });
 
-  test('SureRank can be installed from here, and SureForms Pro still says install by hand', async ({ page }) => {
+  test('SureRank can be installed from here, and SureForms Pro and Forge say install by hand', async ({ page }) => {
     fixture('baseline');
     await login(page);
     await page.goto(SCREEN);
@@ -122,6 +122,17 @@ test.describe('Plugin check', () => {
     await expect(forms).toContainText('SureForms Pro');
     await expect(forms).toContainText('Install by hand');
     await expect(forms.getByRole('checkbox')).toHaveCount(0);
+
+    // Forge and its client plugin are ours: always on the list, installed by hand.
+    for (const [slug, name] of [
+      ['blueworx-forge', 'Forge'],
+      ['blueworx-forge-client', 'Forge Client'],
+    ]) {
+      const row = card.locator(`[data-testid="missing-row"][data-slug="${slug}"]`);
+      await expect(row).toContainText(name);
+      await expect(row).toContainText('Install by hand');
+      await expect(row.getByRole('checkbox')).toHaveCount(0);
+    }
   });
 
   test('pressing install with nothing ticked installs nothing', async ({ page }) => {

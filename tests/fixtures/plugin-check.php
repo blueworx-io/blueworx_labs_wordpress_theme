@@ -13,7 +13,7 @@
  *   prefix  Nothing is named, but a prefix approves the bw-test- stand-ins.
  *   missing Everything installed is approved, plus two approved plugins that
  *           are not installed (see tests/global-setup.js).
- *   baseline Nothing but what the theme always lists: SureRank and SureForms Pro.
+ *   baseline Nothing but what the theme always lists: SureRank, SureForms Pro and Forge.
  *   hello   Puts WordPress's bundled Hello Dolly back, switched off, and clears
  *           the daily wait so the next admin screen removes it.
  *   off     Removes the stand-ins and the mode, back to everything approved.

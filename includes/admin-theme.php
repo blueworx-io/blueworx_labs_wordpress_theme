@@ -116,6 +116,16 @@ function blueworx_enqueue_admin_theme() {
 		true
 	);
 
+	// Moves a BlueWorx screen's own controls up into the top bar. See
+	// blueworx_ds_topbar_carry().
+	wp_enqueue_script(
+		'blueworx-admin-topbar',
+		BLUEWORX_LABS_URL . 'assets/js/admin-topbar.js',
+		array(),
+		blueworx_get_admin_asset_version( 'assets/js/admin-topbar.js' ),
+		true
+	);
+
 	wp_enqueue_script(
 		'blueworx-admin-drawer',
 		BLUEWORX_LABS_URL . 'assets/js/admin-drawer.js',
@@ -656,7 +666,7 @@ function blueworx_render_admin_topbar() {
 		<span class="bw-brand-mark" aria-hidden="true"><?php echo esc_html( $initial ); ?></span>
 		<span class="bw-brand-text">
 			<span class="bw-brand-name"><?php echo esc_html( $site_name ); ?></span>
-			<span class="bw-brand-sub">BlueWorx</span>
+			<span class="bw-brand-sub"><?php esc_html_e( 'Enhance', 'blueworx-labs-wordpress' ); ?></span>
 		</span>
 		<span class="screen-reader-text"><?php esc_html_e( 'Go to the dashboard', 'blueworx-labs-wordpress' ); ?></span>
 	</a>
@@ -679,7 +689,15 @@ function blueworx_render_admin_topbar() {
 			</span>
 			<span class="bw-topbar-here"><?php echo esc_html( $page_title ); ?></span>
 		</div>
+		<?php
+		// Where a BlueWorx screen's own controls go: who can open it and its
+		// buttons on the right, anything about the screen itself (the Guides
+		// sections) beside its name. Empty here, because the screen has not run
+		// yet; assets/js/admin-topbar.js moves them up from the page.
+		?>
+		<div class="bw-topbar-dock bw-topbar-dock--start" data-bw-topbar-dock="start"></div>
 		<div class="bw-topbar-actions">
+			<div class="bw-topbar-dock bw-topbar-dock--end" data-bw-topbar-dock="end"></div>
 			<?php
 			// Viewing as another role is a control in the sidebar now, not a
 			// pill here — see includes/view-as-role.php. What is left in this
@@ -691,7 +709,7 @@ function blueworx_render_admin_topbar() {
 					<path d="M14 4h6v6"></path><path d="M20 4l-9 9"></path>
 					<path d="M18 14v5a1 1 0 01-1 1H5a1 1 0 01-1-1V7a1 1 0 011-1h5"></path>
 				</svg>
-				<?php esc_html_e( 'View Site', 'blueworx-labs-wordpress' ); ?>
+				<span class="bw-topbar-site__label"><?php esc_html_e( 'View Site', 'blueworx-labs-wordpress' ); ?></span>
 				<span class="screen-reader-text"><?php esc_html_e( '(opens in a new tab)', 'blueworx-labs-wordpress' ); ?></span>
 			</a>
 			<details class="bw-user">
