@@ -92,7 +92,7 @@ test.describe('Klaviyo connection', () => {
     await expect(page.locator('#adminmenu a[href$="page=blueworx-klaviyo-log"]')).toHaveText('Klaviyo log');
 
     await page.goto(KLAVIYO_PATH);
-    await expect(page.locator('.bw-page__header, .bw-page-header, header').first()).toContainText('Not connected');
+    await expect(page.locator('[data-bw-topbar-slot="end"]')).toContainText('Not connected');
 
     // A badly formed key is refused out loud and nothing is saved.
     await page.fill('#blueworx_klaviyo_public_key', 'bad!');
