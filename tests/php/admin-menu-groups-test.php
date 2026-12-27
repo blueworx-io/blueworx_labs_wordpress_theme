@@ -64,7 +64,15 @@ check( 'core menus stay put', $moved['index.php'] . ',' . $moved['edit.php'], 'o
 check( 'nothing saved, nothing to move', blueworx_admin_menu_groups_move_plugins_to_features( array() ), array() );
 
 echo "\nMoving Support access into Site on a site that saved its menu\n";
-check( 'saved in Overview, its old default, it moves to Site', blueworx_admin_menu_groups_move_support_to_site( array( 'blueworx-support' => 'overview', 'index.php' => 'overview' ) ), array( 'blueworx-support' => 'site', 'index.php' => 'overview' ) );
+$saved_groups = array(
+	'blueworx-support' => 'overview',
+	'index.php'        => 'overview',
+);
+$moved_groups = array(
+	'blueworx-support' => 'site',
+	'index.php'        => 'overview',
+);
+check( 'saved in Overview, its old default, it moves to Site', blueworx_admin_menu_groups_move_support_to_site( $saved_groups ), $moved_groups );
 check( 'put somewhere else on purpose, it stays', blueworx_admin_menu_groups_move_support_to_site( array( 'blueworx-support' => 'content' ) ), array( 'blueworx-support' => 'content' ) );
 check( 'not saved at all, nothing changes', blueworx_admin_menu_groups_move_support_to_site( array( 'index.php' => 'overview' ) ), array( 'index.php' => 'overview' ) );
 check(

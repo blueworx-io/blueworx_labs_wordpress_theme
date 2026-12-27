@@ -21,7 +21,9 @@ echo "Every function with a row of its own has a line icon\n";
 foreach ( array( 'blueworx-support', 'blueworx-speed-check', 'blueworx-mcp', 'blueworx-tracking', 'blueworx-translation', 'blueworx-email-log' ) as $slug ) {
 	$icon = blueworx_get_admin_menu_icon( $slug );
 	check( $slug . ' has one', '' !== $icon, true );
-	check( $slug . ' is drawn like the rest', false !== strpos( $icon, 'class="bw-menu-icon"' ) && false !== strpos( $icon, 'width="19" height="19"' ), true );
+	$drawn_alike = false !== strpos( $icon, 'class="bw-menu-icon"' );
+	$drawn_alike = $drawn_alike && false !== strpos( $icon, 'width="19" height="19"' );
+	check( $slug . ' is drawn like the rest', $drawn_alike, true );
 }
 
 echo "\nThe icons asked for\n";

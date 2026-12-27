@@ -310,7 +310,8 @@ function blueworx_page_sources_apply_default( $post_id, $post, $update, $post_be
 
 	$old = is_object( $post_before ) && isset( $post_before->post_status ) ? (string) $post_before->post_status : '';
 
-	if ( blueworx_page_source_needs_default( (string) $post->post_type, (string) $post->post_status, $old, '' !== blueworx_page_source_label( $post_id ) ) ) {
+	$has_source = '' !== blueworx_page_source_label( $post_id );
+	if ( blueworx_page_source_needs_default( (string) $post->post_type, (string) $post->post_status, $old, $has_source ) ) {
 		update_post_meta( (int) $post_id, BLUEWORX_PAGE_SOURCE_META, blueworx_page_source_default() );
 	}
 }
